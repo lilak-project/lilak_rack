@@ -144,9 +144,19 @@ export const showInCalendar = (id, day) =>
 export const showFilteredInCalendar = (svc, proj, keys) => openInService(svc, proj, `calf:${keys.join(',')}`)
 export const calFilterAsk = (asked) => /^calf:(.*)$/.exec(asked || '')?.[1].split(',').filter(Boolean) || null
 export const calAsk = (asked) => /^cal:([^:]*):(.*)$/.exec(asked || '')?.slice(1) || null
-/** The record this page was asked to open, if any (and the ask is consumed). */
+/** The record this page was asked to open, if any (and the ask is consumed):
+ *  `#open=<ask>`, or the page opened AT a record's address, `<base>/<list>/<id>`
+ *  (its record address, pathline.jsx), which asks `rec:<list>:<id>`. */
 export function takeOpenRequest() {
   if (typeof window === 'undefined') return ''
+  const home = BASE.replace(/\/$/, '')
+  const at = /^\/([^/]+)\/([^/]+)\/?$/.exec(window.location.pathname.slice(home.length))
+  if (home && window.location.pathname.startsWith(`${home}/`) && at) {
+    const q = new URLSearchParams(window.location.search)
+    q.delete('v')                                   // the version it was copied under: said, not needed
+    try { window.history.replaceState(null, '', `${home}/${q.size ? `?${q}` : ''}${window.location.hash}`) } catch { /* fine */ }
+    return `rec:${decodeURIComponent(at[1])}:${decodeURIComponent(at[2])}`
+  }
   const m = /#open=([^&]+)/.exec(window.location.hash || '')
   if (!m) return ''
   try { window.history.replaceState(null, '', window.location.pathname + window.location.search) } catch { /* fine */ }

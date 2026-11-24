@@ -518,7 +518,17 @@ function RackList({ def: declared, slots = {} }) {
       return
     }
     if (keys) { showDate(new Date().toLocaleDateString('sv'), keys); return }
-    const [day, id] = calAsk(asked) || ['', asked]      // `cal:<day>:<id>`: on the calendar, at that day
+    // `rec:<list>:<id>`: the page was opened at a record's address — an item, or
+    // a record of a stored class (an author group).
+    const [, list, rid] = /^rec:([^:]+):(.+)$/.exec(asked) || []
+    const c = list && list !== def.item.key && def.classes.find((x) => x.k === list && x.stored)
+    if (c) {
+      const r = findStored(c, rid)
+      if (r) openClass(c, r)
+      else setNote(tr("rk_open_target_missing"))
+      return
+    }
+    const [day, id] = calAsk(asked) || ['', list ? rid : asked]   // `cal:<day>:<id>`: on the calendar, at that day
     if (items.some((r) => idOf(r) === id)) openItem(id)
     else setNote(tr("rk_open_target_missing"))
     if (day) showDate(day)
@@ -849,6 +859,8 @@ function RackList({ def: declared, slots = {} }) {
   function editorFor(etab) {
     if (slots.editors?.[etab.kind]) return slots.editors[etab.kind](etab, api)
     if (etab.kind === 'folder') return <RackFolder key={etab.who} name={etab.who} say={setNote} />
+    // The browsing tab (browse.jsx openBrowse): a folder on the host to pick from.
+    if (etab.kind === 'browse') return <RackBrowse key={etab.who} etab={etab} api={api} />
     if (etab.kind === 'frame') return <RackFrame key={etab.src} src={etab.src} label={etab.label} />
     if (etab.kind === 'many') {
       return (
@@ -859,8 +871,6 @@ function RackList({ def: declared, slots = {} }) {
     }
     if (etab.kind === 'file') {
       const rec = items.find((r) => idOf(r) === etab.who)
-    // The browsing tab (browse.jsx openBrowse): a folder on the host to pick from.
-    if (etab.kind === 'browse') return <RackBrowse key={etab.who} etab={etab} api={api} />
       return <RackFilePane value={rec?.[etab.field]} say={setNote} />
     }
     if (etab.kind === 'item') {

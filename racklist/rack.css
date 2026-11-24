@@ -991,17 +991,24 @@ button.rl-auth { cursor: pointer; }
 .rl-strip { flex: 0 0 auto; display: flex; align-items: stretch; background: var(--rk-gut); border-bottom: 1px solid var(--rk-edge); }
 .rl-strip-tabs { flex: 1; min-width: 0; }
 .rl-strip-tabs .rl-tabs { background: none; border-bottom: 0; flex-wrap: nowrap; max-height: none; overflow: auto hidden; }
-/* Spread out, the buttons float at the corner and the tabs float round them:
-   the first row is what the buttons leave, the rows below are the whole width.
-   Their line is drawn inside them: a border would make them a pixel taller than
-   a row, and the second row's tabs would step down beside it. */
-.rl-strip-all { display: flow-root; }
-.rl-strip-all > .rl-where { float: right; }
-.rl-strip-all .rl-btn.rl-pane-btn { box-shadow: inset 0 -1px 0 var(--rk-edge); }
-/* `align-content` on a block makes it its own formatting context, and it would
-   stand beside the floats as one narrow column instead of flowing round them. */
-.rl-strip-all .rl-strip-tabs .rl-tabs { display: block; align-content: normal; overflow: visible; }
-.rl-strip-all .rl-strip-tabs .rl-tab { float: left; }
+/* The column's tabs as a list, one a line, down the left of the pane under the
+   strip; what the pane shows moves over by its width (the strip stays whole). */
+.rl-epane { position: relative; --rl-tablist: 180px; }
+/* Its lines darker than the strip's edge: on tinted rows that one did not show,
+   and the strip's tab and the list's first row read as one. */
+.rl-tablist { --rl-tl-line: color-mix(in srgb, var(--rk-dim) 55%, var(--rk-panel)); }
+.rl-epane:has(> .rl-tablist) > :not(.rl-strip):not(.rl-tablist) { margin-left: var(--rl-tablist); }
+.rl-tablist {
+  position: absolute; z-index: 2; left: 0; top: var(--rk-row); bottom: 0; width: var(--rl-tablist);
+  overflow: hidden auto; background: var(--rk-gut); border-right: 1px solid var(--rk-edge);
+  border-top: 1px solid var(--rl-tl-line);
+}
+.rl-tablist .rl-tabs { flex-direction: column; flex-wrap: nowrap; align-items: stretch; max-height: none; overflow: visible; border: 0; background: none; }
+.rl-tablist .rl-tab { width: 100%; max-width: none; border-right: 0; border-bottom: 1px solid var(--rl-tl-line); }
+/* The one shown: its colour cap down the left, not across the top, where it read
+   as the line under the row above. */
+.rl-tablist .rl-tab.rl-opened.on { box-shadow: inset 3px 0 0 var(--t); }
+.rl-tablist .rl-tabname { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
 .rl-btn.rl-pane-btn {
   flex: 0 0 auto;
   display: grid;
@@ -1344,6 +1351,8 @@ body.rl-moving, body.rl-moving * { cursor: grabbing !important; }
    in — no .rl padding, so it sits exactly as it does in its own list's pane. */
 .rl-solo { height: 100vh; padding: 0; background: var(--rk-panel); }
 .rl-solo-note { padding: 4px 11px; border-top: 1px solid var(--rk-line); }
+/* ?solo=…&locked=1: the record shown, its fields read only, its links to records still live. */
+.rl-solo-lock { display: contents; }
 
 /* Find in an editor pane (panefind.jsx): a line under the pane's tabs. */
 .rl-pfind {
@@ -1351,8 +1360,6 @@ body.rl-moving, body.rl-moving * { cursor: grabbing !important; }
   display: flex;
   align-items: center;
   gap: 6px;
-/* ?solo=…&locked=1: the record shown, its fields read only, its links to records still live. */
-.rl-solo-lock { display: contents; }
   height: var(--rk-row);
   padding: 0 8px;
   background: var(--rk-gut);

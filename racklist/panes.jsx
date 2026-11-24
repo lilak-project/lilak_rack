@@ -235,7 +235,7 @@ export function useTabSpread(box, count, active, again) {
     // The strip scrolled by hand, and only the strip: `scrollIntoView` moves
     // every box round it that can scroll, and moved the editor pane sideways
     // under the menu (rack.css .rl-epane).
-    const tab = !all && box.current?.querySelector('.rl-tab.on')
+    const tab = all ? null : box.current?.querySelector('.rl-tab.on')   // not `!all && …`: `false?.closest` throws
     const strip = tab?.closest('.rl-tabs')
     if (!tab || !strip) return
     const t = tab.getBoundingClientRect(), r = strip.getBoundingClientRect()
@@ -266,9 +266,8 @@ export function useTabSpread(box, count, active, again) {
  * to theirs). Double-clicking a side takes every tab there; double-clicking the
  * tabs is FULL and back.
  *
- * The tabs keep to one row, the chosen one scrolled into it. More than fit: the
- * last button lays them all out, until it is pressed again or a press lands
- * anywhere else (in a framed record that reaches this page only as a blur).
+ * The tabs keep to one row, the chosen one scrolled into it. The first button
+ * lists them all down the left of the pane, one a line, until it is pressed again.
  */
 export function RackPaneStrip({ panes, col, name }) {
   const cur = panes.current(col)
@@ -284,16 +283,19 @@ export function RackPaneStrip({ panes, col, name }) {
   const box = useRef(null)
   // Which tab was showing when a press began (for the double-click below).
   const was = useRef(null)
-  const { all, setAll, over } = useTabSpread(box, tabs.length, cur?.id, panes.hidden)
-  return (
-    <div className={`rl-strip${all ? ' rl-strip-all' : ''}`} ref={box}>
+  // The strip stays one row; its first button opens the column's tabs as a list
+  // down the left of the pane, one a line, until pressed again (rack.css .rl-tablist).
+  const { over } = useTabSpread(box, tabs.length, cur?.id, panes.hidden)
+  const [list, setList] = useState(false)
+  return (<>
+    <div className="rl-strip" ref={box}>
       {/* The buttons come before the tabs: spread out, the tabs flow round them
           and take the whole width from the second row on (rack.css). Side by
           side, `order` puts them back at the right. */}
       {cur && (
         <span className="rl-where">
-          <button type="button" className={`rl-btn rl-pane-btn rl-pane-all${all ? ' on' : ''}`} disabled={!all && !over}
-            aria-expanded={all} title={tr(all ? "rk_tabs_one_row" : "rk_tabs_all")} onClick={() => setAll((a) => !a)}>
+          <button type="button" className={`rl-btn rl-pane-btn rl-pane-all${list ? ' on' : ''}`} disabled={!list && !over && tabs.length < 2}
+            aria-expanded={list} title={tr(list ? "rk_tabs_list_close" : "rk_tabs_list")} onClick={() => setList((l) => !l)}>
             <AllTabsIcon />
             <span className="rl-bar-ic-n">{tabs.length}</span>
           </button>
@@ -330,7 +332,12 @@ export function RackPaneStrip({ panes, col, name }) {
           onPick={(id) => panes.pick(col, id)} onClose={panes.leave} />
       </div>
     </div>
-  )
+    {list && cur && (
+      <nav className="rl-tablist" aria-label={tr("rk_tabs_list")}>
+        <RackTabs tabs={tabs} active={cur?.id} opened onPick={(id) => panes.pick(col, id)} onClose={panes.leave} />
+      </nav>
+    )}
+  </>)
 }
 
 /** Where the panes stand around the list: the LEFT column before it, the RIGHT

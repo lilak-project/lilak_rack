@@ -1,14 +1,19 @@
 import './strings.js'
 import { useRef, useState } from 'react'
 import { RackField } from './fields.jsx'
-import { PORTAL_BASE } from './portal.js'
+import { PORTAL_BASE, PORTAL_SERVICE } from './portal.js'
 import { tr } from 'lilak-ui/i18n.jsx'
 
 /** A record's "record address" (in full, "lilak record address"): server,
- *  /pp/<service>/<project>/, its list, its id. One line to hand an agent;
- *  MCP get_record / get_note take it whole as `path`. */
+ *  /pp/<service>/<project>/, its list, its id, and the portal's version it was
+ *  copied under (`?v=`). One line to hand an agent; MCP get_record / get_note
+ *  take it whole as `path`. A page opened as localhost names its portal by the
+ *  host's own name (kiki.local), so the line says which computer it is from. */
+const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])$/
+const origin = () => (LOOPBACK.test(location.hostname) && PORTAL_SERVICE.host
+  ? `${location.protocol}//${PORTAL_SERVICE.host}${location.port ? `:${location.port}` : ''}` : location.origin)
 export const recordPath = (kind, id) =>
-  `${location.origin}${PORTAL_BASE.replace(/\/$/, '')}/${kind ? `${kind}/` : ''}${id}`
+  `${origin()}${PORTAL_BASE.replace(/\/$/, '')}/${kind ? `${kind}/` : ''}${id}${PORTAL_SERVICE.version ? `?v=${PORTAL_SERVICE.version}` : ''}`
 
 /** The top line of every record's edit tab: that path, copied whole. */
 export function PathLine({ kind, id }) {
