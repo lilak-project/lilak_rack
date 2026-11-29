@@ -1047,6 +1047,13 @@ button.rl-auth { cursor: pointer; }
 /* A photo field (type: 'image'): a thumbnail, and the picture at its own size
    over everything until it is pressed again. */
 .rl-shot { display: inline-flex; flex-direction: column; gap: 4px; margin-right: 12px; }
+/* At its top, the switch that widens it to the longest title — over the record,
+   which keeps its place — and back. */
+.rl-tablist-top { display: flex; justify-content: flex-end; padding: 3px 4px; border-bottom: 1px solid var(--rl-tl-line); }
+.rl-tablist-btn { height: calc(var(--rk-row) - 6px); padding: 0 8px; font-size: var(--fs-small); }
+.rl-tablist-btn[aria-pressed="true"] { background: var(--rk-ink); border-color: var(--rk-ink); color: var(--rk-panel); }
+.rl-tablist.rl-tablist-wide { z-index: 6; width: max-content; min-width: var(--rl-tablist); max-width: 70%; box-shadow: 4px 0 12px rgb(0 0 0 / .18); }   /* over the record's own sticky bar */
+.rl-tablist.rl-tablist-wide .rl-tabname { overflow: visible; text-overflow: clip; white-space: nowrap; }
 .rl-shot-img {
   display: grid; place-items: center; width: 132px; height: 92px; padding: 0;
   border: 1px solid var(--rk-edge); background: var(--rk-gut); cursor: pointer; overflow: hidden;
@@ -1174,23 +1181,57 @@ button.rl-auth { cursor: pointer; }
 .rl-cal-cell:last-child { border-right: 0; }
 .rl-cal-cell.rest { background: color-mix(in srgb, var(--rk-gut) 60%, transparent); }
 .rl-cal-cell { cursor: default; }
-/* The week mode: no line of weekdays above (each day says its own), a week's
-   two rows held together by a dark line under the pair (as a month's first days have above), and the week's own cell. */
-.rl-cal.week { grid-template-rows: minmax(0, 1fr); }
-.rl-cal.week .rl-cal-head { grid-row: 1; }
-.rl-cal.week .rl-cal-body { border-top: 1px solid var(--rk-edge); }
-.rl-cal-week.wk-top { display: grid; grid-template-columns: minmax(0, 1fr); border-bottom-color: var(--rk-line); }
-.rl-cal-week.wk-top > .rl-cal-events { grid-area: 1 / 1; }
-.rl-cal-week.wk-bot { border-bottom-color: var(--rk-ink); }
-.rl-cal-dow { float: left; font-size: var(--fs-small); color: var(--rk-dim); }
-/* In the row's flow, beside the lanes: a week with many kinds makes the row taller. */
-.rl-cal-info { grid-area: 1 / 1; justify-self: start; width: 25%; box-sizing: border-box; padding: 6px 8px; border-right: 1px solid var(--rk-edge); background: color-mix(in srgb, var(--rk-edge) 35%, var(--rk-panel)); color: var(--rk-text); }
-.rl-cal-info b { display: block; font-size: var(--fs-body); font-weight: 700; color: var(--rk-ink); }
-.rl-cal-info small { display: block; margin-bottom: 6px; font-size: var(--fs-small); color: var(--rk-dim); }
-.rl-cal-counts { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 11.5px; }
-.rl-cal-counts > span { white-space: nowrap; }
-.rl-cal-counts i { display: inline-block; width: 9px; height: 9px; margin-right: 4px; }
-.rl-cal-counts i.feed { box-sizing: border-box; border: 1.5px solid; }
+/* The Timeline mode (timeline.jsx): the days left to right, scrolled sideways;
+   above, the hours (half the height), then what has no time, then another
+   calendar's items and a note's to-dos. */
+.rl-cal.tl { grid-template-rows: minmax(0, 1fr); }
+.rl-cal.tl .rl-cal-head { grid-row: 1; }
+.rl-tl { position: relative; min-width: 0; min-height: 0; overflow-x: auto; overflow-y: hidden; border-top: 1px solid var(--rk-edge); }
+.rl-tl-in { position: relative; height: 100%; display: flex; flex-direction: column; }
+/* clip, not hidden: a hidden band would be the box the hours' numbers stick in, and they would scroll away. */
+.rl-tl-in > div { position: relative; flex: none; overflow: clip; border-bottom: 1px solid var(--rk-edge); }
+.rl-tl-days > span { position: absolute; top: 0; bottom: 0; box-sizing: border-box; padding: 4px 6px 0; border-left: 1px solid var(--rk-line);
+  font-size: var(--fs-small); color: var(--rk-text); white-space: nowrap; }
+.rl-tl-days > span small { color: var(--rk-dim); }
+.rl-tl-days > span.rest { color: var(--rk-dim); }
+.rl-tl-days > span.first { font-weight: 700; border-left-color: var(--rk-ink); }
+.rl-tl-days > span.today { color: #ef4444; font-weight: 700; }
+.rl-tl-cols > i { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--rk-line); }
+.rl-tl-cols > i.today { background: color-mix(in srgb, #ef4444 6%, transparent); }
+/* An hour's line and its number in the margin, which stays at the left as the days scroll.
+   Opening or closing the night slides them, and the blocks with them. */
+.rl-tl-hour { position: absolute; left: 0; right: 0; border-top: 1px dotted var(--rk-line); transition: top .6s ease, opacity .6s; }
+.rl-tl-hour.off { opacity: 0; }
+.rl-tl-hour > span { position: sticky; left: 0; display: inline-block; width: 40px; padding-left: 4px; translate: 0 -50%;
+  background: var(--rk-panel); font: 10.5px var(--rk-mono); color: var(--rk-dim); }
+.rl-tl-block, .rl-tl-bar, .rl-tl-item {
+  box-sizing: border-box; overflow: hidden; cursor: default; font-size: var(--fs-small); line-height: 1.25; color: var(--rk-ink);
+  background: color-mix(in srgb, var(--c) 22%, var(--rk-panel)); border-left: 3px solid var(--c);
+}
+.rl-tl-block { position: absolute; padding: 1px 4px; transition: top .6s ease, height .6s ease; }
+.rl-tl-bar { position: absolute; height: 20px; padding: 0 5px; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; }
+/* A bar is painted day by day as the month's are (.rl-cal-fill, .lv1–3): the trip gray, the talk banded. */
+.rl-tl-bar { padding: 0; background: none; border-left: 0; }
+.rl-tl-bar.paper, .rl-tl-bar.framed { border: 1px solid var(--c); }
+.rl-tl-bar.paper .lv2, .rl-tl-bar.paper .lv3 { background-color: var(--rk-gut); }
+.rl-tl-name { position: relative; display: block; padding: 0 5px; overflow: hidden; text-overflow: ellipsis; }
+/* A talk at its time: the month's band under it. */
+.rl-tl-block.talk { border-left: 0; box-shadow: inset 0 -3px 0 var(--c); white-space: nowrap; text-overflow: ellipsis; }
+/* Held by the pointer: it follows at once, over the rest. */
+.rl-tl-block, .rl-tl-bar { cursor: grab; }
+.rl-tl.moving { cursor: grabbing; user-select: none; }
+.rl-tl-block.held, .rl-tl-bar.held { z-index: 3; transition: none; opacity: .85; box-shadow: 0 2px 10px rgba(15, 23, 42, .25); }
+.rl-tl-block.hatch, .rl-tl-bar.hatch { text-decoration: line-through; }
+.rl-tl-block.on, .rl-tl-bar.on { outline: 2px solid var(--rk-cite-t); outline-offset: -2px; }
+.rl-tl-block.editing, .rl-tl-bar.editing { outline: 2px solid var(--rk-ink); outline-offset: -2px; }
+.rl-tl-more { position: absolute; bottom: 1px; box-sizing: border-box; padding-left: 5px; font-size: 10.5px; color: var(--rk-dim); }
+/* The foot: each day's own column, scrolled on its own when it holds more than fits. */
+.rl-tl-out { background: var(--rk-gut); }
+.rl-tl-cell { position: absolute; top: 0; bottom: 0; box-sizing: border-box; padding: 2px; overflow: hidden auto;
+  display: flex; flex-direction: column; gap: 2px; border-left: 1px solid var(--rk-line); }
+.rl-tl-item { flex: none; padding: 1px 4px; border-left-style: dashed; }
+.rl-tl-item.done { opacity: .5; text-decoration: line-through; }
+.rl-tl-item.urgent { border-left-color: #dc2626; }
 /* Days picked by a click or a drag: a light wash, and each day's number
    painted blue the way today's is red — the number is never under a bar, so it
    shows however full the day is. Today and an asked-for day keep their own. */

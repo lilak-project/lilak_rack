@@ -16,7 +16,7 @@
  */
 
 import './strings.js'
-import { PORTAL_BASE, authHeaders, linkProject, serviceColor } from 'racklist'
+import { PORTAL_BASE, authHeaders, linkProject } from 'racklist'
 import { tr } from 'lilak-ui/i18n.jsx'
 
 // The note service's todos (GFM checkboxes in any note) that have a due day,
@@ -25,15 +25,18 @@ import { tr } from 'lilak-ui/i18n.jsx'
 const NOTE = () => `/pp/note/${linkProject('note')}`
 // Its `#태그`s stay in the note; on the calendar the words alone.
 const untagged = (s) => s.replace(/(^|[\s(])#[^\s#.,;:!?()[\]{}'"]+/g, '$1').replace(/(^|\s)!!(?=\s|$)/g, '$1').replace(/\s+/g, ' ').trim()
+// The to-dos' own colour — fixed, not the note service's, so recolouring that
+// service in the portal does not recolour every to-do on the calendar.
+const TODO_COLOR = '#365944'
 const noteTodos = async () => {
   try {
     const r = await fetch(`${NOTE()}/api/todos`, { headers: authHeaders() })
     if (!r.ok) return []
-    const [{ todos = [] }, color] = await Promise.all([r.json(), serviceColor('note')])
+    const { todos = [] } = await r.json()
     // One that names a person (`@도승경`) is a feed of its own: its colour, its key in the legend.
     const named = (t) => !!t.authors?.length
     return todos.filter((t) => t.due).sort((a, b) => named(a) - named(b)).map((t) => ({
-      id: `todo:${t.id}:${t.line}`, feed: tr(named(t) ? 'aa_todos_named' : 'aa_todos'), color: named(t) ? '#a21caf' : color || '#365944',
+      id: `todo:${t.id}:${t.line}`, feed: tr(named(t) ? 'aa_todos_named' : 'aa_todos'), color: named(t) ? '#a21caf' : TODO_COLOR,
       title: untagged(t.text), start: t.due, location: t.title, done: t.done, urgent: !!t.urgent,
       // What the calendar's tag filter reads: the title has lost its #tags above.
       tags: t.tags || [],
@@ -234,6 +237,8 @@ export default {
     // A day's records of one group in time order: the start's time, else the talk's.
     time: (r) => r.startTime || r.talkTime,
     // Google calendars shown read-only (구글 캘린더 tab → backend/gcal.py),
+    // The Timeline's clock: a record from its start time to its end time, its talk at the talk's time.
+    clock: { start: 'startTime', end: 'endTime', mark: 'talkTime' },
     // and the note service's todos that have a due day (noteTodos).
     overlay: () => [
       fetch(`${PORTAL_BASE}/api/gcal/overlay`, { headers: authHeaders() }).then((r) => (r.ok ? r.json() : [])).catch(() => []),

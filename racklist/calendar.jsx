@@ -10,6 +10,7 @@ import { load, save, projectKey } from './portal.js'
 import { occurrences, DAYS, dow } from './rrule.js'
 import { zoneChoices } from './zone.js'
 import { ZoneMap } from './zonemap.jsx'
+import { RackTimeline, levelOf, missOf } from './timeline.jsx'
 
 // No zone name has a colon: the dropdown's line that opens the map.
 const EDIT_ZONES = 'edit:zones'
@@ -26,6 +27,7 @@ const EDIT_ZONES = 'edit:zones'
  *     groups: [{ label, color, match: (rec) => bool }],  // colours, and the legend
  *     label: (rec, text) => string,           // text(k) is field k as the table says it
  *     time: 'startTime',                      // or (rec) => 'HH:MM': a day's order in a group
+ *     clock: { start: 'startTime', end: 'endTime', mark: 'talkTime' },   // the Timeline's hours
  *   }
  *
  * One bar: the days around (the trip) light gray, the record's own days light
@@ -37,10 +39,9 @@ const EDIT_ZONES = 'edit:zones'
  * bottom grows up, moving those over it up. A name still too long then runs on
  * over the days left free to its right (see arrange). A record without a start is not on it.
  *
- * The week mode folds each week, Monday to Sunday, into two rows of four cells:
- * the week's own (which week of which month, and how many of each kind), Mon
- * Tue Wed / Thu Fri Sat Sun. The days are wider, so a bar there takes only the
- * lanes its name needs.
+ * The Timeline mode (timeline.jsx) lays the days left to right: the hours of
+ * each day above, what has no time under them, another calendar's items and a
+ * note's to-dos at the foot.
  *
  * The MWD mode is the month's stack with Monday to Friday only. A record wholly
  * on a weekend is not drawn there; one running over a weekend is cut as at a
@@ -67,8 +68,6 @@ const monday = (s) => addDays(s, -((parse(s).getDay() + 6) % 7))
 const monthOf = (s) => s.slice(0, 7)
 /** The Thursday of the week a row is in; a week belongs to its Thursday's month. */
 const thursdayOf = (s, week) => (week ? addDays(monday(s), 3) : addDays(sunday(s), 4))
-/** Which week of which month a week is, by its Thursday: [month, nth]. */
-export const weekOfMonth = (s) => { const t = addDays(monday(s), 3); return [Number(t.slice(5, 7)), Math.ceil(Number(t.slice(8)) / 7)] }
 /** The day that names its month: the 1st — or, with no weekends drawn, the Monday after a 1st on one. */
 export const opensMonth = (s, noWeekend) => s.slice(8) === '01' || (noWeekend && parse(s).getDay() === 1 && Number(s.slice(8)) <= 3)
 /** What moves down a lane to give a bar one more, in a week of `total` lanes: what is
@@ -160,7 +159,6 @@ export const arrange = (placed, total, count, fits, fills, measured = true) => {
   // A name its lanes hold stays in them; only one they do not runs on.
   for (const s of placed) s.free = measured && ownFits(s) ? 0 : freeOf(s)
 }
-const shortDay = (s) => `${Number(s.slice(5, 7))}/${Number(s.slice(8))}`
 /** 'YYYY-MM' as the month's short name: Sep, 9월. */
 const monthName = (ym) => tr('rk_month_short', Number(ym.slice(5, 7)))
 const shiftMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}` }
@@ -227,11 +225,12 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
   const idk = def.item.id || 'id'
   const today = fmt(new Date())
   // A month's worth of weeks on screen, the same without weekends, or a week folded into two rows.
-  const [mode, setMode] = useState(() => load(projectKey(def.key, 'calmode'), 'month'))
-  const week = mode === 'week', mwd = mode === 'mwd'
-  const mondays = week || mwd
+  // (A week folded into two rows was a mode too; it gave way to the timeline.)
+  const [mode, setMode] = useState(() => { const m = load(projectKey(def.key, 'calmode'), 'month'); return m === 'week' ? 'month' : m })
+  const tl = mode === 'timeline', mwd = mode === 'mwd'
+  const mondays = mwd
   const startOf = mondays ? monday : sunday
-  const viewKey = projectKey(def.key, week ? 'calatw' : mwd ? 'calatd' : 'calat')
+  const viewKey = projectKey(def.key, mwd ? 'calatd' : 'calat')
   // { week, off }: the row at the top of the view and how far into it — or, the first time, today.
   const [was] = useState(() => (reloaded() ? null : kept()[viewKey] || null))
   const [month, setMonth] = useState(() => monthOf(was ? thursdayOf(was.week, mondays) : today))     // the month on screen
@@ -289,11 +288,12 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
   // The weeks drawn: [first, count]. Grows at either end as you scroll there.
   const [span, setSpan] = useState(() => [addDays(startOf(was ? was.week : today), -7 * BEFORE), BEFORE + AFTER])
   const weeks = useMemo(() => Array.from({ length: span[1] }, (_, i) => addDays(span[0], 7 * i)), [span])
-  // What is drawn, one under another: a week, or its two rows (the first with
-  // the week's own cell before its days).
-  const rows = useMemo(() => (week
-    ? weeks.flatMap((ws) => [{ ws, n: 3, lead: 1 }, { ws: addDays(ws, 3), n: 4, lead: 0 }])
-    : weeks.map((ws) => ({ ws, n: mwd ? 5 : 7, lead: 0 }))), [weeks, week, mwd])
+  // What is drawn, one under another: a week.
+  const rows = useMemo(() => weeks.map((ws) => ({ ws, n: mwd ? 5 : 7 })), [weeks, mwd])
+  // The timeline's days: those of the same weeks, one after another.
+  const tlDays = useMemo(() => (tl ? Array.from({ length: span[1] * 7 }, (_, i) => addDays(span[0], i)) : []), [tl, span])
+  const [aim, setAim] = useState(() => ({ day: was?.week || today, n: 0 }))   // the day the timeline is sent to
+  const tlAt = useRef('')                                                   // the day the timeline is at
 
   const textOf = (r, k) => {
     const f = def.item.fields.find((x) => x.k === k)
@@ -424,7 +424,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
   const body = useRef(null)
   // A day's width, and a name's in the bars' type: how far a name runs on.
   const [bodyW, setBodyW] = useState(0)
-  const dayW = bodyW / (week ? 4 : mwd ? 5 : 7)
+  const dayW = bodyW / (mwd ? 5 : 7)
   useLayoutEffect(() => {
     const el = body.current
     if (!el) return undefined
@@ -455,8 +455,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
   // The month a goTo is scrolling to: the title says it all the way there,
   // not the months the scroll passes through on the way.
   const heading = useRef(null)
-  // A week's height: in the week mode, its two rows.
-  const tallOf = (w) => w.offsetHeight + (week ? w.nextElementSibling?.offsetHeight || 0 : 0)
+  const tallOf = (w) => w.offsetHeight
   const place = (el, g) => {
     const w = el.querySelector(`[data-week="${g.w}"]`)
     if (!w) return
@@ -487,6 +486,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
       return [a, diff(a, w) / 7 + 1 + BEFORE]
     })
     setMonth(ym)
+    setAim({ day: at, n: Date.now(), smooth: true })      // the timeline goes there too
   }, [startOf])
   // The other mode: at the week in the middle of the screen, in the middle.
   const switchMode = (m) => {
@@ -494,7 +494,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
     const el = body.current
     const y = el ? el.scrollTop + el.clientHeight / 2 : 0
     const row = el && [...el.querySelectorAll('[data-week]')].find((w) => w.offsetTop + w.offsetHeight > y)
-    const thu = row ? thursdayOf(row.dataset.week, mondays) : today
+    const thu = row ? thursdayOf(row.dataset.week, mondays) : (tl && tlAt.current) || today
     const w = (m === 'month' ? sunday : monday)(thu)
     save(projectKey(def.key, 'calmode'), m)
     setMode(m)
@@ -502,6 +502,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
     setMonth(monthOf(thu))
     goal.current = opened.current = { w, center: true, smooth: false }
     setSpan([addDays(w, -7 * BEFORE), BEFORE + AFTER])
+    if (m === 'timeline') setAim({ day: thu, n: Date.now() })
   }
   useLayoutEffect(() => {
     const el = body.current
@@ -652,8 +653,8 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
     const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-week]')
     if (!el) return null
     const rect = el.getBoundingClientRect()
-    const n = Number(el.dataset.n), lead = Number(el.dataset.lead)
-    const col = Math.max(0, Math.min(n - 1, Math.floor(((e.clientX - rect.left) / rect.width) * (n + lead)) - lead))
+    const n = Number(el.dataset.n)
+    const col = Math.max(0, Math.min(n - 1, Math.floor(((e.clientX - rect.left) / rect.width) * n)))
     return addDays(el.dataset.week, col)
   }
 
@@ -880,7 +881,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
   })
 
   return (
-    <div className={`rl-cal${week ? ' week' : ''}`}>
+    <div className={`rl-cal${tl ? ' tl' : ''}`}>
       <div className="rl-cal-head">
         <h2 className="rl-cal-title">{tr('rk_month_long', tm)}<span>{tr('rk_year', ty)}</span></h2>
         <div className="rl-cal-legend">
@@ -967,7 +968,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
         <button type="button" className="rl-btn rl-cal-today" onClick={toToday}>{tr("rk_today")}</button>
         <Select className="rl-btn rl-pick rl-cal-mode" value={mode} onChange={(e) => switchMode(e.target.value)}>
           <option value="month">{tr("rk_cal_mode_month")}</option>
-          <option value="week">{tr("rk_cal_mode_week")}</option>
+          <option value="timeline">{tr("rk_cal_mode_timeline")}</option>
           <option value="mwd">{tr("rk_cal_mode_mwd")}</option>
         </Select>
         {/* The zone every time here is read and written in (zone.js): stored as before, shown as chosen. */}
@@ -981,16 +982,22 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
         )}
         {zoneMap && <ZoneMap zones={zones} onChange={onZones} onClose={() => setZoneMap(false)} />}
       </div>
-      {!week && (
+      {!tl && (
         <div className="rl-cal-days" style={{ '--cols': mwd ? 5 : 7 }}>
           {DAYS.map((_, d) => !(mwd && [0, 6].includes(d)) && <span key={d}>{dow(d)}</span>)}
         </div>
       )}
+      {tl ? (
+        <RackTimeline days={tlDays} events={events} cal={cal} onMove={onResize} today={today} picked={picked} editing={editing}
+          barProps={barProps} aim={aim}
+          onAt={(d) => { tlAt.current = d; heading.current = null; if (d && monthOf(d) !== month) setMonth(monthOf(d)) }}
+          onEdge={(dir) => setSpan(([a, n]) => (dir < 0 ? [addDays(a, -7 * MORE), n + MORE] : [a, n + MORE]))} />
+      ) : (
       <div className="rl-cal-body" ref={body} onScroll={onScroll}
         // The wheel pressed down: back to today (and no autoscroll).
         onMouseDown={(e) => { if (e.button === 1) { e.preventDefault(); toToday() } }}>
         <svg ref={links} className="rl-cal-links" />
-        {rows.map(({ ws, n: count, lead }) => {
+        {rows.map(({ ws, n: count }) => {
           // Where a name starts: at the record's first day, if two days or more
           // are left from it to the bar's end here (the trip's end); else at the bar's beginning.
           const skipOf = (ev, a, b) => (ev.s > addDays(ws, a) && ev.s <= addDays(ws, b) && b - diff(ws, ev.s) >= 1 ? diff(ws, ev.s) - a : 0)
@@ -1049,10 +1056,10 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
           for (const s of placed) s.ends = s.p.to <= we
           // Worked out once for as long as nothing it hangs on changes: a render is
           // often a hover, and the weeks are many.
-          const key = JSON.stringify([dayW, gap, total, count, week, document.fonts.status, placed.map((s) => [s.ev.label, s.p.key, s.a, s.b, s.lane, s.ev.low, markW(s), typeof s.ev.ext?.done])])
+          const key = JSON.stringify([dayW, gap, total, count, document.fonts.status, placed.map((s) => [s.ev.label, s.p.key, s.a, s.b, s.lane, s.ev.low, markW(s), typeof s.ev.ext?.done])])
           if (!arranged.has(key)) {
             if (arranged.size > 2000) arranged.clear()
-            arrange(placed, total, count, fitsOver, (s) => !week && typeof s.ev.ext?.done !== 'boolean', !!dayW)
+            arrange(placed, total, count, fitsOver, (s) => typeof s.ev.ext?.done !== 'boolean', !!dayW)
             arranged.set(key, placed.map((s) => [s.lane, s.rows, s.free]))
           }
           arranged.get(key).forEach(([lane, rows, free], i) => Object.assign(placed[i], { lane, rows, free }))
@@ -1068,12 +1075,10 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
           }
           const open = used.map((lanes) => !lanes[0] && !lanes[1])
           return (
-            <div key={ws} className={`rl-cal-week${week ? (lead ? ' wk-top' : ' wk-bot') : ''}`} data-week={ws} data-n={count} data-lead={lead} style={{ '--cols': count + lead }}>
-              {lead > 0 && <WeekInfo ws={ws} events={shownEvents} groups={cal.groups} />}
+            <div key={ws} className="rl-cal-week" data-week={ws} data-n={count} style={{ '--cols': count }}>
               <div className="rl-cal-cells">
-                {lead > 0 && <span />}
                 {days.map((d) => (
-                  <div key={d} className={`rl-cal-cell${[0, 6].includes(parse(d).getDay()) ? ' rest' : ''}${inSweep(d) ? ' sweep' : ''}${inDrop(d) ? ' drop' : ''}${!week && monthOf(addDays(d, -7)) !== monthOf(d) ? ' m-top' : ''}${open[col(d)] && !first(d) ? ' big' : ''}`}
+                  <div key={d} className={`rl-cal-cell${[0, 6].includes(parse(d).getDay()) ? ' rest' : ''}${inSweep(d) ? ' sweep' : ''}${inDrop(d) ? ' drop' : ''}${monthOf(addDays(d, -7)) !== monthOf(d) ? ' m-top' : ''}${open[col(d)] && !first(d) ? ' big' : ''}`}
                     onMouseDown={(e) => {
                       // The left button lights days: one, or as many as it drags across.
                       if (e.button !== 0) return
@@ -1091,7 +1096,6 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
                       } else onNew({ [cal.start]: d })
                       setSweep(null)
                     }}>
-                    {week && <span className="rl-cal-dow">{dow(parse(d).getDay())}</span>}
                     <span className={numClass(d)}>{open[col(d)] && first(d) ? dayNum(d) : numText(d)}</span>
                   </div>
                 ))}
@@ -1100,25 +1104,25 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
                 {days.map((d) => open[col(d)] && (
                   // On the 1st the month is large and the day stays small in its corner.
                   <span key={d} data-big={d} className={`${first(d) ? 'rl-cal-num first' : numClass(d)} big${inSweep(d) ? ' sweep' : ''}`}
-                    style={{ gridColumn: col(d) + 1 + lead, gridRow: '1 / span 2' }}>{first(d) ? tr('rk_month_short', Number(d.slice(5, 7))) : numText(d)}</span>
+                    style={{ gridColumn: col(d) + 1, gridRow: '1 / span 2' }}>{first(d) ? tr('rk_month_short', Number(d.slice(5, 7))) : numText(d)}</span>
                 ))}
                 {placed.map(({ ev, p, a, b, lane, rows, free }) => {
                   const bottom = lane > 0 && lane + rows >= total     // in the bottom lane (and not the top): a line leaves from below
                   const n = b - a + 1
                   // How each day of the bar is painted: the trip around (light
                   // gray), the record's own days (light), the marked day (a band below).
-                  const level = (d) => (d === ev.mk ? 3 : (d >= ev.s && d <= ev.e) || d === ev.sb ? 2 : ev.ts && d >= ev.ts && d <= ev.te ? 1 : 0)
+                  const level = (d) => levelOf(ev, d)
                   // A day of the record its trip does not cover: not there for it. Only
                   // a trip that meets the record's days — one apart from them (a
                   // deadline, then an interview) is another thing, drawn on its own.
-                  const miss = (d) => ev.joined && (d === ev.mk || (d >= ev.s && d <= ev.e)) && (d < ev.ts || d > ev.te)
+                  const miss = (d) => missOf(ev, d)
                   // The ends that stretch are the record's own, and only on its main piece.
                   const own = p.key === 'main' && !ev.copy && !ev.ext && !ev.occ
                   const sIn = own && ev.s >= ws && ev.s <= we, eIn = own && ev.e >= ws && ev.e <= we
                   const skip = skipOf(ev, a, b)
                   return (
                     <div key={`${ev.id}:${p.key}`} data-ev={ev.id} data-piece={p.key} data-bottom={bottom ? '1' : undefined} className={`rl-cal-bar${ev.paper ? ' paper' : ''}${ev.framed ? ' framed' : ''}${ev.hatch ? ' hatch' : ''}${ev.online ? ' online' : ''}${ev.ext ? ' ext' : ''}${typeof ev.ext?.done === 'boolean' ? ' todo' : ''}${ev.ext?.done ? ' done' : ''}${ev.ext?.urgent && !ev.ext.done ? ' urgent' : ''}${ev.copy ? ' copy' : ''}${free ? ' spill' : ''}${ev.occ ? ' occ' : ''}${picked?.has(ev.base || ev.id) ? ' on' : ''}${editing?.has(ev.base || ev.id) ? ' editing' : ''}${p.from < ws ? ' cont-l' : ''}${p.to > we ? ' cont-r' : ''}${rows > 1 ? ' tall' : ''}`}
-                      style={{ '--c': ev.color, gridRow: `${lane + 1} / span ${rows}`, gridColumn: `${a + 1 + lead} / ${b + 2 + lead}`, '--lines': linesIn(rows) }} {...barProps(ev)}>
+                      style={{ '--c': ev.color, gridRow: `${lane + 1} / span ${rows}`, gridColumn: `${a + 1} / ${b + 2}`, '--lines': linesIn(rows) }} {...barProps(ev)}>
                       <span className="rl-cal-fill">
                         {Array.from({ length: n }, (_, i) => { const d = addDays(ws, a + i); return <i key={i} data-day={d} className={`lv${level(d)}${miss(d) ? ' miss' : ''}`} /> })}
                       </span>
@@ -1143,6 +1147,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
           )
         })}
       </div>
+      )}
       <PeekHost ref={peek} def={def} doc={doc} ctx={ctx} />
       <div ref={ghost} className="rl-cal-ghost" hidden />
       {ask && (
@@ -1154,35 +1159,6 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
           <button type="button" className="rl-danger-t" onClick={() => answer('delete')}>{tr("rk_delete_this_only")}</button>
         </div>
       )}
-    </div>
-  )
-}
-
-/** The week mode's first cell: which week it is, and how many of each kind are
- *  on it — of what is shown, each once however many weeks it runs over. */
-function WeekInfo({ ws, events, groups }) {
-  const we = addDays(ws, 6)
-  const on = events.filter((ev) => !ev.copy && ev.pieces.some((p) => p.from <= we && p.to >= ws))
-  const feeds = [...new Set(on.filter((ev) => ev.ext).map((ev) => ev.ext.feed))]
-  const counts = [
-    ...(groups || []).map((g, i) => ({ k: g.label, c: g.color, n: on.filter((ev) => ev.g === i).length })),
-    ...feeds.map((f) => {
-      const of = on.filter((ev) => ev.ext?.feed === f)
-      // A feed with boxes (a note's todos): how many are left, of how many.
-      const boxed = of.some((ev) => typeof ev.ext.done === 'boolean')
-      return { k: f, c: of[0].color, feed: true, n: of.length, left: boxed ? of.filter((ev) => !ev.ext.done).length : null }
-    }),
-  ].filter((x) => x.n)
-  const [m, nth] = weekOfMonth(ws)
-  return (
-    <div className="rl-cal-info">
-      <b>{tr('rk_cal_week_of', m, nth)}</b>
-      <small>{shortDay(ws)} – {shortDay(we)}</small>
-      <span className="rl-cal-counts">
-        {counts.map((x) => (
-          <span key={x.k}><i className={x.feed ? 'feed' : ''} style={x.feed ? { borderColor: x.c } : { background: x.c }} />{x.k} {x.left != null ? `${x.left}/${x.n}` : x.n}</span>
-        ))}
-      </span>
     </div>
   )
 }

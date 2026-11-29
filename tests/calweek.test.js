@@ -1,16 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { weekOfMonth, opensMonth, toShove, toLift, growUp, arrange, wrapPieces } from '../racklist/calendar.jsx'
-
-describe('a week belongs to the month of its Thursday', () => {
-  it('counts the weeks of that month', () => {
-    expect(weekOfMonth('2026-11-02')).toEqual([11, 1])     // Thu 11/5
-    expect(weekOfMonth('2026-10-26')).toEqual([10, 5])     // Thu 10/29, though it ends 11/1
-    expect(weekOfMonth('2026-11-08')).toEqual([11, 1])     // Sunday: still that week
-    expect(weekOfMonth('2026-11-09')).toEqual([11, 2])
-    expect(weekOfMonth('2026-12-28')).toEqual([12, 5])     // Thu 12/31, ends in January
-    expect(weekOfMonth('2026-12-29')).toEqual([12, 5])
-  })
-})
+import { opensMonth, toShove, toLift, growUp, arrange, wrapPieces } from '../racklist/calendar.jsx'
 
 describe('what moves down to give a todo one more lane', () => {
   const todo = (lane, a = 0, b = a) => ({ ev: { ext: { done: false } }, lane, rows: 1, a, b })
