@@ -1395,7 +1395,11 @@ body.rl-moving, body.rl-moving * { cursor: grabbing !important; }
 .rl-zmap-list .rl-x:disabled { opacity: .3; cursor: default; }
 
 /* Service command mode (cmdkeys.js): the row Enter would open. */
-.rl-row.rl-cmd-at { box-shadow: inset 3px 0 0 var(--rk-accent, var(--dock-border-focus)), inset 0 0 0 1px var(--dock-border-focus); }
+/* Rack tokens only: --dock-border-focus is not defined in a rack page, and one unknown
+   var() drops the whole shadow (the mark was invisible). */
+.rl-row.rl-cmd-at { box-shadow: inset 4px 0 0 var(--rk-ink), inset 0 0 0 1px var(--rk-edge); }
+/* a picked row keeps its colour under the mark; only an unpicked one is lit */
+.rl-row.rl-cmd-at:not(.on) { background: var(--rk-hover); }
 
 /* ── 도구함: a record's tools beside its editor (toolbox.jsx) ── */
 /* The toolbox hangs off the side of the editor and is drawn OVER the pane

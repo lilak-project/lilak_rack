@@ -82,6 +82,9 @@ export function useCmdKeys({ findRef, onMenu } = {}) {
     }
     window.addEventListener('message', msg)
     window.addEventListener('keydown', key, true)
+    // Tell the portal this page takes the service command mode; one that never says so
+    // is skipped by Esc, which goes on to the sidebar's mode instead.
+    try { if (window.parent !== window) window.parent.postMessage({ type: 'lilak:cmd-ready' }, window.location.origin) } catch { /* not framed by the portal */ }
     return () => { window.removeEventListener('message', msg); window.removeEventListener('keydown', key, true) }
   }, [])
 }
