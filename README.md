@@ -11,6 +11,7 @@ kept as dense tables (racks) that share one set of tags.
 | `inventory/` | equipment and assets |
 | `note/` | notes and to-dos (markdown, `#tags`, `+projects`) |
 | `project_manager/` | projects: a set of tags gathered across every service |
+| `data_viewer/` | ROOT files (.root) on the host, drawn in the page by JSROOT from byte ranges — keys, histograms, canvases, trees (LILAK classes too) |
 | `inbox/` | candidates (mail, agents' proposals, jobs) waiting for a person's yes before they are made |
 | `racklist/` | the frame every service above is drawn with (table, editors, calendar, tags, trash) |
 | `rackstore/` | the backend they share: one record per file, trash, tags, folders (`pip install -e rackstore`) |
@@ -19,6 +20,12 @@ kept as dense tables (racks) that share one set of tags.
 
 The log bundle ([`lilak_log`](https://github.com/lilak-project/lilak_log): logbook, parameters) is drawn
 with the same `racklist`/`rackstore` but installs, builds and shares its tags on its own.
+
+**Button widths (`--rk-swap-w`, toolbox's, 4.75em):** a button is as wide as its word, and no word is longer
+than toolbox — close and flow stay small. A button whose word changes as it is pressed (lock/unlock,
+compact/full, folders/files, copy/copied) wears `className="rl-btn rl-swap"` and is exactly toolbox wide, so
+pressing it moves neither it nor the buttons after it (a longer word is cut with …; the `title` gives it whole).
+A new such button gets the class; none sizes itself.
 
 They install **together** — from the portal's Service Manager ("rack services"), which clones this
 checkout into the portal's stack (`web_service/lilak_rack`), builds each service and registers all

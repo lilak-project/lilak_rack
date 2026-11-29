@@ -262,6 +262,12 @@ body.rl-page {
   display: inline-flex;
   align-items: center;
 }
+/* A button is as wide as its word, and no word is longer than `toolbox` (--rk-swap-w): close and flow
+   stay small. A button whose word changes as it is pressed (lock/unlock, compact/full, folders/files,
+   copy/copied) wears rl-swap and is exactly toolbox wide, so neither it nor what stands after it moves
+   (a word longer than that is cut with …; the title says it whole). */
+:root { --rk-swap-w: 4.75em; }
+.rl-btn.rl-swap { width: var(--rk-swap-w); min-width: 0; padding: 0 4px; justify-content: center; overflow: hidden; text-overflow: ellipsis; }
 .rl-btn:hover:not(:disabled) { background: var(--rk-gut); border-color: var(--rk-ink); color: var(--rk-ink); }
 .rl-btn:disabled { border-color: var(--rk-line); color: var(--rk-mute); cursor: default; }
 .rl-btn.rl-go { border-color: var(--rk-cite-t); background: var(--rk-cite); color: var(--rk-cite-t); }

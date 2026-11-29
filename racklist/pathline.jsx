@@ -29,7 +29,7 @@ export function PathLine({ kind, id }) {
   return (
     <RackField label={<span title="Record address (lilak record address)">{tr("rk_record_address")}</span>}>
       <input ref={box} className="rl-agentline" readOnly value={line} title={line} onFocus={(e) => e.target.select()} />
-      <button type="button" className="rl-btn" onClick={copy}>{tr(done ? "rk_copied" : "rk_copy")}</button>
+      <button type="button" className="rl-btn rl-swap" onClick={copy}>{tr(done ? "rk_copied" : "rk_copy")}</button>
     </RackField>
   )
 }
