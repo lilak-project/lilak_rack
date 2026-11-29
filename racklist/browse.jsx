@@ -52,6 +52,48 @@ const size = (n) => (n == null ? '' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n 
 const day = (t) => (t ? new Date(t * 1000).toLocaleString([], { year: '2-digit', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '')
 const last = (p) => String(p || '').split('/').filter(Boolean).pop() || '/'
 
+/** The kit's folder list, one level of one folder: `..` when there is a level
+ *  up, its folders, its files (name, size, date). Every rack screen that browses
+ *  files draws this one (#38): the browsing tab here, a record's folder (files.jsx).
+ *    at: { path, up, dirs: [{ name, mtime }], files: [{ name, size, mtime }], more }
+ *    go(path) — into a folder; onFile(file) — a file pressed; still — files do
+ *    nothing but copy their path (the cursor says so). */
+export function BrowseList({ at, go, onFile, still = false, fileTitle }) {
+  if (!at) return null
+  return (
+    <div className="rl-files rl-browse-list">
+      {!at.dirs.length && !at.files.length && <p className="rl-msg">{tr('rk_empty')}</p>}
+      {at.up != null && (
+        <button type="button" className="rl-file rl-browse-dir" title={at.up || '/'} onClick={() => go(at.up)}>
+          <span><Icon name="folder" size={15} /> ..</span><span className="rl-dim" /><span className="rl-dim" />
+        </button>
+      )}
+      {at.dirs.map((d) => (
+        <button key={`d${d.name}`} type="button" className="rl-file rl-browse-dir" onClick={() => go(at.path ? `${at.path}/${d.name}` : d.name)}>
+          <span><Icon name="folder" size={15} /> {d.name}</span><span className="rl-dim" /><span className="rl-dim rl-mono">{day(d.mtime)}</span>
+        </button>
+      ))}
+      {at.files.map((f) => (
+        <button key={`f${f.name}`} type="button" className={`rl-file rl-browse-f${still ? ' rl-browse-still' : ''}`}
+          title={fileTitle} onClick={() => onFile(f)}>
+          <span><Icon name="file" size={15} /> {f.name}</span><span className="rl-dim">{size(f.size)}</span><span className="rl-dim rl-mono">{day(f.mtime)}</span>
+        </button>
+      ))}
+      {at.more && <p className="rl-msg">{tr('rk_shows_2000')}</p>}
+    </div>
+  )
+}
+
+/** The bar over it: up a level, and where it is (pressed, the path is copied). */
+export function BrowseWhere({ path, up, go, copied }) {
+  return (
+    <div className="rl-pdfacts">
+      <button type="button" className="rl-btn" disabled={up == null} title={tr('rk_browse_up')} onClick={() => go(up)}><Icon name="caret-up" size={14} /></button>
+      <button type="button" className="rl-path rl-mono" title={tr('rk_copy_path')} onClick={() => path && copyText(path, copied)}>{path || '…'}</button>
+    </div>
+  )
+}
+
 /** The portal's answer for this service's outside paths (a portal manager's view; others get none). */
 function useReach() {
   const [got, setGot] = useState(null)
@@ -140,10 +182,7 @@ export function RackBrowse({ etab, api }) {
   return (
     <div className="rl-pdf rl-browse">
       <div className="rl-pdfbar">
-        <div className="rl-pdfacts">
-          <button type="button" className="rl-btn" disabled={!at?.up} title={tr('rk_browse_up')} onClick={() => go(at.up)}><Icon name="caret-up" size={14} /></button>
-          <button type="button" className="rl-path rl-mono" title={tr('rk_copy_path')} onClick={() => at && copyText(at.path, setNote)}>{at?.path || '…'}</button>
-        </div>
+        <BrowseWhere path={at?.path} up={at?.up || null} go={go} copied={setNote} />
         {/* The pick first, where the eye starts; the tab's own tools at the right. */}
         <div className="rl-pdfacts">
           {want === 'dir' && req.onPick && <button type="button" className="rl-btn rl-go" disabled={!at} onClick={() => pick(at.path)}>{req.pickLabel || tr('rk_browse_pick_dir')}</button>}
@@ -173,26 +212,8 @@ export function RackBrowse({ etab, api }) {
           ))}
         </nav>
         {access && at ? <Access at={at} keep={(w) => keep(w).then(() => go(at.path))} again={(path) => ask(`${API}/again`, { method: 'POST', body: JSON.stringify({ path }) }).then(() => go(at.path))} say={say} /> : (
-          <div className="rl-files">
-            {at && !at.dirs.length && !at.files.length && <p className="rl-msg">{tr('rk_empty')}</p>}
-            {at?.up && (
-              <button type="button" className="rl-file rl-browse-dir" title={at.up} onClick={() => go(at.up)}>
-                <span><Icon name="folder" size={15} /> ..</span><span className="rl-dim" /><span className="rl-dim" />
-              </button>
-            )}
-            {at?.dirs.map((d) => (
-              <button key={`d${d.name}`} type="button" className="rl-file rl-browse-dir" onClick={() => go(`${at.path}/${d.name}`)}>
-                <span><Icon name="folder" size={15} /> {d.name}</span><span className="rl-dim" /><span className="rl-dim rl-mono">{day(d.mtime)}</span>
-              </button>
-            ))}
-            {at?.files.map((f) => (
-              <button key={`f${f.name}`} type="button" className={`rl-file rl-browse-f${want === 'file' && req.onPick ? '' : ' rl-browse-still'}`}
-                onClick={() => (want === 'file' && req.onPick ? pick(`${at.path}/${f.name}`) : copyText(`${at.path}/${f.name}`, setNote))}>
-                <span><Icon name="file" size={15} /> {f.name}</span><span className="rl-dim">{size(f.size)}</span><span className="rl-dim rl-mono">{day(f.mtime)}</span>
-              </button>
-            ))}
-            {at?.more && <p className="rl-msg">{tr('rk_shows_2000')}</p>}
-          </div>
+          <BrowseList at={at && { ...at, up: at.up || null }} go={go} still={!(want === 'file' && req.onPick)}
+            onFile={(f) => (want === 'file' && req.onPick ? pick(`${at.path}/${f.name}`) : copyText(`${at.path}/${f.name}`, setNote))} />
         )}
       </div>
       {req.onPick && <p className="rl-msg rl-browse-foot">{want === 'file' ? tr('rk_browse_pick_file_say') : tr('rk_browse_pick_dir_say')}</p>}

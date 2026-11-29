@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { RackActions } from './actions.jsx'
 import { RackField } from './fields.jsx'
 import { typeOf } from './types.jsx'
-import { ctxFor, labelOf, wornBy, valueOf } from './schema.js'
+import { ctxFor, labelOf, wornBy, valueOf, favField, isFav, withFav } from './schema.js'
 import { useRackKeys } from './hooks.js'
 import { newId, openInService, PORTAL_SERVICE } from './portal.js'
 import { PathLine } from './pathline.jsx'
@@ -104,6 +104,18 @@ export function cloneOf(def, rec, days = 0) {
   }
   return out
 }
+
+// The favourite star: soft at the points (round joins), filled when it is one (CSS).
+export const STAR = (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <polygon points="12,3 14.7,8.8 21,9.5 16.3,13.9 17.6,20.2 12,17 6.4,20.2 7.7,13.9 3,9.5 9.3,8.8" />
+  </svg>
+)
+/** The star a row wears: an item's, a tag's. Pressing it does not press the row. */
+export const RackStar = ({ on, onToggle }) => (
+  <button type="button" className={`rl-fav${on ? ' on' : ''}`} title={on ? tr('rk_fav_remove') : tr('rk_fav_add')}
+    onClick={(e) => { e.stopPropagation(); onToggle() }}>{STAR}</button>
+)
 
 export function RackItemEditor({
   def, doc, rec, fields: fieldsIn, listKey, noun, cls, ctx: extra = {},
@@ -299,7 +311,13 @@ export function RackItemEditor({
         onClone={onClone && isItem && def.item.clone !== false && (!def.item.canAdd || def.item.canAdd(doc)) ? clone : undefined}
         onDelete={canDelete && !(isItem && def.item.lock?.(f)) ? remove : undefined}
         deleteWarn={own.deleteWarn ? own.deleteWarn(f, doc) : undefined}
-        extra={<>{actions?.(f, setF)}{nav}</>} />
+        extra={<>
+          {/* ☆ / ★ here too (#39): the favorite tag on the record, saved with it as anything typed is. */}
+          {isItem && !draft && favField(def) && (
+            <RackStar on={isFav(def, f)} onToggle={() => setF((s) => withFav(def, s, !isFav(def, s)))} />
+          )}
+          {actions?.(f, setF)}{nav}
+        </>} />
       <div className="rl-rec">
         {!draft && <PathLine kind={key} id={f.id} />}
         {segments(shown).map((seg) => {

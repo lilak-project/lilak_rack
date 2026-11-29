@@ -6,6 +6,7 @@ import { registerType } from './types.jsx'
 import { RackActions } from './actions.jsx'
 import { RackField, RackTextRows } from './fields.jsx'
 import { tr } from 'lilak-ui/i18n.jsx'
+import { BrowseList, BrowseWhere } from './browse.jsx'
 
 /**
  * Files on disk — the rack's one way to say "the material for this is over
@@ -198,15 +199,29 @@ function FolderRow({ name, ctx, field }) {
 // What a browser can show by itself; anything else is downloaded or opened in
 // its own app.
 const VIEWABLE = /\.(pdf|png|jpe?g|gif|svg|webp|txt|md|csv|json|log|mp4|mov|webm|mp3|wav)$/i
-const size = (b) => (b < 1024 ? `${b} B` : b < 1 << 20 ? `${(b / 1024).toFixed(0)} KB`
-  : b < 1 << 30 ? `${(b / (1 << 20)).toFixed(1)} MB` : `${(b / (1 << 30)).toFixed(1)} GB`)
-const day = (t) => new Date(t * 1000).toISOString().slice(0, 10)
 
-/** One folder: its files, and the one you picked. */
+/** One level of a folder whose files come as one list of paths under it
+ *  (`a/b.pdf`): the folders at that level and the files in it, as the kit's
+ *  folder list draws them (browse.jsx BrowseList). */
+export function folderLevel(files, sub = '') {
+  const pre = sub ? `${sub}/` : ''
+  const dirs = new Map(), here = []
+  for (const f of files) {
+    if (!f.path.startsWith(pre)) continue
+    const rest = f.path.slice(pre.length), i = rest.indexOf('/')
+    if (i < 0) here.push({ name: rest, size: f.size, mtime: f.mtime, path: f.path })
+    else dirs.set(rest.slice(0, i), Math.max(dirs.get(rest.slice(0, i)) || 0, f.mtime || 0))
+  }
+  return { path: sub, up: sub ? sub.split('/').slice(0, -1).join('/') : null,
+    dirs: [...dirs].sort(([a], [b]) => a.localeCompare(b)).map(([n, mtime]) => ({ name: n, mtime })), files: here }
+}
+
+/** One folder: its files, a level at a time, and the one you picked. */
 export function RackFolder({ name, say }) {
   const [list, setList] = useState(null)
   const [err, setErr] = useState('')
   const [pick, setPick] = useState('')
+  const [sub, setSub] = useState('')          // the folder inside it being looked at
   const [n, setN] = useState(0)
   useEffect(() => {
     setErr('')
@@ -217,13 +232,16 @@ export function RackFolder({ name, say }) {
 
   if (err) return <p className="rl-msg">{err}</p>
   if (!list) return <p className="rl-msg">{tr("rk_loading")}</p>
-  const full = pick ? `${list.path}/${pick}` : list.path
+  const full = pick ? `${list.path}/${pick}` : sub ? `${list.path}/${sub}` : list.path
+  const at = { ...folderLevel(list.files, sub), more: list.more }
 
   return (
-    <div className="rl-pdf">
+    <div className="rl-pdf rl-browse">
       <div className="rl-pdfbar">
-        <button type="button" className="rl-path rl-mono" title={tr("rk_copy_path")}
-          onClick={() => copyText(full, say)}>{full}</button>
+        {pick ? (
+          <button type="button" className="rl-path rl-mono" title={tr("rk_copy_path")}
+            onClick={() => copyText(full, say)}>{full}</button>
+        ) : <BrowseWhere path={full} up={at.up} go={setSub} copied={say} />}
         <div className="rl-pdfacts">
           {pick ? (
             <>
@@ -254,19 +272,7 @@ export function RackFolder({ name, say }) {
           ? <iframe className="rl-pdfview" src={fileSrc(name, pick)} title={pick} />
           : <p className="rl-msg">{onThisMachine ? tr('rk_cannot_show_open_app') : tr('rk_cannot_show_download')}</p>
       ) : (
-        <div className="rl-files">
-          {list.files.length === 0 && <p className="rl-msg">{tr("rk_empty")}</p>}
-          {list.files.map((f) => (
-            <button key={f.path} type="button" className="rl-file" onClick={() => setPick(f.path)}
-              onDoubleClick={() => onThisMachine && onDesktop(name, f.path, 'open', say)}
-              title={onThisMachine ? tr("rk_click_view_dbl_app") : tr("rk_click_view")}>
-              <span className="rl-mono">{f.path}</span>
-              <span className="rl-dim">{size(f.size)}</span>
-              <span className="rl-dim rl-mono">{day(f.mtime)}</span>
-            </button>
-          ))}
-          {list.more && <p className="rl-msg">{tr("rk_shows_2000")}</p>}
-        </div>
+        <BrowseList at={at} go={setSub} onFile={(f) => setPick(f.path)} fileTitle={tr("rk_click_view")} />
       )}
     </div>
   )

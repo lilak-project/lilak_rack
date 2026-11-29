@@ -21,6 +21,11 @@ kept as dense tables (racks) that share one set of tags.
 The log bundle ([`lilak_log`](https://github.com/lilak-project/lilak_log): logbook, parameters) is drawn
 with the same `racklist`/`rackstore` but installs, builds and shares its tags on its own.
 
+**The menu column (`racklist/menu.jsx` MenuRow):** the sections every tab has — the service (+new, reload,
+settings), then the tabs — stand first and never move; what one tab adds (a filter, picking, a tags tab's kind,
+scope and new project, merging) is an `extra` section with its own ground, always under them.
+Buttons keep to one line.
+
 **Button widths (`--rk-swap-w`, toolbox's, 4.75em):** a button is as wide as its word, and no word is longer
 than toolbox — close and flow stay small. A button whose word changes as it is pressed (lock/unlock,
 compact/full, folders/files, copy/copied) wears `className="rl-btn rl-swap"` and is exactly toolbox wide, so

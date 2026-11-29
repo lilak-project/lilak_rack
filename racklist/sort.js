@@ -61,7 +61,17 @@ export function facetOf(recs, get) {
 /** The key a column's excluded values are kept under, beside its chosen ones. */
 export const NOT = (k) => `${k}!`
 const isNot = (k) => k.endsWith('!')
-const matches = (rec, v, get) => (get?.many ? get.many(rec).some((t) => tagWithin(t, v)) : String(get?.(rec) ?? '') === v)
+/** A range of dates as one filter value (#36): `~<from>..<to>`, either end open.
+ *  A record's date is compared as text, day first ten characters — ISO dates
+ *  sort as they read. */
+export const RANGE = /^~([^.]*)\.\.(.*)$/
+export const rangeValue = (from, to) => `~${from || ''}..${to || ''}`
+const inRange = (x, [, from, to]) => !!x && (!from || x >= from) && (!to || x.slice(0, to.length) <= to)
+const matches = (rec, v, get) => {
+  const r = RANGE.exec(v)
+  if (r) return inRange(String(get?.(rec) ?? '').slice(0, 10), r)
+  return get?.many ? get.many(rec).some((t) => tagWithin(t, v)) : String(get?.(rec) ?? '') === v
+}
 
 /** Every selected value must match, column by column: AND across columns,
  *  OR inside one. An excluded value must not match. An empty column is not a

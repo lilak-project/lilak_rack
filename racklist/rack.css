@@ -364,17 +364,26 @@ body.rl-page {
   background: var(--rl-side); transition: width .16s ease, visibility 0s .16s;
 }
 .rl-rail.on { width: var(--rl-rail); visibility: visible; border-right: 1px solid var(--rk-edge); transition: width .16s ease; }
-.rl-rail-in { flex-flow: column nowrap; align-items: stretch; gap: 0; box-sizing: border-box; width: var(--rl-rail); height: 100%; overflow-y: auto; }
-.rl-rail .rl-menu-row { display: block; flex: none; padding: 8px 6px 9px 8px; border-left: 0; border-bottom: 1px solid var(--rk-line); }
+.rl-rail-in { flex-flow: column nowrap; align-items: stretch; gap: 0; box-sizing: border-box; width: var(--rl-rail); height: 100%; overflow: hidden auto; scrollbar-width: thin; }
+.rl-rail .rl-menu-row { display: block; flex: none; padding: 5px 6px 6px 8px; border-left: 0; border-bottom: 1px solid var(--rk-edge); }
 /* The service itself, at the foot of the column. */
 /* What this tab adds, under what is always there: a ground of its own. */
 .rl-rail .rl-menu-extra { background: var(--rl-extra); }
-.rl-rail .rl-menu-t { display: block; margin-bottom: 5px; font-weight: 400; font-size: var(--fs-tiny); color: var(--rk-dim); }
-.rl-rail .rl-menu-btns { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.rl-rail .rl-menu-t { display: block; margin-bottom: 3px; font-weight: 400; font-size: var(--fs-tiny); color: var(--rk-dim); }
+/* A group's title opens it: the whole width, the caret at the right. */
+.rl-rail .rl-menu-head { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 20px; padding: 0;
+  border: 0; background: none; font: inherit; font-size: var(--fs-small); color: var(--rk-dim); cursor: pointer; text-align: left; }
+.rl-rail .rl-menu-head:hover, .rl-rail .rl-menu-head[aria-expanded="true"] { color: var(--rk-ink); }
+.rl-rail .rl-menu-row.shut .rl-menu-head { margin-bottom: 0; }
+.rl-rail .rl-menu-caret { font-size: var(--fs-micro); }
+.rl-rail .rl-menu-btns[hidden] { display: none; }
+.rl-rail .rl-menu-btns { display: flex; flex-direction: column; align-items: stretch; gap: 3px; }
 /* One button a line, as wide as the column, like the calendar's head. */
 .rl-rail .rl-menu-btns .rl-btn { justify-content: center; text-align: center; }
-/* Narrow as it is, a long label takes a second line rather than leaving the column. */
-.rl-rail .rl-menu-btns .rl-btn { white-space: normal; height: auto; min-height: 22px; padding-block: 2px; line-height: 1.2; }
+/* One line each, in the small size: a label too long for the column is cut short
+   (its title says it whole) rather than taking a second line (menu.jsx, the rule). */
+.rl-rail .rl-menu-btns .rl-btn { height: 22px; padding-inline: 6px; font-size: var(--fs-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rl-rail .rl-menu-btns button.rl-btn { display: block; }   /* a flex box does not end its text in … */
 /* Two that go together share a line, half each (‹ ›). */
 .rl-pair { display: contents; }
 .rl-rail .rl-pair { display: flex; gap: 4px; }
@@ -383,6 +392,12 @@ body.rl-page {
 /* One of a few, all in sight: side by side in a strip, one a line in the column. */
 .rl-seg { display: flex; flex-basis: 100%; }
 .rl-rail .rl-seg { flex-direction: column; }
+.rl-rail .rl-seg .rl-btn { flex: none; }   /* a share of a column of no height was 2px */
+/* A block of its own in the column (tags tab's new project): its rows stack and
+   keep to the column's width, field and button one under the other. */
+.rl-rail .rl-rows, .rl-rail .rl-rrow { min-width: 0; width: 100%; }
+.rl-rail .rl-rrow { flex-direction: column; align-items: stretch; gap: 3px; }
+.rl-rail .rl-rrow .rl-in { width: 100%; min-width: 0; box-sizing: border-box; flex: none !important; height: 22px; }   /* its inline basis (120px) is a height here */
 .rl-rail .rl-seg .rl-btn + .rl-btn { margin: -1px 0 0; }
 /* Always equal shares. `min-width: 0`: without it a long word keeps its button
    wider than the others. */
@@ -399,6 +414,10 @@ body.rl-page {
   max-width: 0; margin-left: -9px; margin-right: 0; padding: 0; border-width: 0; visibility: hidden;
   transition: max-width .16s ease, padding .16s ease, margin .16s ease, visibility 0s .16s;
 }
+/* …unless the column's service group (where +new goes) is shut: then it stays,
+   and Menu gives up the room it kept to put the tabs at the column's edge. */
+.rl-bar-open.rl-bar-keepnew > .rl-more { margin-right: max(0px, calc(var(--rl-rail) - 160px)); }
+.rl-bar-open.rl-bar-keepnew > .rl-new { max-width: 90px; margin-left: 0; padding: 0 9px; border-width: 1px; visibility: visible; transition: none; }
 /* Too narrow to give up the room: over the page instead of pushing it. */
 @media (max-width: 900px) {
   .rl-rail.on { position: absolute; top: 0; bottom: 0; left: 0; z-index: 5; grid-column: 1 / -1; }
@@ -513,7 +532,14 @@ button.rl-fold:hover { color: var(--rk-ink, inherit); }
 .rl-hit.on { background: var(--rk-cite); }
 .rl-hit.on:hover { background: color-mix(in srgb, var(--rk-cite-t) 22%, var(--rk-panel)); }
 .rl-chk { display: grid; place-items: center; }
-.rl-chk input { width: 12px; height: 12px; margin: 0; accent-color: var(--rk-cite-t); }
+/* Checkboxes: the kit draws them (lilak_ui theme/controls.css, its shape is
+   !important), RACK only colours them through the kit's variables (their defaults
+   are DOCK tokens, which rack pages don't have). A filter value left out is
+   indeterminate: the kit draws that too, a bar across in --check-on. */
+.rl {
+  --check-on: var(--rk-cite-t); --check-mark: var(--rk-panel);
+  --check-edge: var(--rk-dim); --check-bg: var(--rk-panel);
+}
 
 
 
@@ -715,6 +741,12 @@ body.rl-resizing .rl-hit:hover { background: transparent; }
 /* One value on offer, and how many rows it would keep. */
 .rl-row.rl-frow { grid-template-columns: 26px 34px minmax(160px, 1fr) 80px; }
 .rl-row.rl-frow.no { background: var(--rk-hover); }
+/* Over a column of dates: from – to, and the ranges picked (filter.jsx RangeRow). */
+.rl-frange { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--rk-line); background: var(--rk-gut); }
+.rl-frange .rl-in { width: 140px; }
+.rl-frange .rl-tag { height: 22px; gap: 4px; padding: 0 2px 0 6px; font-size: var(--fs-small); }
+.rl-frange .rl-tag button { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.rl-frange .rl-tag.rl-gone { text-decoration: line-through; opacity: .7; }
 
 /* The listing drawer's handle. */
 .rl-outhead {
@@ -1015,6 +1047,13 @@ button.rl-auth { cursor: pointer; }
    as the line under the row above. */
 .rl-tablist .rl-tab.rl-opened.on { box-shadow: inset 3px 0 0 var(--t); }
 .rl-tablist .rl-tabname { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+/* At its top, the switch that widens it to the longest title — over the record,
+   which keeps its place — and back. */
+.rl-tablist-top { display: flex; justify-content: flex-end; padding: 3px 4px; border-bottom: 1px solid var(--rl-tl-line); }
+.rl-tablist-btn { height: calc(var(--rk-row) - 6px); padding: 0 8px; font-size: var(--fs-small); }
+.rl-tablist-btn[aria-pressed="true"] { background: var(--rk-ink); border-color: var(--rk-ink); color: var(--rk-panel); }
+.rl-tablist.rl-tablist-wide { z-index: 6; width: max-content; min-width: var(--rl-tablist); max-width: 70%; box-shadow: 4px 0 12px rgb(0 0 0 / .18); }   /* over the record's own sticky bar */
+.rl-tablist.rl-tablist-wide .rl-tabname { overflow: visible; text-overflow: clip; white-space: nowrap; }
 .rl-btn.rl-pane-btn {
   flex: 0 0 auto;
   display: grid;
@@ -1053,13 +1092,6 @@ button.rl-auth { cursor: pointer; }
 /* A photo field (type: 'image'): a thumbnail, and the picture at its own size
    over everything until it is pressed again. */
 .rl-shot { display: inline-flex; flex-direction: column; gap: 4px; margin-right: 12px; }
-/* At its top, the switch that widens it to the longest title — over the record,
-   which keeps its place — and back. */
-.rl-tablist-top { display: flex; justify-content: flex-end; padding: 3px 4px; border-bottom: 1px solid var(--rl-tl-line); }
-.rl-tablist-btn { height: calc(var(--rk-row) - 6px); padding: 0 8px; font-size: var(--fs-small); }
-.rl-tablist-btn[aria-pressed="true"] { background: var(--rk-ink); border-color: var(--rk-ink); color: var(--rk-panel); }
-.rl-tablist.rl-tablist-wide { z-index: 6; width: max-content; min-width: var(--rl-tablist); max-width: 70%; box-shadow: 4px 0 12px rgb(0 0 0 / .18); }   /* over the record's own sticky bar */
-.rl-tablist.rl-tablist-wide .rl-tabname { overflow: visible; text-overflow: clip; white-space: nowrap; }
 .rl-shot-img {
   display: grid; place-items: center; width: 132px; height: 92px; padding: 0;
   border: 1px solid var(--rk-edge); background: var(--rk-gut); cursor: pointer; overflow: hidden;
@@ -1393,6 +1425,9 @@ body.rl-moving, body.rl-moving * { cursor: grabbing !important; }
 .rl-fav.on svg { fill: currentColor; }
 .rl-row:hover .rl-fav { color: var(--rk-mute); }
 .rl-fav.on, .rl-row:hover .rl-fav.on { color: #e6a700; }
+/* In an editor's head, among its buttons: a button's size, and seen before it is pressed. */
+.rl-acts .rl-fav { flex: none; width: 26px; height: 22px; color: var(--rk-dim); }
+.rl-acts .rl-fav.on { color: #e6a700; }
 
 /* ?solo: one item's editor alone, filling the pane another service frames it
    in — no .rl padding, so it sits exactly as it does in its own list's pane. */

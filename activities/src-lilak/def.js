@@ -61,7 +61,7 @@ const noteTodos = async () => {
 // the bottom up (1 lowest: 기타, 미팅, Talk).
 // 참여 형태; each group allows some of them.
 const ROLES = ['oral', 'poster', 'contribution', 'corresponding author', 'attend', 'online', 'absence', 'chair',
-  'spokesperson', 'co-spokesperson', 'core', 'setup', 'shift', 'software']
+  'spokesperson', 'co-spokesperson', 'core', 'setup', 'shift', 'software', 'submit']
 const COMMON = ['kind', 'name', 'start', 'startTime', 'end', 'endTime', 'repeat', 'series', 'seriesDate', 'chain', 'link', 'key', 'folder', 'note', 'comment', 'tags']
 const TALK = ['place', 'online', 'onlineLink', 'role', 'title', 'talkDate', 'talkTime', 'host', 'tripKind', 'tripStart', 'tripEnd']
 const GROUPS = [
@@ -82,7 +82,8 @@ const GROUPS = [
   // What is handed in by a day (제출 날짜) — and, for a proposal, presented
   // at a PAC afterwards, so a talk and a trip.
   { label: tr('aa_g_submission'), color: '#8b3fd9', fields: ['submitDate', 'talkDate', 'talkTime', 'proposal', 'papers', 'place', 'role', 'title', 'tripKind', 'tripStart', 'tripEnd'],
-    roles: ['contribution', 'corresponding author', 'spokesperson', 'co-spokesperson', 'oral'],
+    // `submit`: handed in and that is all — no author's or spokesperson's part to it (#57).
+    roles: ['submit', 'contribution', 'corresponding author', 'spokesperson', 'co-spokesperson', 'oral'],
     kinds: [['보고서', 'Report'], ['제안서', 'Proposal']] },
   // 행사: what came in from the 행사 Google calendar with no kind yet (to be
   // given one); it syncs with that calendar, as everything but 기타 does.
@@ -236,9 +237,9 @@ export default {
     people: 'leads',
     // A day's records of one group in time order: the start's time, else the talk's.
     time: (r) => r.startTime || r.talkTime,
-    // Google calendars shown read-only (구글 캘린더 tab → backend/gcal.py),
     // The Timeline's clock: a record from its start time to its end time, its talk at the talk's time.
     clock: { start: 'startTime', end: 'endTime', mark: 'talkTime' },
+    // Google calendars shown read-only (구글 캘린더 tab → backend/gcal.py),
     // and the note service's todos that have a due day (noteTodos).
     overlay: () => [
       fetch(`${PORTAL_BASE}/api/gcal/overlay`, { headers: authHeaders() }).then((r) => (r.ok ? r.json() : [])).catch(() => []),

@@ -74,8 +74,9 @@ export function RackNewProject({ projects, onMade, say, picked }) {
   const [more, setMore] = useState([])            // the other tags it gathers, as a project's "also gathers"
   const [match, setMatch] = useState('or')
   const [busy, setBusy] = useState(false)
-  // Tags picked in the tab (its pick mode) are what it gathers, as project_manager's bundle was.
-  useEffect(() => { if (picked?.length) setMore(picked) }, [picked?.join('\n')])   // eslint-disable-line react-hooks/exhaustive-deps
+  // Tags picked in the tab (its pick mode) are what it gathers, as project_manager's bundle was —
+  // and only while they are picked: let go, they leave it (they stayed, picked or not).
+  useEffect(() => { setMore(picked || []) }, [picked?.join('\n')])   // eslint-disable-line react-hooks/exhaustive-deps
   const tag = v.trim().replace(/^\/+|\/+$/g, '')
   const name = tag.slice(tag.lastIndexOf('/') + 1)
   // One word, as `+name` is in text; a project by that tag already is that project.

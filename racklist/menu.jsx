@@ -1,5 +1,5 @@
 import './strings.js'
-import { useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { tr } from 'lilak-ui/i18n.jsx'
 import { load, save } from './portal.js'
 
@@ -33,22 +33,56 @@ export function useRackMenu(key) {
   return { open, setOpen, ref }
 }
 
-/** One section of the menu — one kind of thing — or nothing when it has none. */
+/** One section of the menu — one kind of thing — or nothing when it has none.
+ *
+ *  THE RULE: what every tab has (the service: +new, reload, settings; then the tabs) stands first and never
+ *  moves; what a tab adds is `extra` — its own ground — and goes UNDER all of
+ *  those, so changing tabs never shifts a button you know the place of. A
+ *  tab's own maker (a tags tab's "new project") is such an addition, not
+ *  part of "make". One line per button: a label too long for the column is
+ *  cut short (its title says it whole), never wrapped.
+ *
+ *  In the column a section is a group: its title opens it, its buttons below,
+ *  and pressing it again shuts it (RackRail keeps which are open). Shut, its
+ *  buttons stay mounted — a name half typed in one is still there opened again. */
 export function MenuRow({ title, extra = false, children }) {
+  const groups = useContext(Groups)
   const any = [children].flat(Infinity).some((c) => c !== false && c != null && c !== '')
-  return any ? (
-    <div className={`rl-menu-row${extra ? ' rl-menu-extra' : ''}`}>
-      {title && <b className="rl-menu-t">{title}</b>}
-      <div className="rl-menu-btns">{children}</div>
+  if (!any) return null
+  const open = !groups || !title || groups.open.includes(title)
+  return (
+    <div className={`rl-menu-row${extra ? ' rl-menu-extra' : ''}${open ? '' : ' shut'}`}>
+      {title && (groups
+        ? <button type="button" data-keep className="rl-menu-t rl-menu-head" aria-expanded={open} onClick={() => groups.toggle(title)}>
+            <span>{title}</span><span className="rl-menu-caret" aria-hidden="true">{open ? '▾' : '▸'}</span>
+          </button>
+        : <b className="rl-menu-t">{title}</b>)}
+      <div className="rl-menu-btns" hidden={!open}>{children}</div>
     </div>
-  ) : null
+  )
 }
 
-/** The column. Always there and only as wide as it is open, so it can slide. */
-export function RackRail({ open, children }) {
+const Groups = createContext(null)
+
+/** Which of the column's groups are open (by title), all shut at first, kept
+ *  under `key` (one per service and project). */
+export function useMenuGroups(key) {
+  const [opened, setOpened] = useState(() => (key ? load(key, []) : []))
+  useEffect(() => { if (key) save(key, opened) }, [key, opened])
+  return { open: opened, toggle: (t) => setOpened((o) => (o.includes(t) ? o.filter((x) => x !== t) : [...o, t])) }
+}
+
+/** The column. Always there and only as wide as it is open, so it can slide.
+ *  Its sections are groups (`groups`, useMenuGroups). */
+export function RackRail({ open, groups, children }) {
+  // A label cut short says itself whole on hover (the rule above: one line each).
+  const whole = (e) => {
+    const b = e.target.closest?.('button')
+    if (b && !b.title && b.scrollWidth > b.clientWidth) b.title = b.textContent
+  }
   return (
-    <aside className={`rl-rail${open ? ' on' : ''}`}>
-      <div className="rl-rail-in rl-menu">{children}</div>
+    <aside className={`rl-rail${open ? ' on' : ''}`} onMouseOver={whole}>
+      <div className="rl-rail-in rl-menu"><Groups.Provider value={groups}>{children}</Groups.Provider></div>
     </aside>
   )
 }

@@ -287,6 +287,7 @@ export function RackPaneStrip({ panes, col, name }) {
   // down the left of the pane, one a line, until pressed again (rack.css .rl-tablist).
   const { over } = useTabSpread(box, tabs.length, cur?.id, panes.hidden)
   const [list, setList] = useState(false)
+  const [wide, setWide] = useState(false)     // the list as wide as its longest title, over the record
   return (<>
     <div className="rl-strip" ref={box}>
       {/* The buttons come before the tabs: spread out, the tabs flow round them
@@ -333,7 +334,12 @@ export function RackPaneStrip({ panes, col, name }) {
       </div>
     </div>
     {list && cur && (
-      <nav className="rl-tablist" aria-label={tr("rk_tabs_list")}>
+      <nav className={`rl-tablist${wide ? ' rl-tablist-wide' : ''}`} aria-label={tr("rk_tabs_list")}>
+        <div className="rl-tablist-top">
+          <button type="button" className="rl-btn rl-tablist-btn" aria-pressed={wide} onClick={() => setWide((w) => !w)}>
+            {tr(wide ? "rk_tablist_narrow" : "rk_tablist_wide")}
+          </button>
+        </div>
         <RackTabs tabs={tabs} active={cur?.id} opened onPick={(id) => panes.pick(col, id)} onClose={panes.leave} />
       </nav>
     )}

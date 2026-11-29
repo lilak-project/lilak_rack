@@ -1,6 +1,6 @@
 import './strings.js'
 import { useCallback, useMemo, useState } from 'react'
-import { NOT, facetOf, passesFilter } from './sort.js'
+import { NOT, RANGE, facetOf, passesFilter, rangeValue } from './sort.js'
 import { tr } from 'lilak-ui/i18n.jsx'
 
 /**
@@ -48,6 +48,19 @@ export function useFacetFilter(scope, sorters, initial = {}) {
     return { ...s, [col]: [...yes, v] }
   }), [col])
 
+  // A column of dates (most of its values ISO dates) offers a range too (#36).
+  const dated = useMemo(() => {
+    const some = all.slice(0, 60)
+    return some.length > 0 && some.filter((x) => /^\d{4}-\d{2}/.test(x.v)).length >= some.length * 0.8
+  }, [all])
+  const addRange = useCallback((from, to) => {
+    if (!from && !to) return
+    const v = rangeValue(from, to)
+    setSel((s) => ((s[col] || []).includes(v) ? s : { ...s, [col]: [...(s[col] || []), v] }))
+  }, [col])
+  const dropRange = useCallback((v) => setSel((s) => ({ ...s, [col]: (s[col] || []).filter((x) => x !== v),
+    [NOT(col)]: (s[NOT(col)] || []).filter((x) => x !== v) })), [col])
+
   const start = useCallback(() => { setMode(true); setFind('') }, [])
   const pick = useCallback((k) => { setCol(k); setFind('') }, [])
   const apply = useCallback(() => { setMode(false); setFind(''); setOn(total > 0) }, [total])
@@ -63,7 +76,7 @@ export function useFacetFilter(scope, sorters, initial = {}) {
     [on, mode, sel])
 
   return { mode, col, sel, on, find, setFind, setSel, setOn, facet, total, chosen, excluded,
-           toggle, start, pick, apply, cancel, clear, passes, tableFacet, lit }
+           toggle, start, pick, apply, cancel, clear, passes, tableFacet, lit, dated, addRange, dropRange }
 }
 
 /** The three states on the command line: choose, applied, off. */
@@ -108,7 +121,7 @@ export function FacetRows({ f, labels = {} }) {
   if (f.facet.length === 0) {
     return <p className="rl-msg">{f.find.trim() ? L.none : L.empty}</p>
   }
-  return f.facet.map(({ v, count }, i) => {
+  return <>{f.dated && <RangeRow key={f.col} f={f} />}{f.facet.map(({ v, count }, i) => {
     const on = f.chosen(f.col).includes(v)
     const no = f.excluded(f.col).includes(v)
     return (
@@ -124,5 +137,33 @@ export function FacetRows({ f, labels = {} }) {
         <span className="rl-c rl-num">{count}</span>
       </div>
     )
-  })
+  })}</>
+}
+
+/** Over a column of dates: a range from one day to another, either end open,
+ *  picked like any value (it ORs with the days picked); the ones picked below. */
+function RangeRow({ f }) {
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const picked = [...f.chosen(f.col), ...f.excluded(f.col)].filter((v) => RANGE.test(v))
+  return (
+    <div className="rl-frange">
+      <span className="rl-hint">{tr("rk_filter_range")}</span>
+      <input type="date" className="rl-in" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} aria-label={tr("rk_filter_from")} />
+      <span>–</span>
+      <input type="date" className="rl-in" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} aria-label={tr("rk_filter_to")} />
+      <button type="button" className="rl-btn" disabled={!from && !to}
+        onClick={() => { f.addRange(from, to); setFrom(''); setTo('') }}>{tr("rk_filter_range_add")}</button>
+      {picked.map((v) => {
+        const [, a, b] = RANGE.exec(v)
+        const no = f.excluded(f.col).includes(v)
+        return (
+          <span key={v} className={`rl-tag${no ? ' rl-gone' : ''}`} title={tr("rk_filter_cycle")}>
+            <button type="button" className="rl-tagname" onClick={() => f.toggle(v)}>{a || '…'} – {b || '…'}</button>
+            <button type="button" className="rl-x" aria-label={tr("rk_close")} onClick={() => f.dropRange(v)}>×</button>
+          </span>
+        )
+      })}
+    </div>
+  )
 }

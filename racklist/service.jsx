@@ -6,7 +6,7 @@ import { RackTable, RackRow, RackTabs } from './table.jsx'
 import { RackFrame } from './frame.jsx'
 import { RackPaneStrip, RackPaneTools, paneLayout, paneStyles, useTabSpread, FULL, colInUse } from './panes.jsx'
 import { RackBar, useReloadKey } from './bar.jsx'
-import { RackMenu, RackRail, MenuRow, useRackMenu } from './menu.jsx'
+import { RackMenu, RackRail, MenuRow, useRackMenu, useMenuGroups } from './menu.jsx'
 import { PaneFind } from './panefind.jsx'
 import { RackCalendar } from './calendar.jsx'
 import { RackTrash, TRASH_COLS } from './trash.jsx'
@@ -14,7 +14,7 @@ import { occurrences, parseRule, withUntil, withCount } from './rrule.js'
 import { RackEditClass } from './classedit.jsx'
 import { FilterBar, FacetRows, useFacetFilter } from './filter.jsx'
 import { RackListing } from './listing.jsx'
-import { RackItemEditor, cloneOf } from './editor.jsx'
+import { RackStar, STAR, RackItemEditor, cloneOf } from './editor.jsx'
 import { chainKey, flowFor, withFlow, isFlowTag } from './chain.js'
 import { zoneView, useZone } from './zone.js'
 import { useMergeMode, RackMergeButtons, RackMerge, RackMoveTags } from './merge.jsx'
@@ -79,17 +79,6 @@ import { RackTagged, RackTaggedTab, TAGGED_COLS, TAGGED_SORTERS, useTaggedRows }
  * setNote, the selection (picked, chosen), the current tab and the search (query). A field's
  * widget and cell get much the same through `ctx`.
  */
-// The favourite star: soft at the points (round joins), filled when it is one (CSS).
-const STAR = (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <polygon points="12,3 14.7,8.8 21,9.5 16.3,13.9 17.6,20.2 12,17 6.4,20.2 7.7,13.9 3,9.5 9.3,8.8" />
-  </svg>
-)
-/** The star a row wears: an item's, a tag's. Pressing it does not press the row. */
-export const RackStar = ({ on, onToggle }) => (
-  <button type="button" className={`rl-fav${on ? ' on' : ''}`} title={on ? tr('rk_fav_remove') : tr('rk_fav_add')}
-    onClick={(e) => { e.stopPropagation(); onToggle() }}>{STAR}</button>
-)
 
 /** An item editor's own buttons: "show in calendar" (the calendar at the record's first
  *  day), then each note field's 노트 만들기 / 노트 열기. */
@@ -280,6 +269,7 @@ function RackList({ def: declared, slots = {} }) {
   const IDK = def.item.id || 'id'
   const idOf = useCallback((r) => r?.[IDK], [IDK])
   const menuState = useRackMenu(BARE ? undefined : projectKey(def.key, 'menu'))
+  const menuGroups = useMenuGroups(BARE ? undefined : projectKey(def.key, 'menu-groups'))
   const L = useRackList({ idOf, spare: !BARE && menuState.open ? menuWidth() : 0,
     key: BARE ? `${def.key}.bare` : def.key, fixed: FIXED, firstTab: FIRST, scopeOf, search,
     sorters: sortersFor, cols: colSets, clsSort: def.classSort || { k: 'count', dir: -1 },
@@ -1128,12 +1118,15 @@ function RackList({ def: declared, slots = {} }) {
   )
   const menuRows = (
     <>
-      <MenuRow title={tr("rk_menu_make")}>
+      {/* The service: making in it, and the service itself (reload, settings) — one section. */}
+      <MenuRow title={tr("rk_menu_service")}>
         {newButton}
-        {/* A tags tab makes projects: a name, and it is a project's tag (tagproject.jsx). */}
-        {outline && PROJECT_LINKED && <RackNewProject projects={projects} say={setNote} picked={merge.mode ? merge.names : undefined}
-          onMade={(tag) => { projChanged(); openClass(cls, { name: tag }) }} />}
         {slots.commands?.(api)}
+        {!BARE && <button type="button" className="rl-btn" title={tr("rk_reload_service")} onClick={() => window.location.reload()}>{tr("rk_reload")}</button>}
+        {!BARE && hasSettings && (
+          <button type="button" className={`rl-btn${L.active === 'settings' ? ' on' : ''}`} aria-pressed={L.active === 'settings'}
+            onClick={toggleSettings}>{tr("rk_tab_settings")}</button>
+        )}
       </MenuRow>
       {BARE ? (
         <MenuRow>
@@ -1158,13 +1151,6 @@ function RackList({ def: declared, slots = {} }) {
             <button type="button" className="rl-btn" disabled={!L.opened} title={tr("rk_close_tabs_hint")} onClick={L.closeOpened}>{tr("rk_close_tabs")}</button>
             {panes.count > 0 && panes.hidden && (
               <button type="button" className="rl-btn on" title={tr("rk_show_editors", panes.count)} onClick={() => panes.setHidden(false)}>{tr("rk_hidden_editors", panes.count)}</button>
-            )}
-          </MenuRow>
-          <MenuRow title={tr("rk_menu_service")}>
-            <button type="button" className="rl-btn" title={tr("rk_reload_service")} onClick={() => window.location.reload()}>{tr("rk_reload")}</button>
-            {hasSettings && (
-              <button type="button" className={`rl-btn${L.active === 'settings' ? ' on' : ''}`} aria-pressed={L.active === 'settings'}
-                onClick={toggleSettings}>{tr("rk_tab_settings")}</button>
             )}
           </MenuRow>
         </>
@@ -1219,7 +1205,7 @@ function RackList({ def: declared, slots = {} }) {
       </MenuRow>
       {/* A tags tab: this service's tags, or the set's (every service in it). */}
       {outline && (
-        <MenuRow title={tr('rk_kind')}>
+        <MenuRow extra title={tr('rk_kind')}>
           <div className="rl-seg">
             {['all', 'project', 'flow'].map((k) => (
               <button key={k} type="button" className={`rl-btn${tagKind === k ? ' on' : ''}`} onClick={() => setTagKind(k)}>{tr(`rk_kind_${k}`)}</button>
@@ -1227,8 +1213,15 @@ function RackList({ def: declared, slots = {} }) {
           </div>
         </MenuRow>
       )}
+      {/* A tags tab makes projects: a name, and it is a project's tag (tagproject.jsx). */}
+      {outline && PROJECT_LINKED && (
+        <MenuRow extra title={tr('rk_menu_project')}>
+          <RackNewProject projects={projects} say={setNote} picked={merge.mode ? merge.names : undefined}
+            onMade={(tag) => { projChanged(); openClass(cls, { name: tag }) }} />
+        </MenuRow>
+      )}
       {outline && !cls.shared && PROJECT_LINKED && (
-        <MenuRow title={tr('rk_tag_scope')}>
+        <MenuRow extra title={tr('rk_tag_scope')}>
           <div className="rl-seg">
             <button type="button" className={`rl-btn${!setWide ? ' on' : ''}`} onClick={() => setSetWide(false)}>{tr('rk_tag_scope_here')}</button>
             <button type="button" className={`rl-btn${setWide ? ' on' : ''}`} onClick={() => setSetWide(true)}>{tr('rk_tag_scope_set')}</button>
@@ -1343,7 +1336,9 @@ function RackList({ def: declared, slots = {} }) {
   return (
     <div className="rl" style={brandStyle()}>
       <section className={`rl-mod${BARE ? '' : ' rl-mod-rail'}`}>
+        {/* +new stays on the bar while the column's service group, which takes it, is shut. */}
         {!BARE && <RackBar box={barBox} spread={spread} menu={menuButton} open={railOpen} tabCount={barTabs.length}
+          keepNew={railOpen && !menuGroups.open.includes(tr("rk_menu_service"))}
           onCloseTabs={L.closeOpened} canCloseTabs={L.opened > 0} beforeReload={slots.barTools?.(api)}
           tools={panes.count > 0 && panes.hidden && <RackPaneTools panes={panes} />}
           last={<>
@@ -1358,7 +1353,7 @@ function RackList({ def: declared, slots = {} }) {
             )}
           </>}
           tabs={<RackTabs tabs={barTabs} active={L.active} fixed={FIXED} onPick={L.setActive} onClose={closeTab} />} />}
-        {BARE ? <RackMenu m={menuState} bare>{menuRows}</RackMenu> : <RackRail open={railOpen}>{menuRows}</RackRail>}
+        {BARE ? <RackMenu m={menuState} bare>{menuRows}</RackMenu> : <RackRail open={railOpen} groups={menuGroups}>{menuRows}</RackRail>}
 
         <div className="rl-body">
           {doc && lay.left.map((c) => editorPane(c, ps.left))}

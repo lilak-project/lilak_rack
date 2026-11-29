@@ -34,7 +34,9 @@ export function RackActions({
   // round it, and it says `save` meanwhile (#29) — the same width, so the
   // bar does not move.
   pending, onClose, closeDisabled,
-  onCancel, onRevert, revertTitle, onDelete, deleteWarn = tr("rk_cannot_undo"), onClone,
+  // `deleteWarn`: only what is worth reading before it goes (what else goes with
+  // it); none by default — "Really?" says the rest (#39).
+  onCancel, onRevert, revertTitle, onDelete, deleteWarn = null, onClone,
   // Anything this one editor can do that the others cannot — a preview, a
   // paste, a re-scan. It rides with save and cancel, which are also about
   // this record, and never with revert and delete.
@@ -77,7 +79,7 @@ export function RackActions({
       )}
       {onDelete && (sure ? (
         <>
-          <span className="rl-warn">{deleteWarn}</span>
+          {deleteWarn && <span className="rl-warn">{deleteWarn}</span>}
           <button type="button" className="rl-btn rl-danger" onClick={onDelete}>{tr("rk_really_delete")}</button>
           <button type="button" className="rl-btn" onClick={() => setSure(false)}>{tr("rk_cancel")}</button>
         </>
