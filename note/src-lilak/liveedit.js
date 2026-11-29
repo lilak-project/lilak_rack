@@ -454,11 +454,51 @@ export const leadIn = (text) => (LEAD_IN.exec(text) || ['', ''])[1]
 // leaves spaces in its place (to keep the text where it stood) — a second
 // press, or more, for every item. Here the indent goes too, tabs and all.
 export const listKeys = Prec.highest(keymap.of([{
+  // Enter on a line of an item's paragraph that is not its marker line (a
+  // second line, or a line straight under a picture in the item): markdown's
+  // own Enter took that for the start of a new item of a loose list — a blank
+  // line went in, the caret two lines down, and the next item renumbered.
+  // There it is a line break, nothing more.
+  key: 'Enter',
+  run: (view) => {
+    const { state } = view
+    const r = state.selection.main
+    if (!r.empty || state.readOnly) return false
+    const line = state.doc.lineAt(r.head)
+    if (leadIn(line.text) || /^\s*>/.test(line.text)) {
+      // `- a, b` split after the comma: the space before `b` went into the
+      // new item behind its `- `, two spaces that then would not go (#30).
+      // It is taken off first; markdown's own Enter makes the item.
+      const gap = /^[ \t]+/.exec(state.doc.sliceString(r.head, line.to))?.[0]
+      if (gap && r.head > line.from + leadIn(line.text).length) view.dispatch({ changes: { from: r.head, to: r.head + gap.length } })
+      return false
+    }
+    let item = false
+    for (let n = syntaxTree(state).resolveInner(r.head, -1); n; n = n.parent) {
+      if (n.name === 'FencedCode' || n.name === 'CodeBlock') return false
+      if (n.name === 'ListItem') { item = true; break }
+    }
+    if (!item) return false
+    view.dispatch(state.replaceSelection('\n'), { scrollIntoView: true, userEvent: 'input' })
+    return true
+  },
+}, {
   key: 'Backspace',
   run: (view) => {
     const r = view.state.selection.main
     if (!r.empty) return false
     const line = view.state.doc.lineAt(r.head)
+    // `> ` taken off a line of a quote: markdown would still read the line as
+    // the quote going on (a "lazy" line), so the quote is ended for real — a
+    // blank line goes in above it (issue #31). Every reader, Obsidian too,
+    // then agrees the quote stopped there.
+    const quote = /^\s*>[ \t]?(?!>)/.exec(line.text)?.[0]
+    if (quote && r.head === line.from + quote.length) {
+      const above = line.number > 1 && /^\s*>/.test(view.state.doc.line(line.number - 1).text)
+      view.dispatch({ changes: { from: line.from, to: r.head, insert: above ? '\n' : '' },
+        selection: { anchor: line.from + (above ? 1 : 0) }, userEvent: 'delete.backward' })
+      return true
+    }
     const lead = leadIn(line.text)
     if (!lead || r.head !== line.from + lead.length) return false
     view.dispatch({ changes: { from: line.from, to: r.head }, userEvent: 'delete.backward' })

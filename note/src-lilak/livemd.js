@@ -485,6 +485,52 @@ class Box extends WidgetType {
   ignoreEvent() { return false }
 }
 
+/** A new item of the same level as the one at `pos`, to go after it and all
+ *  it holds (its sub-items, its own further lines): { pos, text } or null.
+ *  `- [ ] ` makes another box; `3.` makes `4.`. */
+export function itemAfter(state, pos) {
+  const { doc } = state
+  const line = doc.lineAt(pos)
+  const m = /^(\s*)([-*+]|(\d{1,9})([.)]))([ \t]+)(\[[ xX]\][ \t]+)?/.exec(line.text)
+  if (!m) return null
+  const ind = m[1].replace(/\t/g, '  ').length
+  const depth = (t) => /^\s*/.exec(t)[0].replace(/\t/g, '  ').length
+  let end = line.number
+  for (let n = line.number + 1; n <= doc.lines; n += 1) {
+    const t = doc.line(n).text
+    if (!t.trim()) {
+      let k = n + 1
+      while (k <= doc.lines && !doc.line(k).text.trim()) k += 1
+      if (k <= doc.lines && depth(doc.line(k).text) > ind) { n = k - 1; continue }
+      break
+    }
+    if (depth(t) > ind || !ITEM.test(t)) { end = n; continue }
+    break
+  }
+  const mark = m[3] ? `${Number(m[3]) + 1}${m[4]}` : m[2]
+  return { pos: doc.line(end).to, text: `\n${m[1]}${mark} ${m[6] ? '[ ] ' : ''}` }
+}
+
+/** The marks of the items of one list at one level: lit, or not. */
+function peers(view, mk, on) {
+  if (!mk) return
+  const lit = view.contentDOM.querySelectorAll('.nt-cm-mark.nt-cm-peer')
+  lit.forEach((x) => x.classList.remove('nt-cm-peer'))
+  if (!on) return
+  let node = syntaxTree(view.state).resolveInner(view.posAtDOM(mk), 1)
+  while (node && node.name !== 'ListItem') node = node.parent
+  const list = node?.parent
+  if (!list) return
+  for (let c = list.firstChild; c; c = c.nextSibling) {
+    if (c.name !== 'ListItem') continue
+    try {
+      const el = view.domAtPos(view.state.doc.lineAt(c.from).from + 1).node
+      const line = (el.nodeType === 1 ? el : el.parentElement)?.closest('.cm-line')
+      line?.querySelector('.nt-cm-mark')?.classList.add('nt-cm-peer')
+    } catch { /* off the screen: nothing drawn to light */ }
+  }
+}
+
 /** The address a position stands in: `[말](주소)` or a bare one. */
 function linkAt(state, pos) {
   let node = syntaxTree(state).resolveInner(pos, 1)
@@ -783,13 +829,16 @@ function build(view, fileSrc, numbered) {
           // the line by a guessed width instead (`text-indent: -2ch`) cannot
           // be right: `- ` in a proportional face is not two zeroes wide.
           marks.push(Decoration.line({
-            class: li.depth > 0 ? 'nt-cm-sub' : 'nt-cm-li',
+            class: li.depth > 1 ? 'nt-cm-sub nt-cm-deep' : li.depth > 0 ? 'nt-cm-sub' : 'nt-cm-li',
             attributes: { style: `--nt-d:${li.depth};padding-left:calc(${li.pad}px + ${li.wide}ch)` },
           }).range(line.from))
           // On a slide the marker is the one the show draws; a todo's is its box.
           const dot = slide && !shown(line.from) && /[-*+]/.test(line.text[li.at])
+          // In MD a bullet is drawn by its level, four kinds round and round
+          // (• ◦ ▪ ▫, #26); a box or a number stays as it is.
+          const glyph = !slide && !t && /[-*+]/.test(line.text[li.at]) ? ` nt-cm-g${li.depth % 4}` : ''
           marks.push(Decoration.mark({
-            class: `nt-cm-mark${dot ? ` nt-cm-b${t ? 'x' : Math.min(li.depth, 2)}` : ''}`,
+            class: `nt-cm-mark${dot ? ` nt-cm-b${t ? 'x' : Math.min(li.depth, 2)}` : glyph}`,
             attributes: { style: `left:${li.pad}px` },
           }).range(line.from + li.at, line.from + li.at + li.wide))
           // Something of the line for the caret to stand on where the words
@@ -885,7 +934,24 @@ const paint = (fileSrc, onOpenNote, numbered) => ViewPlugin.fromClass(class {
 }, {
   decorations: (v) => v.decorations,
   eventHandlers: {
+    // A bullet or a number pointed at: the items of its own level in the same
+    // list light up with it (#26).
+    mouseover(e, view) { peers(view, e.target.closest?.('.nt-cm-mark'), true) },
+    mouseout(e, view) { peers(view, e.target.closest?.('.nt-cm-mark'), false) },
     mousedown(e, view) {
+      // A bullet or a number pressed: a new item of that level, after the
+      // item and everything under it (#26).
+      const mk = e.button === 0 && !view.state.readOnly && e.target.closest?.('.nt-cm-mark')
+      if (mk) {
+        const at = itemAfter(view.state, view.posAtDOM(mk))
+        if (at) {
+          e.preventDefault()
+          view.dispatch({ changes: { from: at.pos, insert: at.text }, selection: { anchor: at.pos + at.text.length },
+            scrollIntoView: true, userEvent: 'input' })
+          view.focus()
+          return true
+        }
+      }
       // A drawn table (Table) holds rendered links; in a locked note nobody is
       // going to open the table to reach them, so a press there opens them.
       if (view.state.readOnly && e.target.closest?.('.nt-cm-table')) {

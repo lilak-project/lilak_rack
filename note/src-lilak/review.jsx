@@ -172,16 +172,22 @@ function Thread({ list, canCite, references, onComment, onReply, onState, onCite
 function Comment({ r, onReply, onState }) {
   const [text, setText] = useState('')
   const [replying, setReplying] = useState(false)
+  const sugg = r.kind === 'suggest' || r.kind === 'delete'
   const who = (x) => <span className="nt-rv-by">{x.by}{x.via ? ` · ${x.via}` : ''} · {String(x.at || '').slice(0, 16).replace('T', ' ')}</span>
   return (
-    <div className={`nt-rv-c${r.state === 'resolved' ? ' done' : ''}`}>
+    <div className={`nt-rv-c${r.state !== 'open' ? ' done' : ''}`}>
       <div className="nt-rv-chead">
         {who(r)}
         {r.drift ? <span className="nt-rv-drift" title={tr('nt_rv_drift_hint')}>{tr('nt_rv_drift')}</span> : null}
-        <button type="button" className="rl-btn" onClick={() => onState(r.state === 'resolved' ? 'open' : 'resolved')}>
-          {tr(r.state === 'resolved' ? 'nt_rv_reopen' : 'nt_rv_resolve')}</button>
+        {/* A round's suggestion or deletion (#6): said as one, and decided in the review tool, not here. */}
+        {sugg ? <span className={`nt-rv-kind nt-rr-${r.kind}`}>{tr(`nt_rr_${r.kind}`)}{r.state !== 'open' ? ` · ${tr(`nt_rr_${r.state}`)}` : ''}</span> : (
+          <button type="button" className="rl-btn" onClick={() => onState(r.state === 'resolved' ? 'open' : 'resolved')}>
+            {tr(r.state === 'resolved' ? 'nt_rv_reopen' : 'nt_rv_resolve')}</button>
+        )}
       </div>
-      <div className="nt-rv-ctext">{r.text}</div>
+      {sugg ? (
+        <div className="nt-rv-ctext"><s>{r.original ?? r.anchor?.quote}</s>{r.kind === 'suggest' ? <> → <b>{r.text}</b></> : null}</div>
+      ) : <div className="nt-rv-ctext">{r.text}</div>}
       {(r.replies || []).map((x, i) => (
         <div key={i} className="nt-rv-reply">{who(x)}<div className="nt-rv-ctext">{x.text}</div></div>
       ))}

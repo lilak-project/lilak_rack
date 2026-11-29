@@ -54,7 +54,7 @@ const look = EditorView.theme({
 })
 const locked = (on) => (on ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : [])
 
-export default function CodeArea({ text = '', lang = '', readOnly = false, onChange, className = '' }) {
+export default function CodeArea({ text = '', lang = '', readOnly = false, onChange, className = '', keys = null }) {
   const host = useRef(null)
   const view = useRef(null)
   const sent = useRef(text)               // what this editor last said upstairs
@@ -68,6 +68,7 @@ export default function CodeArea({ text = '', lang = '', readOnly = false, onCha
       state: EditorState.create({
         doc: text,
         extensions: [
+          ...(keys ? [keys] : []),     // a keymap that goes first (note's vim), when one is given
           lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(),
           history(), bracketMatching(),
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
@@ -84,7 +85,11 @@ export default function CodeArea({ text = '', lang = '', readOnly = false, onCha
       }),
     })
     view.current = v
-    return () => { v.destroy(); view.current = null }
+    // With a keymap of its own (vim), Esc is taken here: marked as used, so the
+    // page around it (the portal's command mode) leaves it alone.
+    const esc = (e) => { if (e.key === 'Escape') e.preventDefault() }
+    if (keys) v.contentDOM.addEventListener('keydown', esc)
+    return () => { v.contentDOM.removeEventListener('keydown', esc); v.destroy(); view.current = null }
   }, [])   // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {

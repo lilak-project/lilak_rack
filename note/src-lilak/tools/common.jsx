@@ -14,7 +14,7 @@ import { tr } from 'lilak-ui/i18n.jsx'
 // Fields the app writes and shows in its own way (the mode, the lock, the
 // title slide, Review's comments), not as a line of their own here.
 const OWN = new Set(['format', 'reference', 'ratio', 'numbered', 'mode', 'readonly', 'locked_by', 'locked_at', 'locked_via',
-  'reviews', 'subtitle', 'presenter', 'when'])
+  'reviews', 'subtitle', 'presenter', 'when', 'review_round', 'review_rounds'])
 
 function Body({ note, setNote, go, keep, where, read, slide, print, say, ask, tags, words, make, lock }) {
   const { pins, last, marks } = keep

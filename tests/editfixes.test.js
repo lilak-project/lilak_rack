@@ -120,3 +120,77 @@ describe('Backspace in front of a list item\'s words', async () => {
     expect(press('- b\n', 2)).toBe('b\n')
   })
 })
+
+describe('Enter inside a list item\'s paragraph', async () => {
+  const { keymap } = await import('@codemirror/view')
+  const { markdownKeymap } = await import('@codemirror/lang-markdown')
+  const { listKeys } = await import('../note/src-lilak/liveedit.js')
+  const enter = (doc, at) => {
+    const v = new EditorView({ state: EditorState.create({ doc, selection: { anchor: doc.indexOf(at) },
+      extensions: [markdown(), keymap.of(markdownKeymap), listKeys] }) })
+    runScopeHandlers(v, new KeyboardEvent('keydown', { key: 'Enter' }), 'editor')
+    const out = [v.state.doc.toString(), v.state.selection.main.head]
+    v.destroy()
+    return out
+  }
+  it('is one line break — no blank line, no renumbering', () => {
+    const doc = '1. a\n\n2. b\n![[p.png]]\nWe understand that, with the peak\n\n3. c\n'
+    const [out, head] = enter(doc, 'with the')
+    expect(out).toBe('1. a\n\n2. b\n![[p.png]]\nWe understand that, \nwith the peak\n\n3. c\n')
+    expect(head).toBe(out.indexOf('with the'))
+  })
+  it('on an item\'s marker line it still makes the next item', () => {
+    expect(enter('1. a\n2. bc\n', 'c')[0]).toBe('1. a\n2. b\n3. c\n')
+  })
+})
+
+describe('Backspace on a quote\'s `> `', async () => {
+  const { keymap } = await import('@codemirror/view')
+  const { markdownKeymap } = await import('@codemirror/lang-markdown')
+  const { listKeys } = await import('../note/src-lilak/liveedit.js')
+  const back = (doc, head) => {
+    const v = new EditorView({ state: EditorState.create({ doc, selection: { anchor: head },
+      extensions: [markdown(), keymap.of(markdownKeymap), listKeys] }) })
+    runScopeHandlers(v, new KeyboardEvent('keydown', { key: 'Backspace' }), 'editor')
+    const out = [v.state.doc.toString(), v.state.selection.main.head]
+    v.destroy()
+    return out
+  }
+  it('ends the quote: a blank line above, so the line is not the quote going on', () => {
+    expect(back('> a\n> b\n', 6)).toEqual(['> a\n\nb\n', 5])
+  })
+  it('a quote\'s first line just loses its mark', () => {
+    expect(back('x\n\n> a\n', 5)).toEqual(['x\n\na\n', 3])
+  })
+})
+
+describe('Enter after a comma in a list item', async () => {
+  const { keymap } = await import('@codemirror/view')
+  const { markdownKeymap } = await import('@codemirror/lang-markdown')
+  const { listKeys } = await import('../note/src-lilak/liveedit.js')
+  it('the space after the comma does not ride into the new item', () => {
+    const doc = '- a, b\n'
+    const v = new EditorView({ state: EditorState.create({ doc, selection: { anchor: 4 },
+      extensions: [markdown(), keymap.of(markdownKeymap), listKeys] }) })
+    runScopeHandlers(v, new KeyboardEvent('keydown', { key: 'Enter' }), 'editor')
+    expect(v.state.doc.toString()).toBe('- a,\n- b\n')
+    v.destroy()
+  })
+})
+
+describe('a new item of the same level (a bullet pressed)', async () => {
+  const { itemAfter } = await import('../note/src-lilak/livemd.js')
+  const after = (doc, line) => {
+    const s = EditorState.create({ doc })
+    const at = itemAfter(s, s.doc.line(line).from)
+    return at && doc.slice(0, at.pos) + at.text + doc.slice(at.pos)
+  }
+  it('goes after the item and all under it', () => {
+    expect(after('- a\n  - a1\n    more\n- b\n', 1)).toBe('- a\n  - a1\n    more\n- \n- b\n')
+    expect(after('- a\n  - a1\n  - a2\n- b\n', 2)).toBe('- a\n  - a1\n  - \n  - a2\n- b\n')
+  })
+  it('numbers on, and a box makes a box', () => {
+    expect(after('1. a\n2. b\n', 1)).toBe('1. a\n2. \n2. b\n')
+    expect(after('- [x] a\n', 1)).toBe('- [x] a\n- [ ] \n')
+  })
+})

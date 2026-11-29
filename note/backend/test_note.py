@@ -9,7 +9,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-os.environ.setdefault("NOTE_DATA_DIR", "/tmp/note-test-data")
+import tempfile                              # noqa: E402
+# A folder of its own each run, not a fixed one in /tmp that another run (or
+# another user) may hold.
+os.environ.setdefault("NOTE_DATA_DIR", tempfile.mkdtemp(prefix="note-test-"))
 
 from fastapi import HTTPException            # noqa: E402
 from backend.main import (AUTH_RE, BIB_KEY, FILES, NOT_WORDS, PROJ_RE, REC_NAME, TAG_RE, TEX_AT,            # noqa: E402
@@ -296,3 +299,130 @@ from backend.main import _read   # noqa: E402
 assert _read(_RN / "cd.md")["tags"] == [] and _read(_RN / "cd.md")["authors"] == []
 (_RN / "cd.md").unlink()
 print("code ok")
+
+# ── a title with `#` or `%`: the id stays an address (no fragment, no escape) ──
+from backend.main import _slug   # noqa: E402
+assert _slug("규칙 (초안) — 이슈 #43, 100%") == "규칙 (초안) — 이슈 43, 100"
+_made = new_note(NewBody(title="계획 (#6)"), {"authenticated": True})
+assert "#" not in _made["id"] and _made["title"] == "계획 (#6)"
+(_N / f"{_made['id']}.md").unlink()
+print("slug ok")
+
+# ── a review round (#6): held still, suggestions decided by the owner ─────
+from backend.main import RoundBody, DecideBody, review_round, decide_review   # noqa: E402
+_own, _rev = {"authenticated": True, "username": "own"}, {"authenticated": True, "username": "rev"}
+_mk = new_note(NewBody(title="rr"), _own)
+assert _mk["fields"]["owner"] == "own"
+_id = _mk["id"]
+put_note(_id, SaveBody(body="The beam was 5 MeV. It worked well.\n"), _own)
+# Who may open one: the owner (or a manager) — not anyone, on a note with an owner.
+try:
+    review_round(_id, RoundBody(action="open"), _rev)
+    raise AssertionError("a reviewer held someone else's note still")
+except HTTPException as e:
+    assert e.status_code == 403
+from backend.main import REVIEWS   # noqa: E402
+_n = review_round(_id, RoundBody(action="open"), _own)
+assert _n["fields"]["review_round"]["by"] == "own" and (REVIEWS / _id).is_dir()
+try:
+    put_note(_id, SaveBody(body="changed\n"), _own)
+    raise AssertionError("a note under review was changed")
+except HTTPException as e:
+    assert e.status_code == 423 and "review" in e.detail
+_b = _n["body"]
+_s = add_review(_id, ReviewBody(kind="suggest", text="6 MeV", start=_b.index("5 MeV"), end=_b.index("5 MeV") + 5), _rev)
+assert add_review(_id, ReviewBody(kind="suggest", text="x ", start=0, end=3), _rev)["text"] == "x "   # spaces kept
+_d = add_review(_id, ReviewBody(kind="delete", start=_b.index(" It worked"), end=_b.index("well.") + 5), _rev)
+_c = add_review(_id, ReviewBody(text="why?", start=0, end=8), _rev)
+assert _s["anchor"]["level"] == "range" and _s["round"]
+try:
+    decide_review(_id, DecideBody(accept=True), _s["id"], _rev) if False else decide_review(_id, _s["id"], DecideBody(accept=True), _rev)
+    raise AssertionError("a reviewer accepted their own suggestion")
+except HTTPException as e:
+    assert e.status_code == 403
+_n = decide_review(_id, _s["id"], DecideBody(accept=True), _own)
+assert _n["body"] == "The beam was 6 MeV. It worked well.\n"
+_n = decide_review(_id, _d["id"], DecideBody(accept=True), _own)
+assert _n["body"] == "The beam was 6 MeV.\n"
+assert next(r for r in _n["fields"]["reviews"] if r["id"] == _s["id"])["original"] == "5 MeV"
+# the comment still finds its piece
+assert _c["id"] in [c["id"] for c in note_units(_id, "sentence", _own)["units"][0]["comments"]]
+_n = review_round(_id, RoundBody(action="close"), _own)
+assert "review_round" not in _n["fields"] and _n["fields"]["review_rounds"][0].get("closed")
+put_note(_id, SaveBody(body="free again\n"), _own)
+# 원문 보기, and back to it (stage 3): what stood is kept as a round of its own
+from backend.main import round_original   # noqa: E402
+_r0 = _n["fields"]["review_rounds"][0]["id"]
+assert round_original(_id, _r0, _own)["body"] == "The beam was 5 MeV. It worked well.\n"
+for _bad in ("../x", "nope"):
+    try:
+        round_original(_id, _bad, _own)
+        raise AssertionError("a bad round id was read")
+    except HTTPException as e:
+        assert e.status_code == 400
+try:
+    review_round(_id, RoundBody(action="revert", round=_r0), _rev)
+    raise AssertionError("a reviewer reverted the note")
+except HTTPException as e:
+    assert e.status_code == 403
+_n = review_round(_id, RoundBody(action="revert", round=_r0), _own)
+assert _n["body"] == "The beam was 5 MeV. It worked well.\n"
+_back = _n["fields"]["review_rounds"][-1]
+assert _back["revert_of"] == _r0 and round_original(_id, _back["id"], _own)["body"] == "free again\n"
+assert len(_n["fields"]["reviews"]) == 4                     # the comments stay
+# only a round this note lists: a note made later under a deleted one's name reads no old text
+try:
+    round_original(_id, "20000101-000000", _own)
+    raise AssertionError("a round the note does not list was read")
+except HTTPException as e:
+    assert e.status_code == 404
+(_RN / f"{_id}.md").unlink()
+
+# A note with no owner (made before owners): a round opened on it makes no one
+# its owner; the opener may close it, only a manager decides.
+_mgr = {"authenticated": True, "username": "boss", "role": "manager"}
+(_RN / "old.md").write_text("---\ntitle: old\n---\n\nOld text here.\n", encoding="utf-8")
+_n = review_round("old", RoundBody(action="open"), _rev)
+assert "owner" not in _n["fields"]
+_s = add_review("old", ReviewBody(kind="suggest", text="New", start=0, end=3), _rev)
+for _who_, _what in ((_rev, lambda: decide_review("old", _s["id"], DecideBody(accept=True), _rev)),
+                     (_own, lambda: decide_review("old", _s["id"], DecideBody(accept=True), _own))):
+    try:
+        _what()
+        raise AssertionError("a non-manager decided on a note with no owner")
+    except HTTPException as e:
+        assert e.status_code == 403
+try:
+    review_round("old", RoundBody(action="close"), _own)
+    raise AssertionError("someone else closed the round")
+except HTTPException as e:
+    assert e.status_code == 403
+assert decide_review("old", _s["id"], DecideBody(accept=True), _mgr)["body"] == "New text here.\n"
+_n = review_round("old", RoundBody(action="close"), _rev)          # the one who opened it
+assert "review_round" not in _n["fields"]
+try:
+    review_round("old", RoundBody(action="revert", round=_n["fields"]["review_rounds"][0]["id"]), _rev)
+    raise AssertionError("a non-manager reverted a note with no owner")
+except HTTPException as e:
+    assert e.status_code == 403
+
+# A locked note: no round opens on it, and no decision changes it.
+from backend.main import LockBody, lock_note   # noqa: E402
+_n = review_round("old", RoundBody(action="open"), _mgr)
+_s = add_review("old", ReviewBody(kind="delete", start=0, end=4), _rev)
+lock_note("old", LockBody(on=True), _mgr)
+try:
+    decide_review("old", _s["id"], DecideBody(accept=True), _mgr)
+    raise AssertionError("a decision changed a locked note")
+except HTTPException as e:
+    assert e.status_code == 423
+review_round("old", RoundBody(action="close"), _mgr)
+try:
+    review_round("old", RoundBody(action="open"), _mgr)
+    raise AssertionError("a round opened on a locked note")
+except HTTPException as e:
+    assert e.status_code == 423
+(_RN / "old.md").unlink()
+import shutil   # noqa: E402
+shutil.rmtree(REVIEWS, ignore_errors=True)
+print("round ok")

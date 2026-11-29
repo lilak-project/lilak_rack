@@ -56,8 +56,9 @@ import files from './files.jsx'
 import bib from './bib.jsx'
 import flow from './flow.jsx'
 import record from './record.jsx'
+import rounds from './rounds.jsx'
 
-export const TOOLS = [common, format, latex, outline, files, bib, flow, record]
+export const TOOLS = [common, format, latex, outline, files, bib, flow, record, rounds]
 
 /** The tools of a kind of note, in the order they are declared. */
 export const toolsFor = (kind) => TOOLS.filter((t) => t.modes.includes(kind))

@@ -120,6 +120,30 @@ def units(body: str, level: str) -> list:
     return out
 
 
+def range_anchor(body: str, start: int, end: int) -> dict:
+    """A stretch of text picked in an editor (review round, issue #6): the
+    words themselves and a little on either side, to find them again."""
+    return {"level": "range", "quote": body[start:end], "before": body[max(0, start - 24):start],
+            "after": body[end:end + 24]}
+
+
+def locate(body: str, a: dict):
+    """Where a range anchor's words stand now: (start, end), or None. Of the
+    places the words appear, the one whose surroundings still match best."""
+    q = a.get("quote") or ""
+    if not q:
+        return None
+    best, score = None, -1
+    i = body.find(q)
+    while i >= 0:
+        b, f = a.get("before") or "", a.get("after") or ""
+        sc = (len(b) if body[:i].endswith(b) else 0) + (len(f) if body[i + len(q):].startswith(f) else 0)
+        if sc > score:
+            best, score = i, sc
+        i = body.find(q, i + 1)
+    return (best, best + len(q)) if best is not None else None
+
+
 def anchor(u: dict, level: str) -> dict:
     return {"level": level, "hash": u["hash"], "idx": u["idx"], "quote": norm(u["text"])[:40]}
 
@@ -151,6 +175,11 @@ def place(body: str, reviews: list, level: str) -> dict:
     for r in reviews or []:
         a = r.get("anchor") or {}
         lv = a.get("level") if a.get("level") in LEVELS else "doc"
+        if a.get("level") == "range":           # a stretch picked in an editor
+            at = locate(body, a)
+            home = at and next((u for u in view if u["start"] <= at[0] < max(u["end"], u["start"] + 1)), None)
+            (home["comments"] if home else moved).append(r)
+            continue
         if lv == "doc":
             doc.append(r)
             continue

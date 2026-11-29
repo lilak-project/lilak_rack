@@ -1286,10 +1286,17 @@ function RackList({ def: declared, slots = {} }) {
     let at = null
     const mark = (e) => { at = e.target?.closest?.('.rl-epane') || null }
     const key = (e) => {
-      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'f' || !at?.isConnected) return
+      // The pane the key came from — or, for a ⌘F sent by a button in a tab
+      // (note's find in its title row), the one that button is in.
+      const pane = e.target?.closest?.('.rl-epane') || at
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'f' || !pane?.isConnected) return
       e.preventDefault()
       e.stopImmediatePropagation()
-      const col = at.dataset.col
+      // An editor that finds in a row of its own (note's title row) is told
+      // to open it, rather than a bar laid over the pane.
+      const own = pane.querySelector('[data-rack-find]')
+      if (own) { own.dispatchEvent(new CustomEvent('rack-find')); return }
+      const col = pane.dataset.col
       setPfind((f) => ({ col, n: (f?.n || 0) + 1 }))
     }
     window.addEventListener('mousedown', mark, true)

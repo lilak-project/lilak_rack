@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { EditorState, RangeSet, StateEffect, StateField } from '@codemirror/state'
-import { EditorView, keymap, lineNumbers, gutterLineClass, GutterMarker, dropCursor,
-  highlightActiveLine, highlightActiveLineGutter } from '@codemirror/view'
+import { Decoration, EditorView, keymap, lineNumbers, gutterLineClass, GutterMarker, dropCursor,
+  highlightActiveLine, highlightActiveLineGutter, WidgetType } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { syntaxHighlighting, StreamLanguage } from '@codemirror/language'
 import { markdown, markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown'
@@ -10,6 +10,9 @@ import { langFor, noteHighlight } from './CodeArea.jsx'
 import { livePreview, liveLook } from './livemd.js'
 import { deckField, deckFit, deckGutter, setDeck, setDeckScale } from './slides.jsx'
 import { commentFold, setFoldComments } from './comments.js'
+import { texLook } from './texlook.js'
+import { pickUnits, setPick } from './pick.js'
+import { vim } from '@replit/codemirror-vim'
 import { placeBack, placeSave } from './scrolled.js'
 import { retext } from './merge3.js'
 import { tail, toggleTail, isTailKey } from './tail.js'
@@ -74,6 +77,40 @@ const blankField = StateField.define({
 })
 const setPins = StateEffect.define()
 
+// A review round's open reviews, marked where they stand (#6): a comment
+// underlined, a suggestion in blue, a deletion struck through.
+const setReviewMarks = StateEffect.define()
+const REVIEW_CLASS = { comment: 'nt-rr-comment', suggest: 'nt-rr-suggest', delete: 'nt-rr-delete', accepted: 'nt-rr-accepted' }
+// Words a review was about that are no longer in the text (stage 3): struck
+// through where they stood — `gone` an open one's, `was` what a round changed.
+class Ghost extends WidgetType {
+  constructor(text, kind, id) { super(); this.text = text; this.kind = kind; this.id = id }
+  eq(o) { return o.text === this.text && o.kind === this.kind }
+  toDOM() {
+    const s = document.createElement('s')
+    s.className = `nt-rr-ghost nt-rr-${this.kind}`
+    s.dataset.review = this.id
+    s.textContent = this.text
+    return s
+  }
+}
+const reviewField = StateField.define({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    for (const e of tr.effects) {
+      if (e.is(setReviewMarks)) {
+        const len = tr.state.doc.length
+        return Decoration.set(e.value.filter((m) => m.to <= len && (m.text != null || m.to > m.from))
+          .map((m) => (m.text != null
+            ? Decoration.widget({ widget: new Ghost(m.text, m.kind, m.id), side: -1 }).range(m.from)
+            : Decoration.mark({ class: REVIEW_CLASS[m.kind] || REVIEW_CLASS.comment, attributes: { 'data-review': m.id } }).range(m.from, m.to))), true)
+      }
+    }
+    return tr.docChanged ? deco.map(tr.changes) : deco
+  },
+  provide: (f) => EditorView.decorations.from(f),
+})
+
 const lineSet = (state, { lines, tmp }) => RangeSet.of(
   [...new Set(lines)]
     .filter((n) => Number.isInteger(n) && n >= 1 && n <= state.doc.lines)
@@ -95,7 +132,7 @@ const look = EditorView.theme({
     flex: '1',
     minHeight: '0',
     fontFamily: 'var(--rk-mono)',
-    fontSize: 'var(--rk-fs)',
+    fontSize: 'calc(var(--rk-fs) + var(--nt-zoom, 0px))',
     color: 'var(--rk-text)',
     background: 'transparent',
   },
@@ -119,13 +156,15 @@ const look = EditorView.theme({
   // selected on the line the caret was in — a double-clicked word showed
   // nothing at all. The native highlight paints over the line and under the
   // glyphs, which is where it belongs.
-  '::selection': { background: 'var(--nt-sel, var(--rk-cite))' },
+  // The colour itself is note.css's (`.nt-raw … ::selection`): written there
+  // as a colour, not a var() — Safari does not resolve custom properties in
+  // ::selection, and dropped to its own dark navy on the dark page (#5).
 })
 
 // The line between two slides stands on top of the slide's own height.
 const CUT_LINE = 12   // the band between two slides: note.css --nt-band
 
-export default function RawArea({ value, onChange, live = false, tex = false, readOnly = false, at, fileSrc, onFiles, onOpenNote,
+export default function RawArea({ value, onChange, live = false, tex = false, readOnly = false, pickable = false, reviewMarks = null, pickUnit = null, vimKeys = false, at, fileSrc, onFiles, onOpenNote,
   pins, onPin, onEdit, onGutter, goto: go, openAt = 0, hold, fold = false, deck = null, numbered = false }) {
   const host = useRef(null)
   const view = useRef(null)
@@ -157,6 +196,8 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
         // deck went down a line and came back. It starts below them.
         ...(deck ? { selection: { anchor: belowTags(value) } } : {}),
         extensions: [
+          // vim keys (the "키", #9): first, above every other keymap here.
+          ...(vimKeys ? [vim()] : []),
           // Clicking a number bookmarks that line, and clicking it again
           // takes the bookmark off — the gutter is the only place where a
           // line and its number are the same thing to point at.
@@ -176,7 +217,11 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
           // changed — by a key, a paste, a drop or a tool alike.
           // No caret either (`editable`): there is nowhere to type, and the
           // lines stay drawn as they read (livemd.js asks `readOnly`).
-          ...(readOnly ? [EditorState.readOnly.of(true), EditorView.editable.of(false), EditorState.changeFilter.of(() => false)] : []),
+          // Under a review round (`pickable`) the text still takes a caret and a
+          // selection — what is picked is what a review is about.
+          ...(readOnly ? [EditorState.readOnly.of(true), ...(pickable ? [] : [EditorView.editable.of(false)]), EditorState.changeFilter.of(() => false)] : []),
+          reviewField,
+          ...pickUnits,
           pinField,
           ...(tex || deck ? [] : [blankField]),
           highlightActiveLineGutter(),
@@ -196,6 +241,8 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
           ...(tex ? [
             keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
             StreamLanguage.define(stex),
+            // Lines the caret is not on, drawn as they read (texlook.js, #8).
+            texLook,
             // A LaTeX paragraph is written as one long line, so it wraps. The gutter
             // still numbers the LINES of the file, not the rows on screen,
             // which is what a compile error names.
@@ -325,7 +372,12 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
       }),
       clear: () => {},
     }
-    return () => { clearTimeout(rest); v.destroy(); view.current = null; if (hold) hold.current = null }
+    // Esc is vim's (back to normal mode), not the portal's command mode: marked
+    // as taken once CodeMirror has had it, which the portal's key watcher reads
+    // as "the service used this one" (SidebarPortal foldKey).
+    const escTaken = (e) => { if (e.key === 'Escape') e.preventDefault() }
+    if (vimKeys) v.contentDOM.addEventListener('keydown', escTaken)
+    return () => { clearTimeout(rest); v.contentDOM.removeEventListener('keydown', escTaken); v.destroy(); view.current = null; if (hold) hold.current = null }
   }, [])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Whether the `%` lines are folded (comments.js). A prop, not a mode of
@@ -333,6 +385,14 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
   useEffect(() => {
     view.current?.dispatch({ effects: setFoldComments.of(!!fold) })
   }, [fold])
+
+  // The unit a review round picks by (pick.js), as the title row says.
+  useEffect(() => { view.current?.dispatch({ effects: setPick.of(pickUnit) }) }, [pickUnit])
+  // A review round's marks, again whenever they change.
+  const marks = useRef(reviewMarks)
+  marks.current = reviewMarks
+  const markKey = JSON.stringify(reviewMarks || [])
+  useEffect(() => { view.current?.dispatch({ effects: setReviewMarks.of(reviewMarks || []) }) }, [markKey])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Where the slides were cut, and the title that is the first of them.
   useEffect(() => {
@@ -449,6 +509,9 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
     mine.current = value
     // Only what differs: the whole text replaced took the caret to the top.
     retext(v, value)
+    // The review marks were worked out against this text (App rmarks), and
+    // the effect below may have laid them before it came: laid again.
+    v.dispatch({ effects: setReviewMarks.of(marks.current || []) })
   }, [value])
 
   return <div className={`nt-raw${live ? ' nt-live' : ''}${deck ? ' nt-slide' : ''}`} ref={host} />

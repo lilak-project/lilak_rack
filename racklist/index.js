@@ -39,3 +39,4 @@ export { uploadUrl, uploadFile, filesOf, RackFiles, filesTab } from './uploads.j
 export { PathLine, recordPath } from './pathline.jsx'
 export { RackToolbox } from './toolbox.jsx'
 export { press } from './press.js'
+export { PaneFind } from './panefind.jsx'

@@ -106,13 +106,15 @@ function unpaint(root) {
   root?.querySelectorAll('*').forEach((el) => el.rackFind?.clear?.())
 }
 
-/** The bar. `again` changes when ⌘F is pressed once more (back to the box). */
-export function PaneFind({ again, onClose }) {
+/** The bar. `again` changes when ⌘F is pressed once more (back to the box).
+ *  An editor may stand it in a row of its own (note's title row): `scope` is
+ *  then what it searches, `className` how it sits there. */
+export function PaneFind({ again, onClose, scope, className = '' }) {
   const box = useRef(null)
   const [q, setQ] = useState('')
   const [now, setNow] = useState(0)
   const [hits, setHits] = useState([])
-  const root = () => box.current?.closest('.rl-epane')
+  const root = () => scope?.() || box.current?.closest('.rl-epane')
   useEffect(() => { box.current?.querySelector('input')?.select() }, [again])
   useEffect(() => {
     const h = hitsIn(root(), q.trim().toLowerCase())
@@ -130,7 +132,7 @@ export function PaneFind({ again, onClose }) {
     paint(h, n)
   }
   return (
-    <div className="rl-pfind" ref={box}>
+    <div className={`rl-pfind${className ? ` ${className}` : ''}`} ref={box}>
       <input type="search" className="rl-find" autoFocus value={q} placeholder={tr("rk_find_in_editor")}
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => {

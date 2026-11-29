@@ -8,7 +8,7 @@ import { tr } from 'lilak-ui/i18n.jsx'
  * component rather than a shape each editor redraws from memory.
  *
  *   [등록]                        while the record is a draft
- *   [close] [그 editor의 것들] ……… [delete]                   saves as you type
+ *   [그 editor의 것들] ……… [close] [delete]                   saves as you type
  *   [save] [cancel] [그 editor의 것들] ……… [revert] [delete]   saves when told
  *
  * An editor that saves as you type passes `onClose`, not `onSave`: there is
@@ -17,8 +17,10 @@ import { tr } from 'lilak-ui/i18n.jsx'
  * and `onCancel`: save SAVES and stays, cancel leaves and keeps nothing. So the
  * word on the button always says what happens to what you typed.
  *
- * Leaving is on the left, undoing and destroying on the right: four buttons in
- * a row read as one kind of thing, and two of them are not.
+ * Close stands on the right, just left of delete, in every editor alike: the
+ * left of the bar is the editor's own row (note's mode and tools), and close
+ * dropped among it read as one of them. Save and cancel, which decide what
+ * is typed, stay on the left.
  *
  * Deleting asks in place — window.confirm never appears inside the portal's
  * frame, so a dialog would delete with no question asked at all. The question
@@ -29,28 +31,24 @@ export function RackActions({
   draft, createLabel = tr("rk_create"), onCreate, createDisabled, hint,
   saveLabel = 'save', onSave, saveDisabled,
   // Changed and about to save on its own: the close button's border runs
-  // round it — a word saying so would push the bar about each time.
+  // round it, and it says `save` meanwhile (#29) — the same width, so the
+  // bar does not move.
   pending, onClose, closeDisabled,
-  // Leaving is on the left — except where `extra` is a row this editor is
-  // chiefly driven from (note's mode and its tools), and close then reads as
-  // dropped in the middle of it. Opt in, because the place of a button is a
-  // thing every editor should agree about by default.
-  closeLast,
   onCancel, onRevert, revertTitle, onDelete, deleteWarn = tr("rk_cannot_undo"), onClone,
   // Anything this one editor can do that the others cannot — a preview, a
   // paste, a re-scan. It rides with save and cancel, which are also about
   // this record, and never with revert and delete.
   extra,
-  // What rides right after close: not something done to this record but
+  // What rides right before close: not something done to this record but
   // something done to the TAB — note's flow walks the tab to another note, and
   // that belongs beside the button that empties it, not among the record's own.
   after,
 }) {
   const [sure, setSure] = useState(false)
   const close = () => (<>
-    <button type="button" className={`rl-btn${pending ? ' rl-pending' : ''}`} disabled={closeDisabled}
-      title={pending ? tr("rk_saving_soon") : tr("rk_close_saves")} onClick={onClose}>close</button>
     {after}
+    <button type="button" className={`rl-btn${pending ? ' rl-pending' : ''}`} disabled={closeDisabled}
+      title={pending ? tr("rk_saving_soon") : tr("rk_close_saves")} onClick={onClose}>{pending ? 'save' : 'close'}</button>
   </>)
   if (draft) {
     return (
@@ -68,13 +66,12 @@ export function RackActions({
       {onSave && (
         <button type="button" className="rl-btn rl-go" disabled={saveDisabled} onClick={onSave}>{saveLabel}</button>
       )}
-      {onClose && !closeLast ? close() : null}
       {!onClose && onCancel ? <button type="button" className="rl-btn" onClick={onCancel}>cancel</button> : null}
       {onClone && <button type="button" className="rl-btn" title={tr("rk_clone_hint")} onClick={onClone}>clone</button>}
       {extra}
-      {onClose && closeLast ? close() : null}
       {hint && <span className="rl-hint">{hint}</span>}
       <span className="rl-sp" />
+      {onClose ? close() : null}
       {onRevert && (
         <button type="button" className="rl-btn" title={revertTitle} onClick={onRevert}>revert</button>
       )}

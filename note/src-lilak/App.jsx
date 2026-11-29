@@ -16,20 +16,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   RackService, RackTable, RackRow, RackActions, useRackKeys, useReloadKey, FAV, bumpSort, byKeys, PORTAL_BASE, brandStyle,
   projectKey, load, authHeaders, tagKey, tagWithin, mergeTags as tagCounts, useTagSources, uniqueTags, useProjects,
-  useReferences, useAuthors, save, addReference, referenceDoc, bibText, isFlowTag, withFlowTag,
+  useReferences, useAuthors, save, addReference, referenceDoc, bibText, isFlowTag, withFlowTag, FULL,
 } from 'racklist'
 import { isManager, linkProject, portalUser, remoteDocOf } from 'racklist/portal.js'
 import { numberHeadings, TAG_RE, TAG_COMMENT, URGENT_RE, outsideCode, replaceOutsideCode, untagged, setTagChoices, setProjChoices, setCiteChoices, setAuthorChoices, setJobChoices, authorShow } from './marks.js'
 import SourceArea from './SourceArea.jsx'
 import ReviewPane from './review.jsx'
 import CodeArea, { LANGS } from './CodeArea.jsx'
+import { reviewMarks, OrigPane } from './tools/rounds.jsx'
+import { vim } from '@replit/codemirror-vim'
+import { defineNoteEx, bufferAt } from './vimex.js'
 import { wrapSel } from './liveedit.js'
 import { Rendered } from './reading.jsx'
 import { DeckMeasure, SlidePrint, SlideShow, coverOf, enterFull, gapBefore, slideH } from './slides.jsx'
 import { rebase, retext } from './merge3.js'
 import { toolsFor } from './tools/index.js'
 import { flowItems, noteSteps, noteFlow, joinFlow } from './flow.js'
-import { press, RackToolbox as Toolbox } from 'racklist'
+import { press, RackToolbox as Toolbox, PaneFind } from 'racklist'
 import { citedIn, citeMap } from './tools/bib.jsx'
 import { LangPick, RecButton } from './tools/record.jsx'
 import { attach, placeAt, setSay, useRecording } from './recorder.js'
@@ -445,6 +448,8 @@ function NoteChoice({ title, list, now, set }) {
 
 /** Notes just made: their editor takes the caret at the title, once. */
 const FRESH = new Set()
+// Notes a vim :bn / :b went to: their editor takes the keys when it is drawn.
+const VIM_FOCUS = new Set()
 
 /** The tool a tab has open, handed to the note that takes its place: which
  *  tool is open belongs to the TAB, and `scrolled.js` keeps it under the note
@@ -542,7 +547,13 @@ export default function App() {
             daily: () => openDaily(a),
             save: (name, body) => saveTemplate(a, name, body),
           }}
-          onClosed={() => { a.closeEdit(t.id); a.reload() }} />
+          onClosed={() => { a.closeEdit(t.id); a.reload() }}
+          // vim's buffers (vimex.js, #9): the tabs of the column this one is in.
+          buffers={{
+            me: t.id,
+            list: () => a.panes.inCol(a.panes.full ? FULL : t.col),
+            go: (to) => { if (to.kind === 'item') VIM_FOCUS.add(to.who); a.panes.pick(a.panes.full ? FULL : t.col, to.id) },
+          }} />
       ),
       pdf: (t) => <PdfPane t={t} />,
     },
@@ -779,6 +790,7 @@ const Ribbon = ({ on }) => (
  * does not list its tools — each tool says which kinds it appears for, so a
  * new tool is a file and a line in `tools/index.js`, not an edit here.
  */
+const ZOOM = [-3, 12]          // px off the text's size, either way: the −/+ in the bar
 const MODES = {
   live: { kind: 'md', label: () => 'MD', paint: true },
   raw: { kind: 'md', label: () => tr("nt_raw") },
@@ -813,7 +825,12 @@ function MenuPick({ value, items, onPick, label }) {
   return (
     <span className="nt-mode-box" ref={box} onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }}>
       <button type="button" className="rl-in nt-mode" aria-haspopup="listbox" aria-expanded={open}
-        aria-label={label} {...press(() => setOpen(!open))}>{shown} ▾</button>
+        aria-label={label} {...press(() => setOpen(!open))}>
+        {/* As wide as its widest choice, whichever is shown: the bar does not move when it changes. */}
+        <span className="nt-mode-size">
+          {items.map(([k, text]) => <span key={k} aria-hidden="true">{text}</span>)}
+          <span className="on">{shown}</span>
+        </span> ▾</button>
       {open ? (
         <span className="nt-mode-menu" role="listbox" aria-label={label}>
           {items.map(([k, text, hint]) => (
@@ -833,7 +850,7 @@ const ModePick = ({ mode, onPick }) => (
 
 // A next note being made (flow.js): one at a time, whichever editor asked.
 let following = false
-function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpenNote, onPdf, make, flow: notes }) {
+function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpenNote, onPdf, make, flow: notes, buffers }) {
   const [n, setN] = useState(null)
   const [f, setF] = useState(null)
   const [where, setWhere] = useState(null)   // the folders, once a tool asks
@@ -845,9 +862,64 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
   // A slide note: where the renderer cut it, and whether it is being shown.
   const [pages, setPages] = useState([])
   const [showing, setShowing] = useState(null)       // the slide it started on
+  // The text a few px larger or smaller (the −/+ in the bar), kept in this
+  // browser for every note.
+  const [zoom, setZoomRaw] = useState(() => { try { return Number(localStorage.getItem('nt.zoom')) || 0 } catch { return 0 } })
+  // The text's real size at step 0 (the kit's --rk-fs), to show the size itself.
+  const [fsBase, setFsBase] = useState(0)
+  useEffect(() => {
+    const el = document.querySelector('.rl') || document.body
+    setFsBase(Math.round(parseFloat(getComputedStyle(el).getPropertyValue('--rk-fs'))) || 0)
+  }, [])
+  const setZoom = (z) => {
+    const v = Math.max(ZOOM[0], Math.min(ZOOM[1], z))
+    setZoomRaw(v)
+    try { localStorage.setItem('nt.zoom', String(v)) } catch { /* private window: this sitting only */ }
+  }
+  // The unit a review round picks text by (pick.js, #6): word, sentence,
+  // paragraph, or the whole note — chosen in the title row while a round is open.
+  const [pick, setPickUnit] = useState(null)
+  // 원문 보기 (#6, stage 3): a past round's text, shown in place of the editor.
+  const [kept, setKept] = useState(null)              // { round, body }
+  // vim keys (#9): this browser's, every note's. Turned on and off from the
+  // portal's chat (`/vim`, which posts { lilakVim: true|false|'toggle' } to the
+  // page) or by the VIM mark in the bar; the portal is told, to dim itself.
+  const [vimKeys, setVimRaw] = useState(() => { try { return localStorage.getItem('nt.vim') === '1' } catch { return false } })
+  const setVim = (on) => {
+    setVimRaw(on)
+    try { localStorage.setItem('nt.vim', on ? '1' : '0') } catch { /* this sitting only */ }
+  }
+  useEffect(() => {
+    const msg = (e) => {
+      const want = e.data?.lilakVim
+      if (want === undefined) return
+      setVimRaw((was) => {
+        const on = want === 'toggle' ? !was : !!want
+        try { localStorage.setItem('nt.vim', on ? '1' : '0') } catch { /* this sitting only */ }
+        return on
+      })
+    }
+    window.addEventListener('message', msg)
+    return () => window.removeEventListener('message', msg)
+  }, [])
+  useEffect(() => {
+    document.body.classList.toggle('nt-vim', vimKeys)
+    try { window.parent?.postMessage({ lilakVimOn: vimKeys }, '*') } catch { /* no parent */ }
+  }, [vimKeys])
   // The editor over the whole page, the title bar and the list included —
   // everything inside the portal's panel; the portal's own sidebar stays.
   const [wide, setWide] = useState(false)
+  // Find in this note, in the title row's right end: 0 shut, else bumped on
+  // each ⌘F so the box takes the keys again.
+  const [finding, setFinding] = useState(0)
+  const titleRow = useRef(null)
+  useEffect(() => {
+    const el = titleRow.current
+    if (!el) return undefined
+    const on = () => setFinding((k) => k + 1)
+    el.addEventListener('rack-find', on)
+    return () => el.removeEventListener('rack-find', on)
+  })
   useEffect(() => {
     if (!wide) return undefined
     const key = (e) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.fullscreenElement) setWide(false) }
@@ -998,6 +1070,8 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
         v.focus()
       },
       at: () => { const v = now(); return v ? v.state.doc.lineAt(v.state.selection.main.head).number : 0 },
+      /** What is selected: { from, to, text } (a review round's tool asks). */
+      sel: () => { const v = now(); if (!v) return null; const r = v.state.selection.main; return { from: r.from, to: r.to, text: v.state.sliceDoc(r.from, r.to) } },
       text: () => now()?.state.doc.toString() ?? '',
     }
   }, [])
@@ -1232,13 +1306,67 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
   // is a blank pane, not a missing shortcut.
   useRackKeys({ onSave: () => { if (f && n) saveNote() } })
 
+  // vim's ex commands (vimex.js, #9), typed in this editor: what each does is
+  // `exDo`, set below the return with this render's save and close.
+  const exDo = useRef(null)
+  useEffect(() => {
+    defineNoteEx()
+    const el = root.current
+    if (!el) return undefined
+    const on = (e) => exDo.current?.(e.detail)
+    el.addEventListener('nt-ex', on)
+    return () => el.removeEventListener('nt-ex', on)
+  }, [!!f])   // eslint-disable-line react-hooks/exhaustive-deps
+  // Come to by :bn / :b — the keys go on into this note's text.
+  useEffect(() => {
+    if (n && VIM_FOCUS.delete(id)) requestAnimationFrame(() => (cm.current || root.current?.querySelector('.cm-content'))?.focus())
+  }, [!!n])   // eslint-disable-line react-hooks/exhaustive-deps
+
   // ↑ EVERY hook belongs above this line: the note is read after the editor is
   // first drawn, so this return happens on the first render and React counts
   // the hooks it saw. A useState added below it is a blank screen.
   if (!f || !n) return <p className="rl-msg">{tr("nt_loading")}</p>
   const dirty = !saved(f, n)
+  exDo.current = async ({ cmd, arg }) => {
+    const tabs = buffers?.list() || []
+    const at = tabs.findIndex((t) => t.id === buffers?.me)
+    // Closed, the keys go on in whatever this pane shows next.
+    const pane = root.current?.closest('.rl-epane')
+    const after = () => setTimeout(() => (pane?.isConnected ? pane : document).querySelector('.cm-content')?.focus(), 300)
+    const close = async () => { if (dirty) await saveNote(); onClosed?.(id); after() }
+    if (cmd === 'write') { await saveNote(); say(tr('nt_vim_saved')) }
+    else if (cmd === 'quit' || cmd === 'bdelete') await close()
+    else if (cmd === 'wq' || cmd === 'xit') { await saveNote(); onClosed?.(id); after() }
+    else if (cmd === 'bnext' || cmd === 'bprevious') {
+      if (tabs.length < 2 || at < 0) { say(tr('nt_vim_one_tab')); return }
+      if (dirty) await saveNote()
+      buffers.go(tabs[(at + (cmd === 'bnext' ? 1 : tabs.length - 1)) % tabs.length])
+    } else if (cmd === 'ls') {
+      say(tabs.length ? tabs.map((t, i) => `${i + 1}${i === at ? '%' : ''} ${t.label || t.id}`).join('   ') : tr('nt_vim_one_tab'))
+    } else if (cmd === 'buffer') {
+      const i = arg ? bufferAt(tabs, arg) : -1
+      if (i < 0) say(tr('nt_vim_no_tab', arg))
+      else if (i !== at) { if (dirty) await saveNote(); buffers.go(tabs[i]) }
+    } else if (cmd === 'edit') {
+      if (!arg) say(tr('nt_vim_edit_what'))
+      else if (onOpenNote) {
+        const k = arg.toLowerCase()
+        const to = (notes?.notes || []).find((x) => x.id.toLowerCase() === k || (x.title || '').toLowerCase() === k)
+        if (to) VIM_FOCUS.add(to.id)
+        onOpenNote(arg)
+      }
+      else say(tr('nt_vim_no_tabs_here'))
+    }
+  }
   // Locked against editing (the 잠금 in 공용, backend lock_note).
   const locked = !!f?.fields?.readonly
+  // A review round open (#6): the text held still for it, as a lock holds it —
+  // but text can still be picked, to say something about it.
+  const round = f?.fields?.review_round || null
+  const held = locked || !!round
+  // Where the round's open reviews stand in the text, for the editor to mark.
+  // (Worked out here, not in a hook: this is below the loading return.)
+  const rmarks = reviewMarks(f.body, f.fields?.reviews, round)
   // How many lines there are, for `맨 뒤` and for the box: a line nobody has
   // is not a place, so every jump is clamped to the document.
   const lines = f.body.split('\n').length
@@ -1552,6 +1680,39 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
         } catch (e) { say(String(e.message || e)) }
       },
     },
+    // A review round (#6): who may decide, and the note read again after a
+    // call that changed it (on the server, under the hold).
+    review: {
+      round,
+      pick: round ? pick : null,
+      orig: kept?.round || null,
+      async original(rid) {
+        if (!rid) { setKept(null); return }
+        try {
+          const { body } = await ask(`/notes/${encodeURIComponent(id)}/rounds/${encodeURIComponent(rid)}`)
+          setKept({ round: rid, body: body.body })
+        } catch (e) { say(String(e.message || e)) }
+      },
+      owner: f.fields?.owner || '',
+      // Who decides: the owner, or a manager — a note with no owner, only a
+      // manager. `me`, for the round's own opener, who may close it.
+      can: isManager() || (!!f.fields?.owner && f.fields.owner === portalUser()?.email),
+      me: portalUser()?.email || '',
+      async reload() {
+        try {
+          const { body } = await ask(`/notes/${encodeURIComponent(id)}`)
+          sent.current = null; setN(body); setF(body); live.current = { f: body, n: body }
+        } catch (e) { say(String(e.message || e)) }
+      },
+      async call(path, data) {
+        try {
+          if (dirty) await saveNote()
+          const r = await ask(`/notes/${encodeURIComponent(id)}${path}`, { method: 'POST', body: JSON.stringify(data) })
+          if (r.conflict) { say(r.body?.detail || tr('nt_rv_changed')); return null }
+          return r.body
+        } catch (e) { say(String(e.message || e)); return null }
+      },
+    },
     setNote: setF,
     edit,
     recording,
@@ -1611,7 +1772,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
         pending={dirty}
         // Saved first: a note framed in another service closes with its frame,
         // and a page that is gone sends nothing.
-        onClose={async () => { if (dirty) await saveNote(); onClosed?.(id) }} closeLast
+        onClose={async () => { if (dirty) await saveNote(); onClosed?.(id) }}
         extra={<>
           {/* One choice, not a row of buttons that have to agree with each
               other. What it picks is the MODE (see MODES): three of these are
@@ -1646,8 +1807,13 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
                 return { ...st, fields }
               })} />
           ) : null}
-          <button type="button" className={`rl-btn${wide ? ' on' : ''}`} aria-pressed={wide}
-            title={tr(wide ? "nt_wide_off_hint" : "nt_wide_hint")} {...press(() => setWide((w) => !w))}>{tr("nt_wide_btn")}</button>
+          {/* The text's size, a step at a time — this browser's, every note's (#12). */}
+          <span className="nt-zoom">
+            <button type="button" className="rl-btn" title={tr("nt_zoom_out")} disabled={zoom <= ZOOM[0]} {...press(() => setZoom(zoom - 1))}>−</button>
+            <button type="button" className="rl-btn" title={tr("nt_zoom_reset")} aria-label={`${tr("nt_zoom_reset")} (${fsBase ? `${fsBase + zoom}px` : zoom})`} disabled={zoom === 0} {...press(() => setZoom(0))}><span className="nt-zoom-aa" aria-hidden="true"><small>A</small>A</span>
+              <span className="nt-zoom-n" aria-hidden="true">{fsBase ? fsBase + zoom : zoom}</span></button>
+            <button type="button" className="rl-btn" title={tr("nt_zoom_in")} disabled={zoom >= ZOOM[1]} {...press(() => setZoom(zoom + 1))}>+</button>
+          </span>
           {/* Every tool behind ONE button. The dot is the only thing a shut
               toolbox still says: something inside it wants reading. */}
           <button type="button" className={`rl-btn${tab ? ' on' : ''}`} aria-expanded={!!tab}
@@ -1655,6 +1821,8 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
             {...press(() => setTab(tab ? '' : (placeBack(`${id}:was`) || kit[0].id)))}>
             {tr("nt_manage")}{flag.length && !tab ? <i className="nt-dot">●</i> : null}
           </button>
+          {/* vim keys on: said in the bar, and pressed to go back to plain keys. */}
+          {vimKeys ? <button type="button" className="rl-btn nt-vim-on" title={tr("nt_vim_off_hint")} {...press(() => setVim(false))}>VIM</button> : null}
         </>}
         after={/* The note before and after this one in its flow. It walks the
           TAB to another note rather than doing anything to the note in hand,
@@ -1673,8 +1841,8 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
       {isDeck ? <DeckMeasure body={headed(f)} h={deckH} onPages={setPages} /> : null}
       {showing != null ? <SlideShow title={f.title} cover={coverOf(f.fields)} body={headed(f)} pages={pages} h={deckH} start={showing} onClose={() => setShowing(null)} /> : null}
       <div className="nt-work">
-        <div className="nt-main">
-              <div className="nt-titlerow" style={gut ? { '--nt-gut': `${gut}px` } : undefined}>
+        <div className="nt-main" style={zoom ? { '--nt-zoom': `${zoom}px` } : undefined}>
+              <div className="nt-titlerow" ref={titleRow} data-rack-find="" style={gut ? { '--nt-gut': `${gut}px` } : undefined}>
             {/* The line column, carried up to the title bar. What stands at the
                 top of it is the number the caret is in, and it is clicked for the
                 same thing every other number in that column is clicked for:
@@ -1685,17 +1853,6 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
               {...press(() => setMarking(!marking))}>
               <Ribbon on={marking} />
             </button>
-            {/* Expanded, the editor's own bar is put away (note.css): the way
-                back is beside the ribbon, the same size as it. */}
-            {wide ? (
-              <button type="button" className="nt-linetop" title={tr("nt_wide_off_hint")} aria-label={tr("nt_wide_off")}
-                {...press(() => setWide(false))}>
-                <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor"
-                  strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4" />
-                </svg>
-              </button>
-            ) : null}
             {marking ? (
               /* Bookmark mode takes the title's PLACE rather than finding room
                  beside it: in this mode the line is what you are naming, not the
@@ -1734,22 +1891,53 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
               </span>
             ) : (
               <>
-                <input className="nt-title" ref={titleRef} value={f.title} placeholder={tr("nt_title")} readOnly={locked}
+                <input className="nt-title" ref={titleRef} value={f.title} placeholder={tr("nt_title")} readOnly={held}
                   onChange={(e) => setF((s) => ({ ...s, title: e.target.value }))} />
                 {locked ? <span className="nt-locked" title={tr("nt_locked_hint", f.fields.locked_by || '?')}>{tr("nt_locked")}</span> : null}
+                {round ? <span className="nt-locked nt-round" title={tr("nt_round_hint", round.by || '?')}>{tr("nt_round_on")}</span> : null}
+                {round ? (
+                  /* What a press in the text picks, for a review (#6). */
+                  <span className="rl-seg nt-pick">
+                    {['word', 'sentence', 'paragraph', 'doc'].map((k) => (
+                      <button key={k} type="button" className={`rl-btn${pick === k ? ' on' : ''}`} title={tr(`nt_pick_${k}_hint`)}
+                        {...press(() => setPickUnit(pick === k ? null : k))}>{tr(`nt_pick_${k}`)}</button>
+                    ))}
+                    <button type="button" className="rl-btn" title={tr("nt_pick_clear_hint")}
+                      {...press(() => { const v = cm.current; if (v) v.dispatch({ selection: { anchor: v.state.selection.main.head } }) })}>{tr("nt_pick_clear")}</button>
+                  </span>
+                ) : null}
               </>
             )}
+            {/* Find in this note, in the right end of this row (the pane's ⌘F
+                comes here too, racklist service.jsx), then expand. */}
+            {finding ? <PaneFind className="nt-tfind" again={finding} scope={() => root.current} onClose={() => setFinding(0)} /> : null}
+            <button type="button" className={`nt-titlebtn${finding ? ' on' : ''}`} title={tr("nt_find_hint")} aria-label={tr("nt_find_hint")}
+              aria-pressed={!!finding} {...press(() => setFinding(finding ? 0 : 1))}>
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                <circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" />
+              </svg>
+            </button>
+            <button type="button" className={`nt-titlebtn${wide ? ' on' : ''}`} aria-pressed={wide}
+              title={tr(wide ? "nt_wide_off_hint" : "nt_wide_hint")} aria-label={tr(wide ? "nt_wide_off" : "nt_wide_btn")}
+              {...press(() => setWide((w) => !w))}>
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor"
+                strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+                {wide ? <path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4" /> : <path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" />}
+              </svg>
+            </button>
           </div>
           {/* Reading, in place of the text — the same sheet the print page
               draws. Everything else about the tab stays where it was, tools
               and all, so it is one press back. */}
-          {code ? (
+          {kept ? (
+            <OrigPane orig={kept} body={f.body} onBack={() => setKept(null)} />
+          ) : code ? (
             <div className="nt-code-pane">
-              <CodeArea text={f.body} lang={f.fields?.lang} readOnly={locked}
+              <CodeArea key={String(vimKeys)} keys={vimKeys ? vim() : null} text={f.body} lang={f.fields?.lang} readOnly={held}
                 onChange={(v) => setF((s) => ({ ...s, body: v }))} />
             </div>
           ) : mode === 'review' ? (
-            <ReviewPane id={id} version={n?.version} references={references} say={say} locked={locked}
+            <ReviewPane id={id} version={n?.version} references={references} say={say} locked={held}
               flush={async () => { if (dirty) await saveNote() }}
               onNote={(note) => { sent.current = null; setN(note); setF(note); live.current = { f: note, n: note } }}
               // The file's new version, and its comments in what is held here,
@@ -1772,7 +1960,8 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
               the text with its line numbers; `MD` paints the markdown over it
               and keeps the marks on the line the caret is in. Either way what
               is saved is what is typed, character for character. */}
-          <SourceArea key={`${view}${tex}${!!f.fields?.numbered}${locked}`} live={view !== 'raw'} tex={tex} readOnly={locked} at={id}
+          <SourceArea key={`${view}${tex}${!!f.fields?.numbered}${held}${vimKeys}`} live={view !== 'raw'} tex={tex} readOnly={held} pickable={!!round}
+            reviewMarks={rmarks} pickUnit={round ? pick : null} vimKeys={vimKeys} at={id}
             numbered={!!f.fields?.numbered}
             deck={isDeck ? { pages, title: f.title, h: deckH, cover: coverOf(f.fields) } : null}
             pins={gutter} goto={go} openAt={openAt}
