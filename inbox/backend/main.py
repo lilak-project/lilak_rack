@@ -63,7 +63,12 @@ DISCARD_KEEP_DAYS = 10
 
 DOC = Document(DATA / "data.json", keys=("inbox", "settings",), keep_days=30)
 
-app = FastAPI(title="inbox")
+async def _who(request: Request) -> None:
+    """Whose request this is, for approve.home (async: set where the endpoint's thread copies it from)."""
+    ap.AUTH.set(request.headers.get("authorization", ""))
+
+
+app = FastAPI(title="inbox", dependencies=[Depends(_who)])
 DOC.mount(app, project=PROJECT)
 
 
@@ -107,11 +112,30 @@ def _log_feedback(inbox: list) -> None:
                 f.write(json.dumps(c, ensure_ascii=False) + "\n")
 
 
+def _senders() -> set:
+    """The token names registered (approved) as senders, from the portal's senders.json."""
+    try:
+        d = json.loads((Path(os.environ.get("PORTAL_DATA_ROOT", "")) / "_portal" / "senders.json").read_text("utf-8"))
+        return {str(r.get("token")) for r in (d.get("senders") or {}).values() if r.get("status") == "approved" and r.get("token")}
+    except (OSError, ValueError, AttributeError):
+        return set()
+
+
+def _dropped_sender(c: dict, known: set) -> dict:
+    """A dropped candidate's `sender` kept only when it names a registered sender's token (`via`),
+    so its comments reach that token (GET /api/mine, resubmit). Anything else is dropped."""
+    s = c.get("sender")
+    if isinstance(s, dict) and str(s.get("via") or "") in known:
+        return {**c, "sender": {"user": str(s.get("user") or ""), "via": str(s["via"])}, "round": c.get("round") or 0}
+    return {k: v for k, v in c.items() if k != "sender"}
+
+
 def tick() -> bool:
     """Take in what was dropped, flatten what came in before, drop old
     discards, keep the order. True when the document changed."""
     cutoff = (datetime.now().astimezone() - timedelta(days=DISCARD_KEEP_DAYS)).isoformat(timespec="seconds")
     files = sorted(DROP.glob("*.json")) if DROP.is_dir() else []
+    known = _senders() if files else set()
     with DOC.lock:
         cur = DOC.read()
         inbox = [_flat(c) for c in copy.deepcopy(cur.get("inbox") or [])]   # never edit cur in place
@@ -123,7 +147,7 @@ def tick() -> bool:
                 continue                   # half-written: the next tick takes it
             if isinstance(c, dict) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", str(c.get("id") or "")) \
                     and c.get("target") in ("note", "activity") and str(c["id"]) not in have:
-                inbox.append(_flat(c))
+                inbox.append(_flat(_dropped_sender(c, known)))
                 have.add(str(c["id"]))
             (DROP / "imported").mkdir(parents=True, exist_ok=True)
             shutil.move(str(f), str(DROP / "imported" / f.name))
@@ -202,6 +226,8 @@ def inbox_detail(cid: str, request: Request, _: dict = Depends(signed_in)) -> di
 
 
 DECISION = {"check": "checked", "discard": "discarded", "restore": "waiting"}
+# What a resubmit leaves as it was besides KEPT: what kind of candidate it is and the mail it came from.
+AS_SENT = {"target", "mode", "match", "from", "date", "subject", "threadId", "attachments"}
 # What a sender may not set on its own candidate, at proposing or resubmitting.
 KEPT = {"id", "status", "sender", "comments", "round", "createdAt", "updatedAt", "decidedAt", "made", "picked", "feedback"}
 
@@ -222,9 +248,12 @@ def _comment(me: dict, text: str) -> dict:
 
 
 def _sent_by(c: dict, me: dict) -> bool:
-    """Its sender's account; a token reads only what came through it, the person everything theirs."""
+    """Its sender's account; a token reads only what came through it, the person everything theirs.
+    One dropped by a task with no account named (sender.user "") is its token's alone."""
     s = c.get("sender") or {}
-    return bool(s.get("user")) and s["user"] == me.get("username") and (not me.get("via") or s.get("via") == me["via"])
+    if not s.get("user"):
+        return bool(s.get("via")) and s.get("via") == me.get("via")
+    return s["user"] == me.get("username") and (not me.get("via") or s.get("via") == me["via"])
 
 
 def _edit(cid: str, fn) -> dict:
@@ -251,7 +280,10 @@ def propose(body: dict = Body(...), me: dict = Depends(signed_in)) -> dict:
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", cid):
         raise HTTPException(400, "id 가 올바르지 않습니다.")
     now = _now()
-    r = {**{k: v for k, v in rec.items() if k not in KEPT}, "id": cid, "status": "waiting", "createdAt": now,
+    # sendsAs (who sent it, and whether it can be held) only from the portal's MCP, which calls with a
+    # delegated token (via); a person calling this from a page could otherwise hide the hold button.
+    drop = KEPT if me.get("via") else KEPT | {"sendsAs"}
+    r = {**{k: v for k, v in rec.items() if k not in drop}, "id": cid, "status": "waiting", "createdAt": now,
          "updatedAt": now, "sender": {"user": me.get("username") or "", "via": me.get("via") or ""}, "round": 0}
     with DOC.lock:
         cur = DOC.read()
@@ -266,6 +298,27 @@ def mine(status: str = "", me: dict = Depends(signed_in)) -> dict:
     """What this account (this token) sent, with what was said about it; `status` narrows (held: back to you)."""
     items = [c for c in DOC.read().get("inbox") or [] if _sent_by(c, me) and (not status or c.get("status", "waiting") == status)]
     return {"count": len(items), "items": [ap.card(c) for c in items]}
+
+
+@app.get("/api/inbox/{cid}/places")
+def places(cid: str, _: dict = Depends(signed_in)) -> dict:
+    """Where a candidate could go instead: its service's projects, each with its share set."""
+    c = _one(cid)
+    svc, proj = ap.where(c)
+    return {"svc": svc, "proj": proj, "movable": ap.movable(c),
+            "items": [{"proj": p, "set": ap.set_of(svc, p)} for p in ap.projects(svc)]}
+
+
+@app.post("/api/inbox/{cid}/dest")
+def set_dest(cid: str, body: dict = Body(...), _: dict = Depends(signed_in)) -> dict:
+    """Choose the project a yes makes it in (its `destProj`); the yes then asks the portal for that project."""
+    c = _one(cid)
+    proj = str(body.get("proj") or "")
+    if not ap.movable(c):
+        raise HTTPException(409, "이 후보는 들어갈 곳을 바꿀 수 없습니다.")
+    if proj not in ap.projects(ap.where(c)[0]):
+        raise HTTPException(400, "그 서비스에 그런 프로젝트가 없습니다.")
+    return _edit(cid, lambda x: ap.movable(x) and x.update(destProj=proj) is None)
 
 
 @app.post("/api/inbox/{cid}/comment")
@@ -285,7 +338,7 @@ def resubmit(cid: str, body: dict = Body(...), me: dict = Depends(signed_in)) ->
     fields = body.get("fields") or {}
     if not isinstance(fields, dict):
         raise HTTPException(400, "fields 는 객체여야 합니다.")
-    fields = {k: v for k, v in fields.items() if k not in KEPT and k != "sendsAs"}   # set at proposing only
+    fields = {k: v for k, v in fields.items() if k not in KEPT | AS_SENT and k != "sendsAs"}   # set at proposing only
     text = _text(body, need=False)
 
     def go(x):

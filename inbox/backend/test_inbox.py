@@ -168,6 +168,10 @@ class Decide(unittest.TestCase):
         self.assertEqual(cards["u"]["actions"], ["update", "hold", "discard"])
         self.assertEqual(cards["c"]["actions"], ["check"])
         self.assertTrue(cards["bad"]["blocked"])
+        # A job card says what a bundle of jobs is grouped by and ordered by; other kinds carry nothing of it.
+        self.assertEqual((cards["j"]["job"]["recipe"], cards["j"]["job"]["project"]), ("scan", "AToM-X"))
+        self.assertIn("at", cards["j"]["job"])
+        self.assertNotIn("job", cards["n"])
 
     def test_opening_shows_what_it_makes_or_changes(self):
         n = self.c.get("/api/inbox/n").json()["sections"]
@@ -267,6 +271,89 @@ class Decide(unittest.TestCase):
         self.assertEqual(len(self.c.post(f"/api/inbox/{cid}/comment", json={"text": "좋아요"}).json()["comments"]), 3)
         self.assertIn("approve", self.c.get(f"/api/inbox/{cid}").json()["actions"])   # up for a yes again
 
+    def test_where_it_goes_is_shown_and_can_be_chosen_before_a_yes(self):
+        root = TMP / "root"
+        for proj in ("notes-job", "notes-man", "zz"):
+            (root / "note" / "projects" / proj).mkdir(parents=True, exist_ok=True)
+        (root / "_portal").mkdir(parents=True, exist_ok=True)
+        (root / "_portal" / "share_sets.json").write_text(json.dumps({"sets": [
+            {"name": "job", "members": {"note": "notes-job"}}, {"name": "man", "members": {"note": "notes-man"}}]}))
+        self.addCleanup(lambda: (root / "_portal" / "share_sets.json").unlink())
+        d = self.c.get("/api/inbox/n").json()["dest"]
+        self.assertEqual(d, {"svc": "note", "proj": "notes-job", "set": "job", "chosen": True, "from": "chosen", "movable": True})
+        got = self.c.get("/api/inbox/n/places").json()
+        self.assertEqual(got["items"], [{"proj": "notes-job", "set": "job"}, {"proj": "notes-man", "set": "man"},
+                                        {"proj": "zz", "set": ""}])
+        self.assertEqual(self.c.post("/api/inbox/n/dest", json={"proj": "nope"}).status_code, 400)
+        self.assertEqual(self.c.post("/api/inbox/n/dest", json={"proj": "notes-man"}).json()["dest"]["set"], "man")
+        self.c.post("/api/inbox/n/decide", json={"action": "approve"})
+        self.assertIn(("POST", "/pp/note/notes-man/api/notes"), [(m, p) for m, p, _ in self.calls])   # made where it was put
+        # A change to a record where it is, or one decided, stays put.
+        self.assertFalse(self.c.get("/api/inbox/u").json()["dest"]["movable"])
+        self.assertEqual(self.c.post("/api/inbox/u/dest", json={"proj": "zz"}).status_code, 409)
+        self.assertEqual(self.c.post("/api/inbox/n/dest", json={"proj": "zz"}).status_code, 409)
+
+    def test_with_no_place_chosen_it_goes_to_the_deciders_home(self):
+        root = TMP / "root"
+        for proj in ("notes-job", "notes-mine"):
+            (root / "note" / "projects" / proj).mkdir(parents=True, exist_ok=True)
+        asked = []
+
+        class R:
+            def __init__(self, body): self.body = body
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self, *a): return self.body
+
+        real = ap.urllib.request.urlopen
+
+        def fake(req, timeout=None):
+            if "/api/account/home" in req.full_url:
+                asked.append(req.get_header("Authorization"))
+                return R(json.dumps({"project": {"Bearer me": "notes-mine", "Bearer other": "gone"}.get(req.get_header("Authorization"), "")}).encode())
+            return real(req, timeout=timeout)
+        ap.urllib.request.urlopen = fake
+        self.addCleanup(lambda: setattr(ap.urllib.request, "urlopen", real))
+        ap._HOME.clear()
+        self.put([{"id": "m", "target": "note", "status": "waiting", "title": "from mail"},
+                  {"id": "x", "target": "note", "status": "waiting", "title": "chosen", "destProj": "notes-job"}])
+        me = {"Authorization": "Bearer me"}
+        d = self.c.get("/api/inbox/m", headers=me).json()["dest"]
+        self.assertEqual((d["proj"], d["from"], d["chosen"]), ("notes-mine", "home", False))
+        self.assertEqual(self.c.get("/api/inbox/x", headers=me).json()["dest"]["from"], "chosen")      # a chosen place wins
+        self.assertEqual(self.c.get("/api/inbox/m", headers={"Authorization": "Bearer other"}).json()["dest"]["from"], "main")  # not a project of note
+        self.c.get("/api/pending", headers=me)
+        self.assertEqual(asked.count("Bearer me"), 1)                                # kept for a while, not asked per card
+        self.c.post("/api/inbox/m/decide", json={"action": "approve"}, headers=me)
+        self.assertIn(("POST", "/pp/note/notes-mine/api/notes"), [(m, p) for m, p, _ in self.calls])
+
+    def test_a_mail_tasks_dropped_candidate_reaches_its_token_and_can_be_resubmitted(self):
+        (TMP / "root" / "_portal").mkdir(parents=True, exist_ok=True)
+        (TMP / "root" / "_portal" / "senders.json").write_text(json.dumps({"senders": {
+            "5": {"token": "mail-task", "status": "approved"}, "6": {"token": "pending", "status": "waiting"}}}))
+        self.addCleanup(lambda: (TMP / "root" / "_portal" / "senders.json").unlink())
+        self.put([])
+        main.DROP.mkdir(parents=True, exist_ok=True)
+        for cid, via, user in (("m1", "mail-task", ""), ("m2", "pending", "kim"), ("m3", "mail-task", "kim")):
+            (main.DROP / f"{cid}.json").write_text(json.dumps({
+                "id": cid, "target": "note", "mode": "checked", "createdAt": "2026-11-27T10:00:00+09:00",
+                "fields": {"title": "T"}, "source": {"from": "pawel", "subject": "S", "threadId": "t1"},
+                "sender": {"user": user, "via": via}}))
+        main.tick()
+        self.assertEqual(self.status("m1")["sender"], {"user": "", "via": "mail-task"})
+        self.assertNotIn("sender", self.status("m2"))                             # not a registered sender
+        self.as_("kim", "mail-task")
+        self.assertEqual(sorted(i["id"] for i in self.c.get("/api/mine").json()["items"]), ["m1", "m3"])
+        self.as_("kim")                                                              # no account named: the token's alone
+        self.assertEqual([i["id"] for i in self.c.get("/api/mine").json()["items"]], ["m3"])
+        self.as_("me")
+        self.c.post("/api/inbox/m1/decide", json={"action": "hold", "text": "제목"})
+        self.as_("kim", "mail-task")
+        r = self.c.post("/api/inbox/m1/resubmit", json={"fields": {"title": "T2", "mode": "", "subject": "x", "threadId": "z"}})
+        self.assertEqual(r.status_code, 200, r.text)
+        x = self.status("m1")
+        self.assertEqual((x["title"], x["mode"], x["subject"], x["threadId"], x["status"]), ("T2", "checked", "S", "t1", "waiting"))
+
     def test_a_sender_that_reads_nothing_back_cannot_be_held(self):
         self.as_("kim", "MCP bot")
         never = {"name": "bot", "mode": "never", "holdable": False}
@@ -275,6 +362,9 @@ class Decide(unittest.TestCase):
         self.assertEqual((card["sendsAs"], card["actions"]), (never, ["approve", "discard"]))
         self.assertEqual(self.c.post(f"/api/inbox/{cid}/decide", json={"action": "hold", "text": "x"}).status_code, 409)
         self.assertEqual(self.status(cid)["status"], "waiting")
+        self.as_("kim")                                                              # a person, not the MCP: sendsAs dropped
+        cid = self.c.post("/api/propose", json={"record": {"target": "note", "title": "T", "sendsAs": never}}).json()["id"]
+        self.assertEqual((self.status(cid).get("sendsAs"), "hold" in self.c.get(f"/api/inbox/{cid}").json()["actions"]), (None, True))
 
 
 class Kinds(unittest.TestCase):

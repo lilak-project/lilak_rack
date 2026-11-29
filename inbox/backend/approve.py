@@ -18,9 +18,11 @@ that one project and a few minutes (lilak_portal_auth.delegate), never the perso
             the person may leave items out (`pick`, their indices)
 A candidate's `project` links a project_manager project, whose tags it then wears.
 """
+import contextvars
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 from datetime import date
@@ -85,10 +87,76 @@ def call(auth: str, method: str, path: str, body=None) -> dict:
         raise Refused(f"{path.split('/api/')[0]}: {e}") from None
 
 
+def projects(svc: str) -> list[str]:
+    """A service's projects, as the portal keeps them."""
+    d = Path(os.environ.get("PORTAL_DATA_ROOT", "")) / svc / "projects"
+    return sorted(p.name for p in d.iterdir() if p.is_dir()) if svc and d.is_dir() else []
+
+
+def set_of(svc: str, proj: str) -> str:
+    """The share set a project is in ('' for none), from the portal's share_sets.json."""
+    try:
+        sets = json.loads((Path(os.environ.get("PORTAL_DATA_ROOT", "")) / "_portal" / "share_sets.json").read_text("utf-8"))["sets"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+    return next((str(st.get("name") or "") for st in sets if (st.get("members") or {}).get(svc) == proj), "")
+
+
+def movable(c: dict) -> bool:
+    """Its place may be chosen before a yes: something new (not a change to, or deletion of, a record
+    that is where it is), still open."""
+    return c.get("status", "waiting") in ("waiting", "held") and c.get("target") in ("activity", "note", "job") \
+        and c.get("mode") not in ("update", "checked")
+
+
+# The Authorization of the request being served (set for every request in main.py): whose
+# home a candidate with no chosen place goes to.
+AUTH: contextvars.ContextVar = contextvars.ContextVar("inbox_auth", default="")
+_HOME: dict = {}                     # (auth, svc) -> (expiry, project)
+
+
+def home(svc: str) -> str:
+    """Where the person looking (and deciding) writes to `svc`: their own home (portal
+    GET /api/account/home — the account's override, then its home set's project). '' if they
+    have none or it is not a project of `svc`. Kept 30 s: the inbox is read every 15."""
+    auth = AUTH.get()
+    if not auth or not svc:
+        return ""
+    hit = _HOME.get((auth, svc))
+    if hit and hit[0] > time.monotonic():
+        return hit[1]
+    proj = ""
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{os.environ.get('PORTAL_PORT', '8025')}/api/account/home?service={svc}",
+                                     headers={"Authorization": auth, "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            proj = str(json.load(r).get("project") or "")
+    except Exception:                      # noqa: BLE001 — no home: the main project
+        pass
+    if proj not in projects(svc):
+        proj = ""
+    if len(_HOME) > 500:
+        _HOME.clear()
+    _HOME[(auth, svc)] = (time.monotonic() + 30, proj)
+    return proj
+
+
+def placed(c: dict) -> tuple[str, str, str]:
+    """(service, project, why): chosen on the candidate, else the deciding person's home, else the
+    service's main project. ("", "", "") for one that goes to several (tags)."""
+    svc = str(c.get("svc") or "") if c.get("target") == "record_delete" else SVC.get(c.get("target"), "")
+    if not svc:
+        return "", "", ""
+    if c.get("destProj"):
+        return svc, str(c["destProj"]), "chosen"
+    # Only a new record follows the person: a change or deletion is of a record that is where it is.
+    h = home(svc) if movable(c) else ""
+    return (svc, h, "home") if h else (svc, main_project(svc), "main")
+
+
 def where(c: dict) -> tuple[str, str]:
     """(service, project) a candidate goes to ("", "" for one that goes to several: tags)."""
-    svc = str(c.get("svc") or "") if c.get("target") == "record_delete" else SVC.get(c.get("target"), "")
-    return (svc, str(c.get("destProj") or main_project(svc))) if svc else ("", "")
+    return placed(c)[:2]
 
 
 def _tag(t) -> str:
@@ -333,10 +401,11 @@ def actions(c: dict) -> list:
         return ["restore"]
     if s not in ("waiting", "held"):           # held: sent back with comments, still up for a yes or no
         return []
-    if c.get("mode") == "checked":
-        return ["check"]
-    # A sender registered as not reading what is said back (sendsAs.holdable false) cannot be held.
+    # A sender registered as not reading what is said back (sendsAs.holdable false) cannot be held;
+    # a mail found to hold nothing new (checked) only when a sender would read the comment.
     hold = ["hold"] if (c.get("sendsAs") or {}).get("holdable", True) is not False else []
+    if c.get("mode") == "checked":
+        return ["check", *(hold if c.get("sender") else [])]
     if c.get("target") in ("note_delete", "record_delete"):
         return ["trash", *hold, "discard"]    # a word that says it deletes, not "approve"
     return ["update" if c.get("mode") == "update" else "approve", *hold, "discard"]
@@ -352,11 +421,22 @@ def card(c: dict) -> dict:
            # Hold · comment: what the reviewers said, who sent it (to read them and resubmit), how many times.
            "comments": c.get("comments") or [], "sender": c.get("sender") or None, "round": c.get("round") or 0,
            "sendsAs": c.get("sendsAs") or None}
+    # Where a yes makes it, and whether that may still be changed (POST /api/inbox/{id}/dest).
+    svc, proj, why = placed(c)
+    if svc:
+        out["dest"] = {"svc": svc, "proj": proj, "set": set_of(svc, proj), "chosen": why == "chosen", "from": why,
+                       "movable": movable(c)}
     # An untitled note up for the bin can be kept with a title instead (decide `retitle`).
     if c.get("target") == "note_delete" and "trash" in out["actions"]:
         out["retitle"] = True
     if c.get("made"):
         out["made"] = c["made"]
+    # A job: what the inbox screen bundles it by (same recipe and project, sent close together) and
+    # the order a bundle's yes goes in — the order they were sent (to the second; within one, by the
+    # parameters, numbers as numbers), which becomes jobrun's queue order.
+    if c.get("target") == "job":
+        out["job"] = {"recipe": str(c.get("recipe") or ""), "project": str(c.get("jobProject") or ""),
+                      "at": str(c.get("createdAt") or ""), "params": str(c.get("params") or "")}
     return out
 
 
