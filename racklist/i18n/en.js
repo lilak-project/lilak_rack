@@ -1,6 +1,8 @@
 export default {
-  rk_box_title: "Toolbox",
-  rk_box_fold: "Fold the toolbox",
+  rk_box_title: "Tool",
+  rk_box_basic: "basic",
+  rk_tool_hint: "Open the tools — revert, the star",
+  rk_box_fold: "Fold the tools",
   rk_box_wide: "Wider",
   rk_box_narrow: "Narrower",
   rk_drag_resize: "Drag to resize · double-click for half and half",
@@ -346,6 +348,7 @@ export default {
   rk_series_split: (a0, a1) => `Split ${a0} into a new series from ${a1}.`,
   rk_copied_x: (a0) => `Copied ${a0}.`,
   rk_foot_set: (a0) => `set ${a0}`,
+  rk_cmd_mode: "Command mode · service",
   rk_tablist_wide: "Wider ›",
   rk_tablist_narrow: "‹ Narrower",
   rk_tabs_list: "Show the tabs as a list",

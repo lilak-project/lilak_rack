@@ -11,8 +11,9 @@
  *
  * It works on the page as drawn (rows .rl-row.rl-hit, tabs .rl-tabname, column
  * heads .rl-sort) so every rack service gets it without wiring of its own.
+ * Returns whether it is on, for the status bar's mark.
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 const seen = (n) => !!n && n.offsetParent !== null
 const listPane = () => [...document.querySelectorAll('.rl-pane:not(.rl-epane)')].find(seen) || document
@@ -21,6 +22,7 @@ const tabs = () => [...listPane().querySelectorAll('.rl-tabs .rl-tab')].filter(s
 
 export function useCmdKeys({ findRef, onMenu } = {}) {
   const on = useRef(false)
+  const [isOn, setIsOn] = useState(false)
   const at = useRef(-1)
   const g = useRef(0)
   const fns = useRef({})
@@ -37,6 +39,7 @@ export function useCmdKeys({ findRef, onMenu } = {}) {
     const msg = (e) => {
       if (e.origin !== window.location.origin || e.data?.type !== 'lilak:cmd') return
       on.current = !!e.data.on
+      setIsOn(on.current)
       if (on.current && at.current < 0) at.current = 0
       paint()
     }
@@ -87,4 +90,5 @@ export function useCmdKeys({ findRef, onMenu } = {}) {
     try { if (window.parent !== window) window.parent.postMessage({ type: 'lilak:cmd-ready' }, window.location.origin) } catch { /* not framed by the portal */ }
     return () => { window.removeEventListener('message', msg); window.removeEventListener('keydown', key, true) }
   }, [])
+  return isOn
 }

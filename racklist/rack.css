@@ -223,6 +223,8 @@ body.rl-page {
 .rl-foot > span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rl-foot-who { color: var(--rk-dim); }
 .rl-foot-name { color: var(--rk-ink); }
+/* service command mode on: a plate in ink, as a pressed foot button */
+.rl-foot-cmd { padding: 0 7px; line-height: calc(var(--rk-row) - 10px); font-size: var(--fs-small); background: var(--rk-ink); color: var(--rk-panel); }
 .rl-sp { flex: 1; }
 .rl-msg { padding: 14px 11px; color: var(--rk-mute); }
 
@@ -1448,6 +1450,11 @@ body.rl-moving, body.rl-moving * { cursor: grabbing !important; }
 /* In an editor's head, among its buttons: a button's size, and seen before it is pressed. */
 .rl-acts .rl-fav { flex: none; width: 26px; height: 22px; color: var(--rk-dim); }
 .rl-acts .rl-fav.on { color: #e6a700; }
+/* The default toolbox's tab: one line a thing, its button and what it does. */
+.rl-box-basic { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.rl-box-line { display: flex; align-items: center; gap: 8px; }
+.rl-box-line .rl-fav { flex: none; width: 26px; height: 22px; color: var(--rk-dim); }
+.rl-box-line .rl-fav.on { color: #e6a700; }
 
 /* ?solo: one item's editor alone, filling the pane another service frames it
    in — no .rl padding, so it sits exactly as it does in its own list's pane. */

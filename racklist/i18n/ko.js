@@ -1,6 +1,8 @@
 export default {
-  rk_box_title: "도구함",
-  rk_box_fold: "도구함 접기",
+  rk_box_title: "도구",
+  rk_box_basic: "기본",
+  rk_tool_hint: "도구를 엽니다 — 되돌리기, 즐겨찾기",
+  rk_box_fold: "도구 접기",
   rk_box_wide: "넓게",
   rk_box_narrow: "좁게",
   rk_drag_resize: "끌어서 넓이 조절 · 두 번 누르면 반반",
@@ -346,6 +348,7 @@ export default {
   rk_series_split: (a0, a1) => `${a0} ${a1}부터 새 반복으로 나눴습니다.`,
   rk_copied_x: (a0) => `${a0} 복사했습니다.`,
   rk_foot_set: (a0) => `세트 ${a0}`,
+  rk_cmd_mode: "명령 모드 · 서비스",
   rk_tablist_wide: "넓게 ›",
   rk_tablist_narrow: "‹ 좁게",
   rk_tabs_list: "탭 목록 보기",

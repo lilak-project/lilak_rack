@@ -436,7 +436,7 @@ function RackList({ def: declared, slots = {} }) {
   [openEdit])
 
   // The portal's service command mode (Esc from the cover): vi keys move through the page.
-  useCmdKeys({ findRef, onMenu: () => menuState.setOpen(!menuState.open) })
+  const cmdOn = useCmdKeys({ findRef, onMenu: () => menuState.setOpen(!menuState.open) })
   useRackKeys({
     onNew: () => (cls?.stored ? openClass(cls, null) : openItem(null)),
     onClose: () => { const cur = panes.showing && panes.current(colInUse(panes)); if (cur) panes.leave(cur.id) },
@@ -1591,6 +1591,8 @@ function RackList({ def: declared, slots = {} }) {
             </span>
           )}
           <span className="rl-sp" />
+          {/* The portal's service command mode is on (the keys are the portal's to explain). */}
+          {cmdOn && <span className="rl-foot-cmd" role="status">{tr("rk_cmd_mode")}</span>}
           {/* What this project does and does not reach of the other services. */}
           {!PROJECT_LINKED && <span className="rl-hint" title={tr("rk_not_linked_hint", PORTAL_SERVICE.links?.[PORTAL_SERVICE.name])}>{tr("rk_not_linked")}</span>}
           {tagSources.some((s) => s.denied) && <span className="rl-hint rl-warn" title={tr("rk_tags_denied_hint")}>{tr("rk_tags_denied", tagSources.filter((s) => s.denied).map((s) => s.label).join(', '))}</span>}
