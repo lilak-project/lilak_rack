@@ -26,6 +26,7 @@ export default {
   aa_host: "주최 이름",
   aa_equipment: "장비",
   aa_leads: "책임자",
+  aa_reports: "출장 문서", aa_rp_plan: "계획안", aa_rp_report: "보고서",
   aa_papers: "논문",
   aa_name: "이름",
   aa_folder: "자료",

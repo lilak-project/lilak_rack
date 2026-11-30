@@ -183,6 +183,11 @@ export default {
       { k: 'leads', label: tr("aa_leads"), type: 'refs', to: PEOPLE, names: true },
       { k: 'proposal', label: tr('aa_proposal'), type: 'class', of: 'proposals' },
       { k: 'papers', label: tr("aa_papers"), type: 'refs', to: PAPERS },
+      // The trip plans and reports (in Reports) written for this one. Theirs is the
+      // only copy of the link; each opens there.
+      { k: 'reports', label: tr('aa_reports'), type: 'backlinks', search: false,
+        from: { svc: 'reports', item: 'reports', field: 'activity',
+          label: (r) => `${tr(r.kind === 'trip_report' ? 'aa_rp_report' : 'aa_rp_plan')} · ${r.title || ''}` } },
       { k: 'link', label: 'Link', type: 'url', short: 'link', col: 44 },
       // Left empty, a new activity (a copy too) is named by the rule when saved; 생성하기 names it so now.
       { k: 'key', label: tr("aa_name"), type: 'text', mono: true, clone: false, make: (r) => (r.name ? nameKey(r) : '') },

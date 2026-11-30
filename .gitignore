@@ -11,3 +11,6 @@
 *.log
 # a service run outside the portal writes its data beside its code (reference_manager/data/data/_local.json)
 reference_manager/data/
+
+# reports is its own private repo (lilak-project/lilak_reports), cloned here
+reports/

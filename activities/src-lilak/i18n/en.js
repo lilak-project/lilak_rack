@@ -26,6 +26,7 @@ export default {
   aa_host: "Host",
   aa_equipment: "Equipment",
   aa_leads: "Lead",
+  aa_reports: "Trip reports", aa_rp_plan: "plan", aa_rp_report: "report",
   aa_papers: "Papers",
   aa_name: "Name",
   aa_folder: "Files",
