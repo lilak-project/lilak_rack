@@ -12,7 +12,6 @@ export default {
   rk_create: "Create",
   rk_saving_soon: "Saving your change in a moment",
   rk_close_saves: "Saves any changes and closes",
-  rk_info: "Info",
   rk_revert_hint: "Back to how it was when this tab opened",
   rk_clone_hint: "Make a new one from this",
   rk_really_delete: "Really?",

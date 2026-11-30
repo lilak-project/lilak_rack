@@ -12,7 +12,6 @@ export default {
   rk_create: "등록",
   rk_saving_soon: "바뀐 것을 곧 저장합니다",
   rk_close_saves: "바뀐 내용을 저장하고 닫습니다",
-  rk_info: "정보",
   rk_revert_hint: "이 탭을 열었을 때로 되돌립니다",
   rk_clone_hint: "이 내용으로 새로 만들기",
   rk_really_delete: "정말?",

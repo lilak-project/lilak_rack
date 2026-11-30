@@ -870,7 +870,7 @@ function RackList({ def: declared, slots = {} }) {
     if (etab.kind === 'item') {
       const rec = etab.who ? items.find((r) => idOf(r) === etab.who) : null
       return (
-        <RackItemEditor key={`${etab.id}:${zone}`} def={def} doc={doc} rec={rec} seed={etab.seed} ctx={ctx} onSave={commit}
+        <RackItemEditor key={`${etab.mount || etab.id}:${zone}`} def={def} doc={doc} rec={rec} seed={etab.seed} ctx={ctx} onSave={commit}
           canDelete={IS_ADMIN} onCancel={() => panes.close(etab.id)} guard={(fn) => panes.guard(etab.id, fn)}
           onClone={(seed) => openItem(null, null, seed)} occ={etab.occ}
           onStep={(id, occ) => {
@@ -883,7 +883,11 @@ function RackList({ def: declared, slots = {} }) {
             const t = panes.tabs.find((x) => x.id === then)
             if (t) panes.open(t)
           } }) : itemButtons(def, ctx, doc)}
-          onCreated={(r) => { panes.close(etab.id); openItem(idOf(r), r) }}
+          // A draft that made itself (item.autoCreate) becomes the record's tab in place,
+          // the same editor kept mounted (`mount`), so what is being typed is not lost.
+          onCreated={(r, stay) => (stay
+            ? panes.step(etab.id, { id: `item:${idOf(r)}`, kind: 'item', who: idOf(r), label: labelOf(def, r), mount: etab.mount || etab.id })
+            : (panes.close(etab.id), openItem(idOf(r), r)))}
           onDeleted={(r) => {
             panes.close(etab.id)
             setPicked((s) => { if (!s.has(idOf(r))) return s; const n = new Set(s); n.delete(idOf(r)); return n })

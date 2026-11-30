@@ -166,13 +166,23 @@ export function RackItemEditor({
   // ⌘S saves and stays; leaving is ⌘X's.
   useRackKeys({ onSave: () => (draft ? create() : save(false)) })
 
+  // `item.autoCreate`: no 등록 — a draft becomes a record by itself once anything
+  // in it is typed (as a record saves itself), and stays in the same editor.
+  const autoCreate = isItem && !!def.item.autoCreate
+  const making = useRef(false)
   async function create() {
-    if (why) return
+    if (why || making.current) return
+    making.current = true
+    const snap = f
     const now = new Date().toISOString()
     const r = { ...tidy(f), id: newId(), createdAt: now, updatedAt: now }
     const patch = { [key]: [r, ...(doc[key] || [])] }
     Object.assign(patch, own.onSave?.(r, null, { ...doc, ...patch }) || {})
-    if (await onSave(patch, tr("rk_created_x", what, label))) onCreated?.(r)
+    if (await onSave(patch, tr(autoCreate ? 'rk_autosaved' : 'rk_created_x', what, label))) {
+      if (autoCreate) saved.current = snap
+      onCreated?.(r, autoCreate)
+    }
+    making.current = false
   }
   async function save(auto) {
     if (why) return false
@@ -210,6 +220,12 @@ export function RackItemEditor({
     const t = setTimeout(() => save(true), 800)
     return () => clearTimeout(t)
   }, [f, rec])   // eslint-disable-line react-hooks/exhaustive-deps
+  const typed = autoCreate && draft && !same_(f, fresh)
+  useEffect(() => {
+    if (!typed || why) return undefined
+    const t = setTimeout(create, 800)
+    return () => clearTimeout(t)
+  }, [f, typed])   // eslint-disable-line react-hooks/exhaustive-deps
   const flush = useRef(null)
   flush.current = () => { if (!draft && !why && !same_(fRef.current, saved.current)) save(true) }
   useEffect(() => () => flush.current?.(), [])
@@ -217,11 +233,12 @@ export function RackItemEditor({
   // a record that fails its checks, keeps the form open: what was typed is not
   // lost, and the bar or the foot of the page says why.
   const settle = useRef(null)
-  settle.current = () => !dirty || save(true)
+  settle.current = () => (typed && !why ? create().then(() => true) : !dirty || save(true))
+  // Again when a made draft becomes its record (the tab took the record's id).
   useEffect(() => {
     guard?.(() => settle.current())
     return () => guard?.(null)
-  }, [])   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rec?.id])   // eslint-disable-line react-hooks/exhaustive-deps
   async function remove() {
     const patch = isItem ? dropItems(def, doc, [rec]) : { [key]: (doc[key] || []).filter((x) => !same(x)) }
     // Items pointing at it by id keep its name, as text — the way a name
@@ -299,25 +316,39 @@ export function RackItemEditor({
     onClone(c)
   }
 
+  // item.tool: a hook (called every render — the def does not change under it) that answers
+  // with the service's own toolbox, handed what it is to hold: revert and the star.
+  const asked = def.item.tool ? def.item.tool(f, {
+    onRevert: () => setF(opened.current),
+    fav: favField(def) ? { on: isFav(def, f), toggle: () => setF((s) => withFav(def, s, !isFav(def, s))) } : null,
+  }, extra) : undefined
+  const ownTool = isItem && !draft ? asked : undefined
+
   return (
     <div className="rl-edit">
       {/* First, and stuck to the top of the pane: the record is as long as it
           is, and what you do to it is always in the same place. */}
       <RackActions key={f.id || 'draft'} draft={draft}
-        onCreate={create} createDisabled={!!why}
+        onCreate={autoCreate ? undefined : create} createDisabled={!!why}
         hint={why} pending={dirty && !why}
         onClose={onCancel && (async () => { if (await settle.current()) onCancel() })} closeDisabled={dirty && !!why}
         onCancel={onCancel}
+        // back to how it was when this tab opened (it saves itself like any change)
+        onRevert={draft ? undefined : () => setF(opened.current)} revertTitle={tr('rk_revert_hint')}
         onClone={onClone && isItem && def.item.clone !== false && (!def.item.canAdd || def.item.canAdd(doc)) ? clone : undefined}
         onDelete={canDelete && !(isItem && def.item.lock?.(f)) ? remove : undefined}
         deleteWarn={own.deleteWarn ? own.deleteWarn(f, doc) : undefined}
-        extra={<>
-          {/* ☆ / ★ here too (#39): the favorite tag on the record, saved with it as anything typed is. */}
-          {isItem && !draft && favField(def) && (
+        // The service's own toolbox behind the tool button (item.tool, a hook: { on, onPress, dot, title });
+        // it is then given revert and the star to hold. Without one, the default toolbox holds them.
+        tool={ownTool}
+        box={isItem && !draft && favField(def) ? (
+          // ☆ / ★ (#39): the favorite tag on the record, saved with it as anything typed is.
+          <div className="rl-box-line">
             <RackStar on={isFav(def, f)} onToggle={() => setF((s) => withFav(def, s, !isFav(def, s)))} />
-          )}
-          {actions?.(f, setF)}{nav}
-        </>} />
+            <span className="rl-hint">{tr(isFav(def, f) ? 'rk_fav_remove' : 'rk_fav_add')}</span>
+          </div>
+        ) : null}
+        extra={<>{actions?.(f, setF)}{nav}</>} />
       <div className="rl-rec">
         {!draft && <PathLine kind={key} id={f.id} />}
         {segments(shown).map((seg) => {
@@ -352,11 +383,6 @@ export function RackItemEditor({
                   onClick={() => openInService(p.svc, p.proj, p.id)}>{p.name}</button>
               ))}
             </div>
-          </RackField>
-        )}
-        {!draft && (
-          <RackField label={tr("rk_info")}>
-            <button type="button" className="rl-btn" title={tr("rk_revert_hint")} onClick={() => setF(opened.current)}>revert</button>
           </RackField>
         )}
       </div>
