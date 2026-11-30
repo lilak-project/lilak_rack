@@ -25,6 +25,7 @@ from fastapi import Body, Depends, FastAPI, Header, HTTPException
 from rackstore.store import Document, mount_spa
 from lilak_portal_auth import identity, is_manager, signed_in  # after rackstore: it puts the package on the path
 
+import apps as applog          # not `apps`: that is the /api/apps route below
 import scan
 
 DATA = Path(os.environ.get("AGENTS_DATA_DIR", "./data"))
@@ -253,12 +254,62 @@ def fold(found: list, now: datetime = None) -> int:
     return changed
 
 
+# ── what the Claude app knows (apps.py) ──────────────────────────────────────
+# The app's own end-of-turn summary (blocked / review_ready), who started whom and who
+# messaged whom. Its folder is outside the portal's too, approved apart.
+APPS_DIR = Path(os.environ.get("AGENTS_APPS", applog.ROOT))
+APPS_WHY = "Claude 세션 상태판: 앱이 세션마다 남긴 상태 요약·시작한 세션·메시지 상대만 읽음"
+APP_FIELDS = ("app", "link", "parent", "talks", "cat", "detail", "needs")
+
+
+def fold_apps(found: list, now: datetime = None) -> int:
+    """Lay the app's records over the rows (met by transcript id; a session the scan has not
+    seen gets its own row). What it needs from the person, changed, is unseen again."""
+    now = now or datetime.now(timezone.utc)
+    stamp = now.isoformat(timespec="seconds").replace("+00:00", "Z")
+    changed = 0
+    with DOC.lock:
+        cur = DOC.read()
+        new = copy.deepcopy(cur)
+        rows = list(new.get("sessions") or [])
+        by = {r.get("id"): r for r in rows}
+        for a in found:
+            rec = next((by[s] for s in a["sids"] if s in by), None)
+            if rec is None:
+                if not a["sids"]:
+                    continue
+                rec = {"id": a["sids"][0], "sid": a["sids"][0], "createdAt": stamp, "state": "idle"}
+                rows.insert(0, rec)
+                by[rec["id"]] = rec
+            before = dict(rec)
+            for k in APP_FIELDS:
+                rec[k] = a[k]
+            if a["title"]:
+                rec["title"] = a["title"]               # the name the person sees in the app
+            if a["cwd"] and not rec.get("cwd"):
+                rec["cwd"] = a["cwd"]
+            if a["at"] > str(rec.get("at") or ""):
+                rec["at"] = a["at"]
+            if (rec.get("cat"), rec.get("needs")) != (before.get("cat"), before.get("needs")) and (a["needs"] or a["cat"] in ("blocked", "review_ready")):
+                rec["seen"] = False
+                rec["since"] = rec.get("since") or a["at"]
+            if rec != before:
+                rec["updatedAt"] = stamp
+                changed += 1
+        if changed:
+            new["sessions"] = _prune(rows, now)
+            DOC.write(new, "apps", replaces=cur)
+    return changed
+
+
 def _scan_loop() -> None:
     from lilak_portal_auth import reach
     while True:
         try:
             if TRANSCRIPTS.is_dir() and reach(TRANSCRIPTS, WHY):
                 fold(scan.scan(TRANSCRIPTS))
+            if APPS_DIR.is_dir() and reach(APPS_DIR, APPS_WHY):
+                fold_apps(applog.read(APPS_DIR, scan.clip))
         except Exception as e:                       # noqa: BLE001 — try again next round
             print(f"[agents] scan failed: {e}", flush=True)
         time.sleep(SCAN_SEC)
