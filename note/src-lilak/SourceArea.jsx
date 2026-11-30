@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { EditorState, RangeSet, StateEffect, StateField } from '@codemirror/state'
+import { EditorState, RangeSet, StateEffect, StateField, Transaction } from '@codemirror/state'
 import { Decoration, EditorView, keymap, lineNumbers, gutterLineClass, GutterMarker, dropCursor,
   highlightActiveLine, highlightActiveLineGutter, WidgetType } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
@@ -11,8 +11,8 @@ import { livePreview, liveLook } from './livemd.js'
 import { deckField, deckFit, deckGutter, setDeck, setDeckScale } from './slides.jsx'
 import { commentFold, setFoldComments } from './comments.js'
 import { texLook } from './texlook.js'
-import { pickUnits, setPick } from './pick.js'
-import { vim } from '@replit/codemirror-vim'
+import { pickUnits, refreshReview, setPick } from './pick.js'
+import { noteVim } from './vimex.js'
 import { placeBack, placeSave } from './scrolled.js'
 import { retext } from './merge3.js'
 import { tail, toggleTail, isTailKey } from './tail.js'
@@ -80,7 +80,7 @@ const setPins = StateEffect.define()
 // A review round's open reviews, marked where they stand (#6): a comment
 // underlined, a suggestion in blue, a deletion struck through.
 const setReviewMarks = StateEffect.define()
-const REVIEW_CLASS = { comment: 'nt-rr-comment', suggest: 'nt-rr-suggest', delete: 'nt-rr-delete', accepted: 'nt-rr-accepted' }
+const REVIEW_CLASS = { comment: 'nt-rr-comment', suggest: 'nt-rr-suggest', delete: 'nt-rr-delete', accepted: 'nt-rr-accepted', rejected: 'nt-rr-rejected' }
 // Words a review was about that are no longer in the text (stage 3): struck
 // through where they stood — `gone` an open one's, `was` what a round changed.
 class Ghost extends WidgetType {
@@ -164,7 +164,7 @@ const look = EditorView.theme({
 // The line between two slides stands on top of the slide's own height.
 const CUT_LINE = 12   // the band between two slides: note.css --nt-band
 
-export default function RawArea({ value, onChange, live = false, tex = false, readOnly = false, pickable = false, reviewMarks = null, pickUnit = null, vimKeys = false, at, fileSrc, onFiles, onOpenNote,
+export default function RawArea({ value, onChange, live = false, tex = false, readOnly = false, pickable = false, reviewMarks = null, pickUnit = null, review = null, vimKeys = false, at, fileSrc, onFiles, onOpenNote,
   pins, onPin, onEdit, onGutter, goto: go, openAt = 0, hold, fold = false, deck = null, numbered = false }) {
   const host = useRef(null)
   const view = useRef(null)
@@ -178,6 +178,9 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
   typed.current = onEdit
   const sized = useRef(onGutter)
   sized.current = onGutter
+  // A review round's doings, for the boxes the editor opens (pick.js hooks).
+  const rv = useRef(review)
+  rv.current = review
   // What this editor itself last produced: a value coming back from a save
   // must not be laid over what is being typed.
   const mine = useRef(value)
@@ -186,6 +189,7 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
   const told = useRef({ gutter: 0 }).current
 
   useEffect(() => {
+    const pk = pickUnits(rv)
     const v = new EditorView({
       parent: host.current,
       state: EditorState.create({
@@ -196,8 +200,10 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
         // deck went down a line and came back. It starts below them.
         ...(deck ? { selection: { anchor: belowTags(value) } } : {}),
         extensions: [
+          // Picking for a review (pick.js): its Enter and Esc before vim's.
+          pk.extension,
           // vim keys (the "키", #9): first, above every other keymap here.
-          ...(vimKeys ? [vim()] : []),
+          ...(vimKeys ? noteVim() : []),
           // Clicking a number bookmarks that line, and clicking it again
           // takes the bookmark off — the gutter is the only place where a
           // line and its number are the same thing to point at.
@@ -206,6 +212,8 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
               click: (ed, block, e) => {
                 // The button under the last number: room below (tail.js).
                 if (isTailKey(e)) { toggleTail(ed); return true }
+                // In a review round, a number opens what was said on its line.
+                if (rv.current?.round) { const ln = ed.state.doc.lineAt(block.from); pk.toggleThread(ed, ln.from, ln.to); return true }
                 hit.current?.(ed.state.doc.lineAt(block.from).number)
                 return true
               },
@@ -219,9 +227,8 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
           // lines stay drawn as they read (livemd.js asks `readOnly`).
           // Under a review round (`pickable`) the text still takes a caret and a
           // selection — what is picked is what a review is about.
-          ...(readOnly ? [EditorState.readOnly.of(true), ...(pickable ? [] : [EditorView.editable.of(false)]), EditorState.changeFilter.of(() => false)] : []),
+          ...(readOnly ? [EditorState.readOnly.of(true), ...(pickable ? [] : [EditorView.editable.of(false)]), EditorState.changeFilter.of((tr) => tr.annotation(Transaction.remote) === true)] : []),
           reviewField,
-          ...pickUnits,
           pinField,
           ...(tex || deck ? [] : [blankField]),
           highlightActiveLineGutter(),
@@ -387,12 +394,23 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
   }, [fold])
 
   // The unit a review round picks by (pick.js), as the title row says.
-  useEffect(() => { view.current?.dispatch({ effects: setPick.of(pickUnit) }) }, [pickUnit])
+  // A unit changed: what was picked by the last one goes (the whole note, for `doc`).
+  useEffect(() => {
+    const v = view.current
+    if (!v) return
+    const head = v.state.selection.main.head
+    v.dispatch({ effects: setPick.of(pickUnit),
+      selection: pickUnit === 'doc' ? { anchor: 0, head: v.state.doc.length } : { anchor: head } })
+  }, [pickUnit])
   // A review round's marks, again whenever they change.
   const marks = useRef(reviewMarks)
   marks.current = reviewMarks
   const markKey = JSON.stringify(reviewMarks || [])
-  useEffect(() => { view.current?.dispatch({ effects: setReviewMarks.of(reviewMarks || []) }) }, [markKey])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { view.current?.dispatch({ effects: [setReviewMarks.of(reviewMarks || []), refreshReview.of(null)] }) }, [markKey])   // eslint-disable-line react-hooks/exhaustive-deps
+  // …and the open list of what was said on a line, whenever what was said
+  // changes without moving a mark (a reply, a decision taken back).
+  const saidKey = JSON.stringify(review?.reviews || [])
+  useEffect(() => { view.current?.dispatch({ effects: refreshReview.of(null) }) }, [saidKey])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Where the slides were cut, and the title that is the first of them.
   useEffect(() => {

@@ -378,33 +378,26 @@ except HTTPException as e:
     assert e.status_code == 404
 (_RN / f"{_id}.md").unlink()
 
-# A note with no owner (made before owners): a round opened on it makes no one
-# its owner; the opener may close it, only a manager decides.
+# A note with no owner (made before owners): whoever opens a round on it
+# becomes its owner (the user's rule) — and decides; another may not.
 _mgr = {"authenticated": True, "username": "boss", "role": "manager"}
 (_RN / "old.md").write_text("---\ntitle: old\n---\n\nOld text here.\n", encoding="utf-8")
 _n = review_round("old", RoundBody(action="open"), _rev)
-assert "owner" not in _n["fields"]
-_s = add_review("old", ReviewBody(kind="suggest", text="New", start=0, end=3), _rev)
-for _who_, _what in ((_rev, lambda: decide_review("old", _s["id"], DecideBody(accept=True), _rev)),
-                     (_own, lambda: decide_review("old", _s["id"], DecideBody(accept=True), _own))):
-    try:
-        _what()
-        raise AssertionError("a non-manager decided on a note with no owner")
-    except HTTPException as e:
-        assert e.status_code == 403
+assert _n["fields"]["owner"] == "rev"
+_s = add_review("old", ReviewBody(kind="suggest", text="New", start=0, end=3), _own)
+try:
+    decide_review("old", _s["id"], DecideBody(accept=True), _own)
+    raise AssertionError("someone else decided on the opener's note")
+except HTTPException as e:
+    assert e.status_code == 403
+assert decide_review("old", _s["id"], DecideBody(accept=True), _rev)["body"] == "New text here.\n"
 try:
     review_round("old", RoundBody(action="close"), _own)
     raise AssertionError("someone else closed the round")
 except HTTPException as e:
     assert e.status_code == 403
-assert decide_review("old", _s["id"], DecideBody(accept=True), _mgr)["body"] == "New text here.\n"
-_n = review_round("old", RoundBody(action="close"), _rev)          # the one who opened it
+_n = review_round("old", RoundBody(action="close"), _rev)
 assert "review_round" not in _n["fields"]
-try:
-    review_round("old", RoundBody(action="revert", round=_n["fields"]["review_rounds"][0]["id"]), _rev)
-    raise AssertionError("a non-manager reverted a note with no owner")
-except HTTPException as e:
-    assert e.status_code == 403
 
 # A locked note: no round opens on it, and no decision changes it.
 from backend.main import LockBody, lock_note   # noqa: E402
@@ -423,6 +416,141 @@ try:
 except HTTPException as e:
     assert e.status_code == 423
 (_RN / "old.md").unlink()
+
+# /state is a comment's: open or resolved, by its writer, the owner or a manager.
+# A decided suggestion opened again would be taken again — elsewhere: the
+# reviewers' case, "alpha beta. alpha gamma." went to "ZZ beta. ZZ gamma.".
+from backend.main import StateBody as _SB, review_state as _rs   # noqa: E402
+_x = {"authenticated": True, "username": "stranger"}
+_mk = new_note(NewBody(title="st"), _own)["id"]
+put_note(_mk, SaveBody(body="alpha beta. alpha gamma.\n"), _own)
+review_round(_mk, RoundBody(action="open"), _own)
+_s = add_review(_mk, ReviewBody(kind="suggest", text="ZZ", start=0, end=5), _rev)
+_c = add_review(_mk, ReviewBody(text="why?", start=6, end=10), _rev)
+assert _c["who"] == "rev"
+for _st in ("resolved", "open"):
+    try:
+        _rs(_mk, _s["id"], _SB(state=_st), _x)
+        raise AssertionError("a suggestion's state was set by hand")
+    except HTTPException as e:
+        assert e.status_code == 409
+assert decide_review(_mk, _s["id"], DecideBody(accept=True), _own)["body"] == "ZZ beta. alpha gamma.\n"
+try:
+    _rs(_mk, _s["id"], _SB(state="open"), _own)              # not even its owner: decided is decided
+    raise AssertionError("a decided suggestion was opened again")
+except HTTPException as e:
+    assert e.status_code == 409
+try:
+    decide_review(_mk, _s["id"], DecideBody(accept=True), _own)
+    raise AssertionError("a suggestion was taken twice")
+except HTTPException as e:
+    assert e.status_code == 409
+try:
+    _rs(_mk, _c["id"], _SB(state="resolved"), _x)
+    raise AssertionError("a stranger resolved someone's comment")
+except HTTPException as e:
+    assert e.status_code == 403
+assert _rs(_mk, _c["id"], _SB(state="resolved"), _rev)["state"] == "resolved"     # its writer
+assert _rs(_mk, _c["id"], _SB(state="open"), _own)["state"] == "open"             # the owner
+assert _rs(_mk, _c["id"], _SB(state="resolved"), {**_x, "role": "manager"})["state"] == "resolved"
+# an owner seen by email at one time and by account name at another is one owner
+_n = review_round(_mk, RoundBody(action="close"), {"authenticated": True, "username": "own", "email": "own@x"})
+assert "review_round" not in _n["fields"]
+(_RN / f"{_mk}.md").unlink()
+
+# `owner: ""` is no owner: whoever opens a round becomes it (the user's rule)
+(_RN / "blank.md").write_text("---\ntitle: blank\nowner: ''\n---\n\nText.\n", encoding="utf-8")
+assert review_round("blank", RoundBody(action="open"), _rev)["fields"]["owner"] == "rev"
+(_RN / "blank.md").unlink()
+# One review: a suggestion and why (2026-11-30); an empty suggestion is not a deletion.
+from backend.main import undo_review, reply_review, ReplyBody, review_state, StateBody   # noqa: E402
+_mk = new_note(NewBody(title="un"), _own)["id"]
+put_note(_mk, SaveBody(body="one two three. four five.\n"), _own)
+review_round(_mk, RoundBody(action="open"), _own)
+_s = add_review(_mk, ReviewBody(kind="suggest", text="TWO", why="capitals", start=4, end=7), _rev)
+assert _s["why"] == "capitals" and _s["text"] == "TWO"
+try:
+    add_review(_mk, ReviewBody(kind="suggest", text="", start=4, end=7), _rev)
+    raise AssertionError("an empty suggestion was kept")
+except HTTPException as e:
+    assert e.status_code == 400
+_d = add_review(_mk, ReviewBody(kind="delete", why="not needed", start=15, end=19), _rev)
+assert _d["text"] == "" and _d["why"] == "not needed"
+# Taken back by who decides: accepted → the words back; refused → open again.
+assert decide_review(_mk, _s["id"], DecideBody(accept=True), _own)["body"] == "one TWO three. four five.\n"
+assert decide_review(_mk, _d["id"], DecideBody(accept=True), _own)["body"] == "one TWO three.  five.\n"
+for _who_ in (_rev, _x):
+    try:
+        undo_review(_mk, _s["id"], _who_)
+        raise AssertionError("someone else took back the owner's decision")
+    except HTTPException as e:
+        assert e.status_code == 403
+_n = undo_review(_mk, _d["id"], _own)
+assert _n["body"] == "one TWO three. four five.\n"
+assert next(r for r in _n["fields"]["reviews"] if r["id"] == _d["id"])["state"] == "open"
+_n = undo_review(_mk, _s["id"], {**_x, "role": "manager"})
+assert _n["body"] == "one two three. four five.\n"
+try:
+    undo_review(_mk, _s["id"], _own)                       # open: nothing to take back
+    raise AssertionError("an open suggestion was taken back")
+except HTTPException as e:
+    assert e.status_code == 409
+decide_review(_mk, _s["id"], DecideBody(accept=False), _own)
+assert undo_review(_mk, _s["id"], _own)["body"] == "one two three. four five.\n"     # refused: open again, text as it was
+# Accepted, then the words round it changed: not taken back, and why.
+decide_review(_mk, _s["id"], DecideBody(accept=True), _own)
+review_round(_mk, RoundBody(action="close"), _own)
+put_note(_mk, SaveBody(body="one TWO 3. four five.\n"), _own)
+try:
+    undo_review(_mk, _s["id"], _own)
+    raise AssertionError("a changed place was overwritten")
+except HTTPException as e:
+    assert e.status_code == 409
+# Replies: anyone signed in, with who and when; not on a locked note.
+_r = reply_review(_mk, _s["id"], ReplyBody(text="agreed"), _x)
+assert _r["replies"][-1]["who"] == "stranger" and _r["replies"][-1]["at"]
+lock_note(_mk, LockBody(on=True), _own)
+try:
+    reply_review(_mk, _s["id"], ReplyBody(text="x"), _x)
+    raise AssertionError("a reply went onto a locked note")
+except HTTPException as e:
+    assert e.status_code == 423
+try:
+    undo_review(_mk, _s["id"], _own)
+    raise AssertionError("a locked note's decision was taken back")
+except HTTPException as e:
+    assert e.status_code == 423
+try:
+    add_review(_mk, ReviewBody(text="x", start=0, end=3), _x)
+    raise AssertionError("a review went onto a locked note")
+except HTTPException as e:
+    assert e.status_code == 423
+lock_note(_mk, LockBody(on=False), _own)
+_c2 = add_review(_mk, ReviewBody(text="a comment", start=0, end=3), _x)
+lock_note(_mk, LockBody(on=True), _own)
+try:
+    review_state(_mk, _c2["id"], StateBody(state="resolved"), _own)
+    raise AssertionError("a locked note's comment was resolved")
+except HTTPException as e:
+    assert e.status_code == 423
+lock_note(_mk, LockBody(on=False), _own)
+# A suggestion whose place is gone (another accepted suggestion rewrote the
+# words round it) is not put onto the same words somewhere else.
+_gn = new_note(NewBody(title="gn"), _own)["id"]
+put_note(_gn, SaveBody(body="Our data were bad. Other data stay.\n"), _own)
+review_round(_gn, RoundBody(action="open"), _own)
+_A = add_review(_gn, ReviewBody(kind="suggest", text="These numbers were fine.", start=0, end=18), _rev)
+_B = add_review(_gn, ReviewBody(kind="suggest", text="DATA", start=4, end=8), _rev)
+decide_review(_gn, _A["id"], DecideBody(accept=True), _own)
+try:
+    decide_review(_gn, _B["id"], DecideBody(accept=True), _own)
+    raise AssertionError("a gone place's suggestion changed other words")
+except HTTPException as e:
+    assert e.status_code == 409
+assert "Other data stay." in decide_review(_gn, _B["id"], DecideBody(accept=False), _own)["body"]
+(_RN / f"{_gn}.md").unlink()
+(_RN / f"{_mk}.md").unlink()
+
 import shutil   # noqa: E402
 shutil.rmtree(REVIEWS, ignore_errors=True)
 print("round ok")

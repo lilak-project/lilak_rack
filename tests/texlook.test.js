@@ -35,3 +35,17 @@ describe('a review round finds what was picked (tools/rounds.jsx)', async () => 
     expect(locateRange(body, { quote: 'gone' })).toBe(null)
   })
 })
+
+describe('one review box: a suggestion and why, or a comment (2026-11-30)', async () => {
+  const { reviewOf, reviewMarks } = await import('../note/src-lilak/tools/rounds.jsx')
+  it('sends what is written, and nothing for a box left as it started', () => {
+    expect(reviewOf({ comment: ' why ', suggest: 'TWO', quote: 'two' })).toEqual({ kind: 'suggest', text: 'TWO', why: 'why' })
+    expect(reviewOf({ comment: 'just this', suggest: 'two', quote: 'two' })).toEqual({ kind: 'comment', text: 'just this' })
+    expect(reviewOf({ comment: '', suggest: '', quote: 'two' })).toBe(null)
+    expect(reviewOf({ comment: 'gone', suggest: 'x', del: true, quote: 'two' })).toEqual({ kind: 'delete', text: '', why: 'gone' })
+  })
+  it('keeps a faint mark where a refused one\'s words still stand', () => {
+    const r = { id: 'a', kind: 'suggest', state: 'rejected', text: 'X', anchor: { level: 'range', quote: 'two', before: 'one ', after: ' three' } }
+    expect(reviewMarks('one two three', [r], null)).toEqual([{ from: 4, to: 7, kind: 'rejected', id: 'a' }])
+  })
+})

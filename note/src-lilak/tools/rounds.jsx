@@ -12,7 +12,8 @@ import { tr } from 'lilak-ui/i18n.jsx'
  *  suggestion, which goes into the text at once (a note with no owner: a
  *  manager only), and closes the round.
  *  The server does the writing (backend `review_round`, `decide_review`);
- *  the comments are the Review view's too (review.jsx), one list for both. */
+ *  in the editor, Enter under what is picked and a line number open the same
+ *  (pick.js). */
 
 /** Where a picked stretch stands now — the server's rule (review.py locate):
  *  of the places its words appear, the one whose surroundings match best. */
@@ -54,10 +55,27 @@ export function whereOf(body, r) {
   return at ? at[0] : ghostAt(body, r.anchor)
 }
 
+/** What a review box holds, as the review to send — or null for nothing to
+ *  send. One review says a suggestion (what to write there instead), or that
+ *  the words should go (`del`), and why (`comment`); or a comment alone. The
+ *  suggestion box left empty, or left as the words it started with, suggests
+ *  nothing. */
+export function reviewOf({ comment = '', suggest = '', del = false, quote = '' }) {
+  const why = comment.trim()
+  if (del) return { kind: 'delete', text: '', why }
+  if (suggest && suggest !== quote) return { kind: 'suggest', text: suggest, why }
+  return why ? { kind: 'comment', text: why } : null
+}
+
+/** A box as tall as what is written in it. */
+export const grow = (el) => { if (!el) return; el.style.height = 'auto'; el.style.height = `${el.scrollHeight + 2}px` }
+
 /** What the editor marks for the reviews (SourceArea reviewMarks): an open one
  *  where its words stand, or — the words gone — its words struck through where
  *  they stood; and while a round is open, what it changed: an accepted
- *  suggestion's new words lit, the words they replaced (or deleted) struck. */
+ *  suggestion's new words lit, the words they replaced (or deleted) struck.
+ *  A refused one stays marked, faintly, where its words stand: something was
+ *  said there. */
 export function reviewMarks(body, reviews, round) {
   const out = []
   for (const r of reviews || []) {
@@ -68,6 +86,9 @@ export function reviewMarks(body, reviews, round) {
       if (at) { out.push({ from: at[0], to: at[1], kind, id: r.id }); continue }
       const g = ghostAt(body, r.anchor)
       if (g != null) out.push({ from: g, to: g, kind: 'gone', id: r.id, text: r.anchor.quote })
+    } else if (r.state === 'rejected') {
+      const at = locateRange(body, r.anchor)
+      if (at) out.push({ from: at[0], to: at[1], kind: 'rejected', id: r.id })
     } else if (r.state === 'accepted' && round && r.round === round.id) {
       const now = kind === 'suggest' ? locateRange(body, { ...r.anchor, quote: r.text }) : null
       const g = now ? now[0] : ghostAt(body, r.anchor)
@@ -127,16 +148,17 @@ export function OrigPane({ orig, body, onBack }) {
   )
 }
 
-const KINDS = ['comment', 'suggest', 'delete']
-
 function Body({ note, edit, go, say, review }) {
   const { round, can } = review
   // Opening: the owner or a manager, or anyone on a note with no owner.
   // Closing: those, or whoever opened it (backend review_round).
   const canOpen = can || !review.owner
-  const canClose = can || (!!round?.by && round.by === review.me)
-  const [kind, setKind] = useState('comment')
-  const [text, setText] = useState('')
+  const canClose = can || review.isMe(round?.by)
+  // The new review's two boxes, kept apart: writing in one never clears the other.
+  const [comment, setComment] = useState('')
+  const [suggest, setSuggest] = useState('')
+  const [del, setDel] = useState(false)
+  const [answer, setAnswer] = useState({})     // a reply being written, by review
   const [who, setWho] = useState('')            // only this reviewer's, or everyone's
   const all = (note.fields?.reviews || []).filter((r) => r.anchor?.level === 'range' || (r.round && r.anchor?.level === 'doc'))
   const shown = (round ? all.filter((r) => r.round === round.id) : all).filter((r) => !who || r.by === who)
@@ -152,19 +174,26 @@ function Body({ note, edit, go, say, review }) {
     if (to) go(to)
   }
 
+  const clear = () => { setComment(''); setSuggest(''); setDel(false) }
   const add = async () => {
     // The whole note picked (the title row's 문서): a comment on all of it.
     if (review.pick === 'doc') {
-      if (!text.trim()) return
-      if (await review.call('/reviews', { kind: 'comment', level: 'doc', text })) { setText(''); review.reload() }
+      if (!comment.trim()) return
+      if (await review.call('/reviews', { kind: 'comment', level: 'doc', text: comment })) { clear(); review.reload() }
       return
     }
     const s = edit.sel()
     if (!s || s.from === s.to) { say(tr('nt_rr_pick_first')); return }
-    if (kind !== 'delete' && !text.trim()) return
-    if (await review.call('/reviews', { kind, text, start: s.from, end: s.to })) { setText(''); review.reload() }
+    const r = reviewOf({ comment, suggest, del, quote: note.body.slice(s.from, s.to) })
+    if (!r) return
+    if (await review.call('/reviews', { ...r, start: s.from, end: s.to })) { clear(); review.reload() }
   }
   const decide = async (r, accept) => { if (await review.call(`/reviews/${r.id}/decide`, { accept })) review.reload() }
+  const undo = async (r) => { if (await review.call(`/reviews/${r.id}/undo`, {})) review.reload() }
+  const reply = async (r) => {
+    const text = (answer[r.id] || '').trim()
+    if (text && await review.call(`/reviews/${r.id}/replies`, { text })) { setAnswer((a) => ({ ...a, [r.id]: '' })); review.reload() }
+  }
   const roundDo = async (action, extra) => { if (await review.call('/round', { action, ...extra })) review.reload() }
   const revert = (rid) => {
     if (sure !== rid) { setSure(rid); setTimeout(() => setSure((x) => (x === rid ? '' : x)), 4000); return }
@@ -174,33 +203,41 @@ function Body({ note, edit, go, say, review }) {
 
   return (
     <div className="nt-rr">
+      {/* What is going on, on a line of its own; what to do about it, on the next. */}
       {round ? (
         <div className="nt-rr-head">
-          <b>{tr('nt_round_on')}</b>
-          <span className="rl-hint">{tr('nt_rr_by', round.by || '?', String(round.at || '').slice(0, 16).replace('T', ' '))}</span>
-          {canClose ? <button type="button" className="rl-btn" title={tr('nt_rr_close_hint')} {...press(() => roundDo('close'))}>{tr('nt_rr_close')}</button> : null}
+          <div className="nt-rr-status"><b>{tr('nt_round_on')}</b>
+            <span className="rl-hint"> · {tr('nt_rr_by', round.by || '?', String(round.at || '').slice(0, 16).replace('T', ' '))}</span></div>
+          {canClose ? <div><button type="button" className="rl-btn" title={tr('nt_rr_close_hint')} {...press(() => roundDo('close'))}>{tr('nt_rr_close')}</button></div> : null}
         </div>
       ) : (
         <div className="nt-rr-head">
-          <span className="rl-hint">{tr('nt_rr_none')}</span>
+          <div className="nt-rr-status rl-hint">{tr('nt_rr_none')}</div>
           {canOpen && !note.fields?.readonly
-            ? <button type="button" className="rl-btn" title={tr('nt_rr_open_hint')} {...press(() => roundDo('open'))}>{tr('nt_rr_open')}</button>
-            : <span className="rl-hint">{tr(note.fields?.readonly ? 'nt_rr_open_locked' : 'nt_rr_open_owner')}</span>}
+            ? <div><button type="button" className="rl-btn" title={tr('nt_rr_open_hint')} {...press(() => roundDo('open'))}>{tr('nt_rr_open')}</button></div>
+            : <div className="rl-hint">{tr(note.fields?.readonly ? 'nt_rr_open_locked' : 'nt_rr_open_owner')}</div>}
+          {/* A note with no owner: opening makes you its owner (backend review_round). */}
+          {canOpen && !note.fields?.readonly && !review.owner ? <div className="rl-hint nt-rr-will-own">{tr('nt_rr_open_will_own')}</div> : null}
         </div>
       )}
 
       {round ? (
         <div className="nt-rr-new">
-          <div className="rl-seg">
-            {KINDS.map((k) => (
-              <button key={k} type="button" className={`rl-btn${kind === k ? ' on' : ''}`} onClick={() => setKind(k)}>{tr(`nt_rr_${k}`)}</button>
-            ))}
+          <div className="nt-rr-lab">{tr('nt_rr_comment')}</div>
+          <textarea className="rl-in nt-rr-in" rows={1} value={comment} ref={grow} placeholder={tr('nt_rr_comment_ph')}
+            onChange={(e) => { setComment(e.target.value); grow(e.target) }} />
+          {review.pick !== 'doc' ? (<>
+            <div className="nt-rr-lab">{tr('nt_rr_suggest')}
+              <button type="button" className={`rl-btn${del ? ' on' : ''}`} aria-pressed={del} title={tr('nt_rr_del_hint')}
+                onClick={() => setDel(!del)}>{tr('nt_rr_delete')}</button>
+            </div>
+            <textarea className={`rl-in nt-rr-in${del ? ' nt-rr-del' : ''}`} rows={1} value={del ? '' : suggest} ref={grow} disabled={del}
+              placeholder={tr(del ? 'nt_rr_del_ph' : 'nt_rr_suggest_ph')}
+              onChange={(e) => { setSuggest(e.target.value); grow(e.target) }} />
+          </>) : null}
+          <div className="nt-rc-foot">
+            <button type="button" className="rl-btn" title={tr('nt_rr_add_hint')} {...press(add)}>{tr('nt_rr_add')}</button>
           </div>
-          {kind !== 'delete' ? (
-            <textarea className="rl-in" rows={3} value={text} placeholder={tr(kind === 'suggest' ? 'nt_rr_suggest_ph' : 'nt_rr_comment_ph')}
-              onChange={(e) => setText(e.target.value)} />
-          ) : null}
-          <button type="button" className="rl-btn" title={tr('nt_rr_add_hint')} {...press(add)}>{tr('nt_rr_add')}</button>
         </div>
       ) : null}
 
@@ -222,7 +259,7 @@ function Body({ note, edit, go, say, review }) {
                 ? <><s>{r.original ?? r.anchor.quote}</s> → <b>{r.text}</b></> : <q>{r.anchor.quote}</q>}
             </button>
             {gone(r) ? <div className="nt-rr-gone-note rl-hint">{tr('nt_rr_gone')}</div> : null}
-            {r.kind === 'comment' || !r.kind ? <div className="nt-rr-text">{r.text}</div> : null}
+            {r.kind === 'comment' || !r.kind ? <div className="nt-rr-text">{r.text}</div> : r.why ? <div className="nt-rr-text">{r.why}</div> : null}
             <div className="nt-rr-meta">
               <span className="rl-hint">{tr(`nt_rr_${r.kind || 'comment'}`)} · {r.by}{r.via ? ` · ${r.via}` : ''}</span>
               {r.state !== 'open' ? <span className={`nt-rr-state ${r.state}`}>{tr(`nt_rr_${r.state}`)}</span> : null}
@@ -230,6 +267,18 @@ function Body({ note, edit, go, say, review }) {
                 <button type="button" className="rl-btn" {...press(() => decide(r, true))}>{tr('nt_rr_accept')}</button>
                 <button type="button" className="rl-btn" {...press(() => decide(r, false))}>{tr('nt_rr_reject')}</button>
               </>) : null}
+              {can && (r.state === 'accepted' || r.state === 'rejected') && (r.kind === 'suggest' || r.kind === 'delete')
+                ? <button type="button" className="rl-btn" title={tr('nt_rr_undo_hint')} {...press(() => undo(r))}>{tr('nt_rr_undo')}</button> : null}
+            </div>
+            {(r.replies || []).map((x, k) => (
+              <div key={k} className="nt-rr-reply"><span>{x.text}</span>
+                <span className="rl-hint"> · {x.by} · {String(x.at || '').slice(0, 16).replace('T', ' ')}</span></div>
+            ))}
+            <div className="nt-rr-answer">
+              <textarea className="rl-in nt-rr-in" rows={1} value={answer[r.id] || ''} ref={grow} placeholder={tr('nt_rr_reply_ph')}
+                onChange={(e) => { setAnswer((a) => ({ ...a, [r.id]: e.target.value })); grow(e.target) }}
+                onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); reply(r) } }} />
+              {(answer[r.id] || '').trim() ? <button type="button" className="rl-btn" {...press(() => reply(r))}>{tr('nt_rr_reply')}</button> : null}
             </div>
           </li>
         ))}
@@ -240,6 +289,13 @@ function Body({ note, edit, go, say, review }) {
         <div className="nt-rr-rounds">
           <b>{tr('nt_rr_rounds')}</b>
           <ul>
+            {/* The text as it is now: where a preview comes back to. */}
+            <li>
+              <span className="rl-hint">{tr('nt_rr_current')}</span>
+              <span className="nt-rr-round-do">
+                <button type="button" className={`rl-btn${!review.orig ? ' on' : ''}`} {...press(() => review.original(null))}>{tr('nt_rr_orig')}</button>
+              </span>
+            </li>
             {rounds.map((x) => (
               <li key={x.id}>
                 <span className="rl-hint">{x.revert_of ? tr('nt_rr_revert_kept', when(x.revert_of)) : tr('nt_rr_round_of', x.by || '?')}

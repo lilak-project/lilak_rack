@@ -42,3 +42,14 @@ describe('review stage 3 (#6)', () => {
     expect(whereOf(body, rs[2])).toBe(13)
   })
 })
+
+describe('/vim only from the portal round this page (2026-11-30 review)', async () => {
+  const { vimSays } = await import('../note/src-lilak/vimex.js')
+  it('takes the frame around it or the page itself, not another window of the origin', () => {
+    const o = window.location.origin
+    expect(vimSays({ data: { lilakVim: true }, origin: o, source: window.parent })).toBe(true)
+    expect(vimSays({ data: { lilakVim: false }, origin: o, source: window })).toBe(true)
+    expect(vimSays({ data: { lilakVim: true }, origin: o, source: {} })).toBe(false)
+    expect(vimSays({ data: { lilakVim: true }, origin: 'https://elsewhere.example', source: window.parent })).toBe(false)
+  })
+})

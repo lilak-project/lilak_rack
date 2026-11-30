@@ -14,9 +14,9 @@ import { tr } from 'lilak-ui/i18n.jsx'
 // Fields the app writes and shows in its own way (the mode, the lock, the
 // title slide, Review's comments), not as a line of their own here.
 const OWN = new Set(['format', 'reference', 'ratio', 'numbered', 'mode', 'readonly', 'locked_by', 'locked_at', 'locked_via',
-  'reviews', 'subtitle', 'presenter', 'when', 'review_round', 'review_rounds'])
+  'reviews', 'subtitle', 'presenter', 'when', 'review_round', 'review_rounds', 'favorite'])
 
-function Body({ note, setNote, go, keep, where, read, slide, print, say, ask, tags, words, make, lock }) {
+function Body({ note, setNote, go, keep, where, read, slide, print, say, ask, tags, words, make, lock, back, star }) {
   const { pins, last, marks } = keep
   return (
     <div className="rl-rec nt-common">
@@ -33,6 +33,15 @@ function Body({ note, setNote, go, keep, where, read, slide, print, say, ask, ta
         </>) : (
           <button type="button" className="rl-btn" title={tr("nt_lock_hint")} {...press(() => lock.set(true))}>{tr("nt_lock_btn")}</button>
         )}
+      </RackField>
+      {/* ★ and revert: out of the bar, here (every rack's, 2026-11-30). */}
+      <RackField label="★">
+        <button type="button" className={`rl-btn${star.on ? ' on' : ''}`} aria-pressed={star.on} disabled={lock.on}
+          title={tr(star.on ? "nt_star_off" : "nt_star_on")} {...press(() => star.set(!star.on))}>{star.on ? '★' : '☆'}</button>
+      </RackField>
+      <RackField label={tr("nt_revert")}>
+        <button type="button" className="rl-btn" disabled={!back.can} {...press(back.run)}>revert</button>
+        <span className="rl-hint">{tr("rk_revert_hint")}</span>
       </RackField>
       <RackField label={tr("nt_date")}>
         <input type="date" className="rl-in nt-date" value={note.date || ''} disabled={lock.on}

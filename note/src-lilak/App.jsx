@@ -21,11 +21,9 @@ import {
 import { isManager, linkProject, portalUser, remoteDocOf } from 'racklist/portal.js'
 import { numberHeadings, TAG_RE, TAG_COMMENT, URGENT_RE, outsideCode, replaceOutsideCode, untagged, setTagChoices, setProjChoices, setCiteChoices, setAuthorChoices, setJobChoices, authorShow } from './marks.js'
 import SourceArea from './SourceArea.jsx'
-import ReviewPane from './review.jsx'
 import CodeArea, { LANGS } from './CodeArea.jsx'
-import { reviewMarks, OrigPane } from './tools/rounds.jsx'
-import { vim } from '@replit/codemirror-vim'
-import { defineNoteEx, bufferAt } from './vimex.js'
+import { reviewMarks, OrigPane, whereOf, locateRange } from './tools/rounds.jsx'
+import { defineNoteEx, bufferAt, noteVim, focusOnVim, vimSays } from './vimex.js'
 import { wrapSel } from './liveedit.js'
 import { Rendered } from './reading.jsx'
 import { DeckMeasure, SlidePrint, SlideShow, coverOf, enterFull, gapBefore, slideH } from './slides.jsx'
@@ -448,6 +446,9 @@ function NoteChoice({ title, list, now, set }) {
 
 /** Notes just made: their editor takes the caret at the title, once. */
 const FRESH = new Set()
+// Whether `who` (an owner, a locker, a round's opener, as the server stored it:
+// by email, or by account name) is the one signed in — the server's own rule.
+const isMe = (who) => !!who && (portalUser()?.names || []).includes(who)
 // Notes a vim :bn / :b went to: their editor takes the keys when it is drawn.
 const VIM_FOCUS = new Set()
 
@@ -795,9 +796,6 @@ const MODES = {
   live: { kind: 'md', label: () => 'MD', paint: true },
   raw: { kind: 'md', label: () => tr("nt_raw") },
   slide: { kind: 'md', label: () => tr("nt_slide"), paint: true },
-  // Markdown read in pieces, with evidence and comments (review.jsx): no
-  // editor, so none of the markdown tools.
-  review: { kind: 'review', label: () => 'Review', hint: () => tr("nt_rv_hint") },
   tex: { kind: 'tex', label: () => 'LaTeX', hint: () => tr("nt_tex"), format: 'tex' },
   // A file of code (`format: code`, its language `lang:`): CodeArea.jsx,
   // which other services take too. No markdown, so none of md's tools.
@@ -892,7 +890,8 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
   useEffect(() => {
     const msg = (e) => {
       const want = e.data?.lilakVim
-      if (want === undefined) return
+      // Only the portal this page is served under (its origin, the frame round it) turns it on or off.
+      if (!vimSays(e)) return
       setVimRaw((was) => {
         const on = want === 'toggle' ? !was : !!want
         try { localStorage.setItem('nt.vim', on ? '1' : '0') } catch { /* this sitting only */ }
@@ -902,6 +901,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
     window.addEventListener('message', msg)
     return () => window.removeEventListener('message', msg)
   }, [])
+  useEffect(() => { focusOnVim() }, [])
   useEffect(() => {
     document.body.classList.toggle('nt-vim', vimKeys)
     try { window.parent?.postMessage({ lilakVimOn: vimKeys }, '*') } catch { /* no parent */ }
@@ -909,6 +909,10 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
   // The editor over the whole page, the title bar and the list included —
   // everything inside the portal's panel; the portal's own sidebar stays.
   const [wide, setWide] = useState(false)
+  // Expanded, the text can be held still (the lock beside expand): a slide
+  // shown to a room is not typed into by a stray key. This tab only, nothing
+  // written to the note; it holds while expanded.
+  const [shut, setShut] = useState(false)
   // Find in this note, in the title row's right end: 0 shut, else bumped on
   // each ⌘F so the box takes the keys again.
   const [finding, setFinding] = useState(0)
@@ -947,6 +951,9 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
   // to another takes it away with this editor, and that tab opens and shuts
   // its own. Kept with the rest of where-you-were (scrolled.js).
   const [tab, setTab] = useState(() => placeBack(`${id}:tab`) || '')
+  // The note as this tab first had it: what revert (공용, in the toolbox) goes back to.
+  const opened = useRef(null)
+  useEffect(() => { if (n && !opened.current) opened.current = { title: n.title, date: n.date, body: n.body } }, [n])
   useEffect(() => { placeSave(`${id}:tab`, tab); if (tab) placeSave(`${id}:was`, tab) }, [id, tab])
   // One toolbox at a time: it hangs over the pane next door, so a press in
   // ANOTHER editor's pane (its tab, its text) shuts this one's.
@@ -1147,6 +1154,24 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
     const from = Date.now() < heading.current.until ? heading.current.at : viewing()
     heading.current = { at: toSlide(from + by, true), until: Date.now() + 400 }
   }
+  // Expanded and locked (the lock beside expand), a deck is being shown:
+  // ← → (and PageUp/PageDown) go a slide back and on.
+  const stepRef = useRef(stepSlide)
+  stepRef.current = stepSlide
+  const turning = wide && shut && isDeck
+  useEffect(() => {
+    if (!turning) return undefined
+    const key = (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return
+      const by = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[e.key]
+      const t = e.target
+      if (!by || (t !== document.body && !root.current?.contains(t)) || t.closest?.('input, textarea, select')) return
+      e.preventDefault()
+      stepRef.current(by)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [turning])
   // The slide in front of you: the caret's if you are typing and it is on
   // screen, or else the one at the top of the box.
   const viewing = () => {
@@ -1363,7 +1388,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
   // A review round open (#6): the text held still for it, as a lock holds it —
   // but text can still be picked, to say something about it.
   const round = f?.fields?.review_round || null
-  const held = locked || !!round
+  const held = locked || !!round || (wide && shut)
   // Where the round's open reviews stand in the text, for the editor to mark.
   // (Worked out here, not in a hook: this is below the loading return.)
   const rmarks = reviewMarks(f.body, f.fields?.reviews, round)
@@ -1670,7 +1695,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
       by: f.fields?.locked_by || '',
       via: f.fields?.locked_via || '',
       at: f.fields?.locked_at || '',
-      can: !locked || isManager() || (!!f.fields?.locked_by && f.fields.locked_by === portalUser()?.email),
+      can: !locked || isManager() || isMe(f.fields?.locked_by),
       async set(on) {
         try {
           if (dirty) await saveNote()
@@ -1696,8 +1721,8 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
       owner: f.fields?.owner || '',
       // Who decides: the owner, or a manager — a note with no owner, only a
       // manager. `me`, for the round's own opener, who may close it.
-      can: isManager() || (!!f.fields?.owner && f.fields.owner === portalUser()?.email),
-      me: portalUser()?.email || '',
+      can: isManager() || isMe(f.fields?.owner),
+      isMe,
       async reload() {
         try {
           const { body } = await ask(`/notes/${encodeURIComponent(id)}`)
@@ -1714,6 +1739,22 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
       },
     },
     setNote: setF,
+    // Back to the note as this tab opened it, and the ★ — out of the bar,
+    // in the toolbox (every rack's, 2026-11-30).
+    back: {
+      can: !held && !!opened.current && ['title', 'date', 'body'].some((k) => opened.current[k] !== f[k]),
+      run: () => { const o = opened.current; if (o && !held) setF((st) => ({ ...st, ...o })) },
+    },
+    star: {
+      on: wasStarred(f),
+      set: (on) => setF((st) => {
+        const fields = { ...(st.fields || {}) }
+        if (on) fields.favorite = true
+        else delete fields.favorite
+        // An old `#favorite` in the text goes when the star is turned off.
+        return { ...st, fields, ...(on ? {} : { body: renameBodyTag(st.body, FAV, '').replace(/\s+$/, '') }) }
+      }),
+    },
     edit,
     recording,
     go: jump,
@@ -1784,7 +1825,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
                 const fields = { ...(st.fields || {}) }
                 if (MODES[v].format) fields.format = MODES[v].format
                 else delete fields.format
-                if (v === 'slide' || v === 'raw' || v === 'review') fields.mode = v
+                if (v === 'slide' || v === 'raw') fields.mode = v
                 else delete fields.mode
                 return { ...st, fields }
               })
@@ -1814,13 +1855,6 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
               <span className="nt-zoom-n" aria-hidden="true">{fsBase ? fsBase + zoom : zoom}</span></button>
             <button type="button" className="rl-btn" title={tr("nt_zoom_in")} disabled={zoom >= ZOOM[1]} {...press(() => setZoom(zoom + 1))}>+</button>
           </span>
-          {/* Every tool behind ONE button. The dot is the only thing a shut
-              toolbox still says: something inside it wants reading. */}
-          <button type="button" className={`rl-btn${tab ? ' on' : ''}`} aria-expanded={!!tab}
-            title={flag.join(' · ') || tr("nt_manage_hint")}
-            {...press(() => setTab(tab ? '' : (placeBack(`${id}:was`) || kit[0].id)))}>
-            {tr("nt_manage")}{flag.length && !tab ? <i className="nt-dot">●</i> : null}
-          </button>
           {/* vim keys on: said in the bar, and pressed to go back to plain keys. */}
           {vimKeys ? <button type="button" className="rl-btn nt-vim-on" title={tr("nt_vim_off_hint")} {...press(() => setVim(false))}>VIM</button> : null}
         </>}
@@ -1832,8 +1866,12 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
           <span className="rl-hint" title={tr('nt_flow_at')}>{steps.at}/{steps.total}</span>
           {stepTo(steps.next, 1)}
         </>) : null}
-        onDelete={remove}
-        deleteWarn={tr("nt_delete_warn")} />
+        // Every tool behind ONE button, on the right with every rack's (tool ·
+        // close · delete). The dot is what a shut toolbox still says: something
+        // inside it wants reading.
+        tool={{ on: !!tab, onPress: () => setTab(tab ? '' : (placeBack(`${id}:was`) || kit[0].id)),
+          dot: flag.length && !tab, title: flag.join(' · ') || tr('nt_manage_hint') }}
+        onDelete={remove} />
 
       {/* Reading, the sheet carries the title and the date itself. */}
       {/* One line: the title, its tags, and the fold — a button with a word on
@@ -1917,6 +1955,17 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
                 <circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" />
               </svg>
             </button>
+            {wide ? (
+              <button type="button" className={`nt-titlebtn${shut ? ' on' : ''}`} aria-pressed={shut}
+                title={tr(shut ? "nt_shut_off" : "nt_shut_on")} aria-label={tr(shut ? "nt_shut_off" : "nt_shut_on")}
+                {...press(() => setShut((s) => !s))}>
+                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor"
+                  strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="7" width="10" height="7" rx="1" />
+                  <path d={shut ? "M5 7V5a3 3 0 0 1 6 0v2" : "M5 7V5a3 3 0 0 1 6 0"} />
+                </svg>
+              </button>
+            ) : null}
             <button type="button" className={`nt-titlebtn${wide ? ' on' : ''}`} aria-pressed={wide}
               title={tr(wide ? "nt_wide_off_hint" : "nt_wide_hint")} aria-label={tr(wide ? "nt_wide_off" : "nt_wide_btn")}
               {...press(() => setWide((w) => !w))}>
@@ -1933,19 +1982,9 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
             <OrigPane orig={kept} body={f.body} onBack={() => setKept(null)} />
           ) : code ? (
             <div className="nt-code-pane">
-              <CodeArea key={String(vimKeys)} keys={vimKeys ? vim() : null} text={f.body} lang={f.fields?.lang} readOnly={held}
+              <CodeArea key={String(vimKeys)} keys={vimKeys ? noteVim() : null} text={f.body} lang={f.fields?.lang} readOnly={held}
                 onChange={(v) => setF((s) => ({ ...s, body: v }))} />
             </div>
-          ) : mode === 'review' ? (
-            <ReviewPane id={id} version={n?.version} references={references} say={say} locked={held}
-              flush={async () => { if (dirty) await saveNote() }}
-              onNote={(note) => { sent.current = null; setN(note); setF(note); live.current = { f: note, n: note } }}
-              // The file's new version, and its comments in what is held here,
-              // so the next save is neither a conflict nor a change of its own.
-              onTouched={() => ask(`/notes/${encodeURIComponent(id)}`).then(({ body }) => {
-                setN(body)
-                setF((s) => ({ ...s, fields: { ...s.fields, reviews: body.fields?.reviews } }))
-              }).catch((e) => say(String(e.message || e)))} />
           ) : read && !tex && view !== 'slide' ? (
             <div className="nt-read" ref={(el) => { if (el) el.scrollTop = placeBack(`${id}:read`) || 0 }}
               onScroll={(e) => placeSave(`${id}:read`, e.currentTarget.scrollTop)}>
@@ -1962,6 +2001,28 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
               is saved is what is typed, character for character. */}
           <SourceArea key={`${view}${tex}${!!f.fields?.numbered}${held}${vimKeys}`} live={view !== 'raw'} tex={tex} readOnly={held} pickable={!!round}
             reviewMarks={rmarks} pickUnit={round ? pick : null} vimKeys={vimKeys} at={id}
+            // What the editor's own boxes do in a round (pick.js): add under
+            // what is picked, list what was said on a line, decide it.
+            review={round ? {
+              round: true,
+              can: ctx.review.can,
+              reviews: (f.fields?.reviews || []).filter((r) => r.anchor?.level === 'range').map((r) => ({
+                id: r.id, kind: r.kind || 'comment', text: r.text, why: r.why, by: r.by, state: r.state, quote: r.anchor.quote,
+                original: r.original, replies: r.replies, at: whereOf(f.body, r), gone: r.state === 'open' && !locateRange(f.body, r.anchor),
+              })),
+              async add({ kind, text, why, from, to, doc }) {
+                const ok = await ctx.review.call('/reviews', doc ? { kind: 'comment', level: 'doc', text } : { kind, text, why, start: from, end: to })
+                if (ok) ctx.review.reload()
+                return !!ok
+              },
+              async decide(rid, accept) { if (await ctx.review.call(`/reviews/${rid}/decide`, { accept })) ctx.review.reload() },
+              async undo(rid) { if (await ctx.review.call(`/reviews/${rid}/undo`, {})) ctx.review.reload() },
+              async reply(rid, text) {
+                const ok = await ctx.review.call(`/reviews/${rid}/replies`, { text })
+                if (ok) ctx.review.reload()
+                return !!ok
+              },
+            } : null}
             numbered={!!f.fields?.numbered}
             deck={isDeck ? { pages, title: f.title, h: deckH, cover: coverOf(f.fields) } : null}
             pins={gutter} goto={go} openAt={openAt}

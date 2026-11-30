@@ -274,6 +274,13 @@ class Bar extends WidgetType {
       view.focus()
     })
     cell('nt-fig-name', name.split('/').pop(), name)
+    // The figure's code as written (`![…](…)`), to paste it somewhere else.
+    const copy = button('nt-fig-copy', tr('nt_fig_copy'), tr('nt_fig_copy_hint'), () => {
+      navigator.clipboard?.writeText(this.markup).then(() => {
+        copy.textContent = tr('nt_fig_copied')
+        setTimeout(() => { copy.textContent = tr('nt_fig_copy') }, 1200)
+      }, () => {})
+    })
     /** How wide the picture is NOW: as written, or as drawn under the bar. */
     const wide = () => w || Math.round((pictureUnder(bar)?.getBoundingClientRect().width || 0) / zoomOf(view)) || 400
     const write = (px) => writeWidth(view, bar, this.markup, px)
@@ -374,7 +381,7 @@ class Picture extends WidgetType {
       document.addEventListener('mousemove', move)
       document.addEventListener('mouseup', up)
     })
-    box.appendChild(grip)
+    if (!view.state.readOnly) box.appendChild(grip)     // locked: not resized either
     // On a slide only (note.css): the number the show draws under it.
     const cap = document.createElement('span')
     cap.className = 'nt-fig-cap'
@@ -735,8 +742,10 @@ function build(view, fileSrc, numbered) {
       const start = at(m.index)
       if (inCode(start) || inComment(start) || start === rawAt) continue     // being edited by hand: the text is the text
       const n = figAt.get(start)
-      const widget = n ? new Bar(m[0], n) : m[1] ? new FileLink(m[1], fileSrc) : null
-      if (widget && oneLine(start, start + m[0].length)) bars.push(Decoration.replace({ widget }).range(start, start + m[0].length))
+      // Locked (the note's lock, a review round, expand's lock): no bar — its
+      // buttons only change the text — and the markup is not shown either.
+      const widget = n ? (view.state.readOnly ? null : new Bar(m[0], n)) : m[1] ? new FileLink(m[1], fileSrc) : null
+      if ((widget || n) && oneLine(start, start + m[0].length)) bars.push(Decoration.replace(widget ? { widget } : {}).range(start, start + m[0].length))
     }
     for (const m of text.matchAll(MATH)) {
       const start = at(m.index)

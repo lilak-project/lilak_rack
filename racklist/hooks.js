@@ -74,12 +74,17 @@ export function useSelection(rows) {
   return { picked, setPicked, hit, all, some, toggleAll, clear }
 }
 
+/** Ctrl+key inside an editor that keeps Ctrl for itself (`data-ctrl-keys`:
+ *  note's vim — Ctrl+F pages, Ctrl+R redoes, Ctrl+V picks a block): not the
+ *  page's shortcut. ⌘ stays the page's. */
+export const ctrlTaken = (e) => e.ctrlKey && !e.metaKey && !!e.target?.closest?.('[data-ctrl-keys]')
+
 /** ⌘F / Ctrl+F belongs to the table's own search, not the browser's — the
  *  browser would only find the rows already painted anyway. */
 export function useFindKey(ref) {
   useEffect(() => {
     const on = (e) => {
-      if ((e.metaKey || e.ctrlKey) && (e.key === 'f' || e.key === 'F')) {
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'f' || e.key === 'F') && !ctrlTaken(e)) {
         e.preventDefault()
         ref.current?.focus()
         ref.current?.select()
@@ -99,7 +104,7 @@ export function useToggleKey(toggleAll) {
   fn.current = toggleAll
   useEffect(() => {
     const on = (e) => {
-      if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return
+      if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || ctrlTaken(e)) return
       e.preventDefault()
       fn.current?.()
     }
@@ -246,6 +251,8 @@ export function useRackKeys({ onNew, onSave, onClose } = {}) {
         return
       }
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
+      // Ctrl+X, Ctrl+N are vim's in its editor; Ctrl+S still saves.
+      if (ctrlTaken(e) && e.key.toLowerCase() !== 's') return
       switch (e.key.toLowerCase()) {
         case 's':
           if (!s) return

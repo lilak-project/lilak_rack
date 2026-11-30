@@ -1248,51 +1248,6 @@ body.nt-paper #root { height: auto; min-height: 100%; }
    unless told; on a dark ground it is the rack's light blue. */
 :root[data-lilak-theme="dark"] :is(.nt-read, .nt-show) a { color: var(--rk-cite-t); }
 
-/* ── Review (review.jsx): the note in numbered pieces, comments under them ── */
-.nt-rv { flex: 1; min-height: 0; overflow: auto; background: var(--rk-panel); color: var(--rk-text); font-family: var(--rk-sans); font-size: calc(var(--rk-fs) + var(--nt-zoom, 0px)); }
-.nt-rv-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 10px; background: var(--rk-panel); border-bottom: 1px solid var(--rk-line); }
-.nt-rv-bar .rl-seg { flex: 0 0 auto; }
-.nt-rv-bar .rl-seg .rl-btn { padding-inline: 10px; }
-.nt-rv-tally { font-size: var(--fs-small); color: var(--rk-dim); }
-.nt-rv-tally b { color: var(--rk-danger); font-weight: 600; }
-.nt-rv-row { display: grid; grid-template-columns: 3.2em minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 3px 10px; border-bottom: 1px solid var(--rk-line); cursor: pointer; }
-.nt-rv-row:hover { background: var(--rk-hover, var(--rk-gut)); }
-.nt-rv-row.on { background: var(--rk-gut); }
-.nt-rv-doc { font-weight: 600; }
-.nt-rv-n { text-align: right; color: var(--rk-mute); font-family: var(--rk-mono); font-size: var(--fs-small); padding-top: .2em; }
-.nt-rv-text { min-width: 0; overflow-wrap: anywhere; }
-.nt-rv-text > :first-child { margin-top: 0; }
-.nt-rv-text > :last-child { margin-bottom: 0; }
-.nt-rv-text :is(h1, h2, h3, h4, h5, h6) { font-size: 1.05em; margin: 0; }
-.nt-rv-text img { max-width: min(100%, 360px); height: auto; }
-.nt-rv-block .nt-rv-text { color: var(--rk-dim); }
-/* A number with nothing to rest on: underlined in the danger colour. */
-.nt-rv-side { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 14em; }
-.nt-rv-key { padding: 0 5px; font-size: var(--fs-small); color: var(--rk-cite-t); background: var(--rk-cite); white-space: nowrap; }
-.nt-rv-key.off { color: var(--rk-danger); background: none; border: 1px dashed var(--rk-danger); }
-.nt-rv-count { min-width: 1.6em; padding: 0 5px; text-align: center; font-size: var(--fs-small); color: var(--rk-mute); border: 1px solid var(--rk-edge); }
-.nt-rv-count.on { color: var(--rk-ink); border-color: var(--rk-ink); font-weight: 600; }
-.nt-rv-thread { padding: 6px 10px 8px calc(3.2em + 18px); background: var(--rk-gut); border-bottom: 1px solid var(--rk-line); display: grid; gap: 6px; }
-.nt-rv-c { padding: 5px 8px; background: var(--rk-panel); border: 1px solid var(--rk-edge); }
-.nt-rv-c.done { opacity: .6; }
-.nt-rv-chead { display: flex; align-items: center; gap: 8px; }
-.nt-rv-chead .rl-btn { margin-left: auto; }
-.nt-rv-by { font-size: var(--fs-small); color: var(--rk-mute); }
-.nt-rv-drift { font-size: var(--fs-small); color: var(--rk-danger); }
-.nt-rv-ctext { white-space: pre-wrap; overflow-wrap: anywhere; margin: 2px 0; }
-.nt-rv-reply { margin: 4px 0 0 12px; padding-left: 8px; border-left: 2px solid var(--rk-edge); }
-.nt-rv-link { border: 0; padding: 0; background: none; color: var(--rk-dim); font: inherit; font-size: var(--fs-small); cursor: pointer; }
-.nt-rv-new { display: flex; gap: 6px; align-items: flex-start; }
-.nt-rv-new textarea { flex: 1; min-width: 0; resize: vertical; font: inherit; }
-.nt-rv-pick ul { list-style: none; margin: 4px 0 0; padding: 0; max-height: 14em; overflow: auto; border: 1px solid var(--rk-edge); background: var(--rk-panel); }
-.nt-rv-pick input { width: 100%; box-sizing: border-box; }
-.nt-rv-ref { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--rk-line); padding: 3px 8px; background: none; color: var(--rk-text); font: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nt-rv-ref:hover { background: var(--rk-gut); }
-.nt-rv-moved { padding: 10px; }
-.nt-rv-moved h4 { margin: 0 0 2px; color: var(--rk-danger); }
-.nt-rv-moved .nt-rv-thread { padding-left: 0; background: none; border: 0; }
-.nt-rv-edit { min-width: 0; display: grid; gap: 4px; }
-.nt-rv-edit textarea { width: 100%; box-sizing: border-box; resize: vertical; font-family: var(--rk-mono); font-size: var(--rk-fs); }
 
 /* A locked note (공용 → 읽기 전용): said beside the title and in the tool. */
 .nt-locked { flex: 0 0 auto; align-self: center; padding: 0 6px; font-size: var(--fs-small); line-height: 1.6;
@@ -1359,7 +1314,9 @@ body.nt-vim .rl-bar, body.nt-vim .rl-rail, body.nt-vim .rl-foot, body.nt-vim .rl
 .nt-locked.nt-round { color: #2563eb; border-color: #2563eb; }
 .nt-rr { display: grid; gap: 8px; padding: 8px 10px; }
 .nt-rr-list:empty { display: none; }
-.nt-rr-head, .nt-rr-tools, .nt-rr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.nt-rr-tools, .nt-rr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* The round's state on one line, its button on the next (2026-11-30). */
+.nt-rr-head { display: grid; gap: 6px; justify-items: start; }
 .nt-rr-new { display: grid; gap: 5px; }
 .nt-rr-new textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
 .nt-rr-people { display: inline-flex; flex-wrap: wrap; gap: 3px; }
@@ -1374,11 +1331,45 @@ body.nt-vim .rl-bar, body.nt-vim .rl-rail, body.nt-vim .rl-foot, body.nt-vim .rl
 .nt-rr-state.accepted { color: #15803d; border-color: #15803d; }
 .nt-rr-state.rejected { color: var(--rk-mute); }
 /* Picking by unit in a review round (pick.js, #6). */
-.nt-pick { flex: 0 0 auto; margin-left: 8px; }
-.nt-pick { display: inline-flex; flex-wrap: nowrap; }
+.nt-pick { flex: 0 0 auto; margin-left: 8px; display: inline-flex; flex-wrap: nowrap; align-self: center; }
 .nt-pick .rl-btn { padding: 0 7px; white-space: nowrap; flex: 0 0 auto; }
-.nt-sn { display: inline-block; min-width: 1.6em; margin-right: .4em; padding: 0 3px; text-align: center; font-family: var(--rk-mono); font-size: .75em; color: var(--rk-dim); background: var(--rk-gut); border: 1px solid var(--rk-edge); border-radius: 3px; cursor: pointer; vertical-align: 1px; }
+/* What is picked, as a highlighter marks it — the browser's own selection
+   (ragged blocks between the lines) is not drawn meanwhile — and the numbers
+   of its lines with it. */
+.nt-picked { background-color: color-mix(in srgb, #4ade80 40%, transparent); border-radius: 2px;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.nt-raw .nt-picking .cm-content ::selection, .nt-raw .nt-picking .cm-content::selection { background: transparent; }
+.nt-picking .cm-selectionBackground { background: transparent !important; }
+.nt-picking .cm-gutterElement.nt-picked-ln { background: color-mix(in srgb, #4ade80 40%, transparent); color: var(--rk-ink); }
+/* Sentences or paragraphs counted in the line column: each unit's number is
+   drawn over the column, level with the row the unit starts on (a static
+   position, right of nothing but the column), and the column's own numbers
+   step aside. Pressed, it opens what was said there. */
+.nt-pick-sentence .cm-content, .nt-pick-paragraph .cm-content { position: relative; }
+/* A list line is positioned (its mark stands in its padding), and a number
+   in it would hang off the indented line instead of the column. While
+   counting, the mark measures from the text column, which starts where the
+   line does, so it stays put and every number lines up. */
+.nt-pick-sentence .nt-cm-li, .nt-pick-sentence .nt-cm-sub, .nt-pick-paragraph .nt-cm-li, .nt-pick-paragraph .nt-cm-sub { position: static; }
+.nt-pick-sentence .cm-lineNumbers .cm-gutterElement, .nt-pick-paragraph .cm-lineNumbers .cm-gutterElement { color: transparent; }
+.nt-sn { position: absolute; right: 100%; z-index: 250; padding: 0 8px 0 4px; font-family: var(--rk-mono); font-size: calc(var(--fs-small) + var(--nt-zoom, 0px)); color: var(--rk-dim); cursor: pointer; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+.nt-sn:hover { color: var(--rk-ink); text-decoration: underline; }
+.nt-sn.on { color: var(--rk-ink); background: color-mix(in srgb, #4ade80 40%, transparent); }
+/* Counted by sentence or paragraph, it is their numbers that are painted, not the lines'. */
+.nt-pick-sentence .cm-gutterElement.nt-picked-ln, .nt-pick-paragraph .cm-gutterElement.nt-picked-ln { background: none; }
 .nt-sn-break { display: block; height: 0; }
+/* The boxes the editor opens in a round: Enter's, under what is picked, and
+   a number's, the list of what was said there. */
+.nt-rc, .nt-rt { margin: 4px 12px 8px 0; padding: 8px 10px; display: grid; gap: 6px; font-family: var(--rk-sans); font-size: var(--fs-small);
+  white-space: normal; background: var(--rk-gut); border: 1px solid var(--rk-edge); border-left: 3px solid #eab308; cursor: default; }
+.nt-rc textarea { width: 100%; box-sizing: border-box; resize: none; font: inherit; }
+.nt-rc-kinds .rl-btn { padding: 0 9px; }
+.nt-rc-foot { display: flex; gap: 6px; justify-content: flex-end; }
+.nt-rt { border-left-color: #3b82f6; }
+.nt-rt-head { display: flex; align-items: center; justify-content: space-between; }
+.nt-rt-x { padding: 0 7px; }
+.nt-rt-item { list-style: none; }
+.nt-rt-what { overflow-wrap: anywhere; }
 /* Stage 3 (#6): words a review was about, gone from the text, struck where they
    stood; what an open round accepted, lit; the original beside the text now. */
 .nt-rr-ghost { padding: 0 2px; color: var(--rk-mute); text-decoration: line-through; text-decoration-color: var(--rk-danger, #dc2626); background: color-mix(in srgb, #f87171 12%, transparent); border-radius: 2px; }
@@ -1398,9 +1389,6 @@ body.nt-vim .rl-bar, body.nt-vim .rl-rail, body.nt-vim .rl-foot, body.nt-vim .rl
 .nt-orig-line.gone { background: color-mix(in srgb, #f87171 14%, transparent); }
 .nt-orig-line.gone s { text-decoration-color: var(--rk-danger, #dc2626); }
 .nt-orig-line.new { background: color-mix(in srgb, #22c55e 14%, transparent); }
-.nt-rv-kind { font-size: var(--fs-small); padding: 0 5px; border: 1px solid currentColor; text-decoration: none; background: none; border-bottom-width: 1px; }
-.nt-rv-kind.nt-rr-suggest { color: #2563eb; }
-.nt-rv-kind.nt-rr-delete { color: var(--rk-danger, #dc2626); }
 /* The mode (and language) menu's button keeps one width: every choice laid in
    the same cell, only the one shown visible. */
 .nt-mode-size { display: inline-grid; text-align: left; }
@@ -1425,3 +1413,28 @@ body.nt-vim .rl-bar, body.nt-vim .rl-rail, body.nt-vim .rl-foot, body.nt-vim .rl
 .nt-zoom-aa small { font-size: 9px; }
 /* …and the text's size now (px), beside it: one width for every step. */
 .nt-zoom-n { display: inline-block; min-width: 2ch; margin-left: 2px; text-align: right; font-size: 10px; font-variant-numeric: tabular-nums; }
+/* A list row wears its kind's class for its edge colour only — not the
+   editor's mark of that kind (underline, strike, tint), which struck the
+   whole row of a deletion through, buttons and all. */
+.nt-rr-item.nt-rr-comment, .nt-rr-item.nt-rr-suggest, .nt-rr-item.nt-rr-delete { text-decoration: none; background: var(--rk-gut); border-bottom: 0; }
+/* vim's selection (v, V, Ctrl-V), drawn by CodeMirror since vim hides the
+   browser's own (vimex.js noteVim): a see-through blue laid OVER the line —
+   under it, the line the caret is on painted it out. Light and dark alike. */
+.nt-vimed .cm-selectionLayer { z-index: 1 !important; pointer-events: none; }
+.nt-vimed .cm-selectionLayer .cm-selectionBackground { background: rgba(37, 99, 235, .28) !important; }
+:root[data-lilak-theme="dark"] .nt-vimed .cm-selectionLayer .cm-selectionBackground { background: rgba(147, 197, 253, .32) !important; }
+/* …except while picking for a review: what is picked wears the highlighter. */
+.nt-vimed.nt-picking .cm-selectionLayer .cm-selectionBackground { background: transparent !important; }
+
+/* A review's boxes (2026-11-30): the body's own type size, as tall as what is
+   in them; a comment and a suggestion each with its label, a deletion struck. */
+textarea.nt-rr-in.rl-in { font-family: var(--rk-sans); font-size: calc(var(--rk-fs) + var(--nt-zoom, 0px)); line-height: 1.45;
+  resize: none; overflow: hidden; min-height: 2em; field-sizing: content; }
+.nt-rr-lab { display: flex; align-items: center; gap: 6px; font-size: var(--fs-small); color: var(--rk-dim); }
+.nt-rr-lab .rl-btn { padding: 0 8px; }
+.nt-rr-in.nt-rr-del::placeholder { text-decoration: line-through; }
+.nt-rr-reply { margin: 3px 0 0 14px; padding-left: 8px; border-left: 2px solid var(--rk-edge); white-space: pre-wrap; }
+.nt-rr-answer { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0 0 14px; }
+.nt-rr-answer textarea.nt-rr-in.rl-in { flex: 1; font-size: var(--fs-small); min-height: 1.6em; }
+/* Refused: still marked, faintly — something was said here. */
+.nt-rr-rejected { border-bottom: 1px dotted var(--rk-dim); }

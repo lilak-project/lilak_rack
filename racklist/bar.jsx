@@ -2,6 +2,7 @@ import './strings.js'
 import { useEffect } from 'react'
 import { AllTabsIcon, CloseAllIcon } from './panes.jsx'
 import { tr } from 'lilak-ui/i18n.jsx'
+import { ctrlTaken } from './hooks.js'
 
 /**
  * The title bar of a rack service, in the service's own colour (brandStyle on
@@ -61,7 +62,7 @@ export function useReloadKey(page = false) {
   useEffect(() => {
     if (page) window.__rackPage = true
     const on = (e) => {
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'r') {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'r' && !ctrlTaken(e)) {
         e.preventDefault()
         let w = window
         try { if (!page && window.parent !== window && window.parent.__rackPage) w = window.parent } catch { /* another origin */ }

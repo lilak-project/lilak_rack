@@ -3,7 +3,7 @@ export default {
   am_tab_groups: "groups",
   am_tab_affiliation: "affiliation",
   am_name_taken: "That name already exists.",
-  am_cannot_undo: (a0) => `${a0} This cannot be undone.`,
+  am_cannot_undo: (a0) => `${a0}`,
   am_author: "Authors",
   am_unit: " people",
   am_find_hint: "Name · email · affiliation · group   (⌘F · ⌘⏎ select all)",

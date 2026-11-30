@@ -63,7 +63,10 @@ export function portalUser() {
     const t = portalToken()
     if (!t) return null
     const p = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
-    return { email: p.email || p.username || '', role: String(p.role || p.prole || '') }
+    // `names`: every name the account goes by — a service stores who did a
+    // thing by email where it has one, by account name where it has not.
+    return { email: p.email || p.username || '', role: String(p.role || p.prole || ''),
+      names: [p.email, p.username].filter(Boolean) }
   } catch { return null }
 }
 export const isManager = () => ['manager', 'admin'].includes((portalUser()?.role || '').toLowerCase())

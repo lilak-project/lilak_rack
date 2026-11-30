@@ -689,7 +689,7 @@ def lock_note(note_id: str, body: LockBody, me: dict = Depends(signed_in)) -> di
         p, n = _note(note_id)
         f = dict(n["fields"])
         # a lock already on is the locker's (or a manager's): locking it again would hand it over
-        if f.get("readonly") and not (is_manager(me) or (f.get("locked_by") and f["locked_by"] == _who(me))):
+        if f.get("readonly") and not (is_manager(me) or _is(f.get("locked_by") or "", me)):
             raise HTTPException(403, "잠근 사람이나 관리자만 잠금을 바꾸거나 풀 수 있습니다.")
         if body.on:
             f.update(readonly=True, locked_by=_who(me), locked_at=_now())
@@ -710,6 +710,7 @@ REVIEW_LOCK = threading.Lock()       # read-change-write of one note's comments
 class ReviewBody(BaseModel):
     text: str = ""
     kind: str = "comment"              # comment | suggest | delete (a review round's, #6)
+    why: str = ""                      # a suggestion's (or deletion's) reason, said with it
     start: Optional[int] = None        # a stretch of the body picked in an editor
     end: Optional[int] = None
     level: str = "doc"
@@ -775,10 +776,14 @@ def note_units(note_id: str, level: str = "sentence", _: dict = Depends(signed_i
 def add_review(note_id: str, body: ReviewBody, me: dict = Depends(signed_in)) -> dict:
     if body.kind not in ("comment", "suggest", "delete"):
         raise HTTPException(400, "kind는 comment, suggest, delete 중 하나입니다.")
-    if body.kind != "delete" and not body.text.strip():
+    if body.kind == "comment" and not body.text.strip():
         raise HTTPException(400, "코멘트가 비어 있습니다.")
+    if body.kind == "suggest" and not body.text:
+        raise HTTPException(400, "제안한 글이 비어 있습니다 — 지우자는 제안은 delete입니다.")
     with REVIEW_LOCK:
         p, n = _note(note_id)
+        if n["fields"].get("readonly"):          # locked: no new words of any kind (as replies)
+            _refuse_locked()
         if body.start is not None and body.end is not None:
             if not 0 <= body.start <= body.end <= len(n["body"]):
                 raise HTTPException(409, "고른 곳이 노트 밖입니다 — 다시 읽어 주세요.")
@@ -790,8 +795,10 @@ def add_review(note_id: str, body: ReviewBody, me: dict = Depends(signed_in)) ->
             a = body.anchor or RV.anchor(_piece(n["body"], level, body.n), level)
         rnd = (n["fields"].get("review_round") or {}).get("id")
         # A suggestion is the very text to put in, spaces and all; a comment is trimmed.
-        said = body.text if body.kind == "suggest" else body.text.strip()
-        r = {"id": secrets.token_hex(4), "anchor": a, "kind": body.kind, "text": said, "by": _by(me),
+        said = body.text if body.kind == "suggest" else "" if body.kind == "delete" else body.text.strip()
+        why = body.why.strip() if body.kind != "comment" else ""
+        r = {"id": secrets.token_hex(4), "anchor": a, "kind": body.kind, "text": said, **({"why": why} if why else {}),
+             "by": _by(me), "who": _who(me),
              **({"via": body.via} if body.via else {}), **({"round": rnd} if rnd else {}),
              "at": _now(), "state": "open", "replies": []}
         _write_reviews(p, n, [*(n["fields"].get("reviews") or []), r])
@@ -812,29 +819,57 @@ def _change_review(note_id: str, rid: str, change) -> dict:
 
 @app.post("/api/notes/{note_id}/reviews/{rid}/replies")
 def reply_review(note_id: str, rid: str, body: ReplyBody, me: dict = Depends(signed_in)) -> dict:
+    """An answer under a comment: anyone who may comment (signed in) — not on a
+    locked note, which takes no new words of any kind."""
     if not body.text.strip():
         raise HTTPException(400, "답글이 비어 있습니다.")
-    reply = {"text": body.text.strip(), "by": _by(me), **({"via": body.via} if body.via else {}), "at": _now()}
+    if (_note(note_id)[1]["fields"]).get("readonly"):
+        _refuse_locked()
+    reply = {"text": body.text.strip(), "by": _by(me), "who": _who(me), **({"via": body.via} if body.via else {}), "at": _now()}
     return _change_review(note_id, rid, lambda r: r.setdefault("replies", []).append(reply))
 
 
 @app.post("/api/notes/{note_id}/reviews/{rid}/state")
-def review_state(note_id: str, rid: str, body: StateBody, _: dict = Depends(signed_in)) -> dict:
-    """Resolved, or open again. The screen's alone: the agents' tools do not
-    offer it (a person decides a comment is answered)."""
+def review_state(note_id: str, rid: str, body: StateBody, me: dict = Depends(signed_in)) -> dict:
+    """A comment resolved, or open again — by who wrote it, the note's owner or
+    a manager. Not a suggestion or a deletion: those are decided (decide_review),
+    and a decided one opened again would be taken a second time, somewhere else
+    the same words stand. The screen's alone: the agents' tools do not offer it."""
     if body.state not in ("open", "resolved"):
         raise HTTPException(400, "state는 open 또는 resolved입니다.")
-    return _change_review(note_id, rid, lambda r: r.update(state=body.state))
+    with REVIEW_LOCK:
+        p, n = _note(note_id)
+        reviews = n["fields"].get("reviews") or []
+        r = next((x for x in reviews if x.get("id") == rid), None)
+        if not r:
+            raise HTTPException(404, "그 코멘트가 없습니다.")
+        if n["fields"].get("readonly"):
+            _refuse_locked()
+        if r.get("kind") in ("suggest", "delete") or r.get("state") not in ("open", "resolved"):
+            raise HTTPException(409, "제안은 받아들이기·물리기로만 정합니다. 코멘트만 열고 닫을 수 있습니다.")
+        # the writer: by account where it was kept, else (older comments) by name
+        mine = _is(r["who"], me) if r.get("who") else (bool(r.get("by")) and r["by"] == _by(me))
+        if not (mine or _owner_or_manager(n, me)):
+            raise HTTPException(403, "쓴 사람, 원작자, 관리자만 코멘트를 닫거나 다시 열 수 있습니다.")
+        r["state"] = body.state
+        _write_reviews(p, n, reviews)
+    return r
 
 
 # ── a review round (#6): the note held still while it is reviewed ──────────
 ROUNDS = "review_round"
 
 
+def _is(who: str, me: dict) -> bool:
+    """`who` (an owner, a round's opener, a comment's writer, as stored) is this
+    caller — by email or by account name: an account seen with one at one
+    time and the other at another is still one account."""
+    return bool(who) and who in (me.get("email"), me.get("username"))
+
+
 def _owner_or_manager(n: dict, me: dict) -> bool:
-    # A note with no owner (made before owners were kept) is decided by a
-    # manager: whoever opened a round on it is not thereby its author.
-    return is_manager(me) or (bool(n["fields"].get("owner")) and n["fields"]["owner"] == _who(me))
+    # A note with no owner (only one no round was ever opened on): a manager.
+    return is_manager(me) or _is(n["fields"].get("owner") or "", me)
 
 
 class RoundBody(BaseModel):
@@ -888,9 +923,9 @@ def round_original(note_id: str, rid: str, _: dict = Depends(signed_in)) -> dict
 @app.post("/api/notes/{note_id}/round")
 def review_round(note_id: str, body: RoundBody, me: dict = Depends(signed_in)) -> dict:
     """Open a round (the note's owner or a manager; anyone, on a note with no
-    owner): the note as it stands is kept (`reviews/<id>/<round>.md`) and held
-    still (read-only) while comments and suggestions come. Opening does not
-    make anyone the owner. Close (who opened it, the owner or a manager): the
+    owner, who then becomes its owner): the note as it stands is kept
+    (`reviews/<id>/<round>.md`) and held still (read-only) while comments and
+    suggestions come. Close (who opened it, the owner or a manager): the
     hold comes off; what was accepted is in the text already. Revert (the owner
     or a manager): the text back as a past round found it."""
     with REVIEW_LOCK:
@@ -906,12 +941,17 @@ def review_round(note_id: str, body: RoundBody, me: dict = Depends(signed_in)) -
             if f.get("owner") and not _owner_or_manager(n, me):
                 raise HTTPException(403, "원작자나 관리자만 이 노트의 review 라운드를 열 수 있습니다.")
             rid = _keep(note_id, p)
+            # A note with no owner (made before owners were kept) gets the one
+            # who opens a round on it — the user's rule (2026-11-29), kept
+            # knowing that on a shared server anyone may so become an old note's owner.
+            if not f.get("owner"):              # absent, or `owner: ""`: no owner
+                f["owner"] = _who(me)
             f[ROUNDS] = {"id": rid, "by": _who(me), "at": _now()}
             f["review_rounds"] = [*(f.get("review_rounds") or []), {"id": rid, "by": _who(me), "at": _now()}]
         elif body.action == "close":
             if not f.get(ROUNDS):
                 raise HTTPException(409, "열린 review 라운드가 없습니다.")
-            if not (_owner_or_manager(n, me) or (f[ROUNDS].get("by") and f[ROUNDS]["by"] == _who(me))):
+            if not (_owner_or_manager(n, me) or _is(f[ROUNDS].get("by") or "", me)):
                 raise HTTPException(403, "라운드를 연 사람, 원작자, 관리자만 라운드를 닫을 수 있습니다.")
             rid = f.pop(ROUNDS)["id"]
             f["review_rounds"] = [{**r, "closed": _now()} if r.get("id") == rid else r for r in f.get("review_rounds") or []]
@@ -960,13 +1000,66 @@ def decide_review(note_id: str, rid: str, body: DecideBody, me: dict = Depends(s
             raise HTTPException(409, "이미 정해진 제안입니다.")
         text = n["body"]
         if body.accept:
-            at = RV.locate(text, r.get("anchor") or {})
+            a = r.get("anchor") or {}
+            at = RV.locate(text, a)
             if not at:
                 raise HTTPException(409, "제안한 곳을 본문에서 찾지 못했습니다 — 글이 바뀌었습니다.")
+            # Found by its words alone — neither the words before it nor after
+            # it are there any more: the same words somewhere else, not the
+            # place it was said about. Not changed on a guess.
+            b, f = a.get("before") or "", a.get("after") or ""
+            if (b or f) and not ((b and text[:at[0]].endswith(b)) or (f and text[at[1]:].startswith(f))):
+                raise HTTPException(409, "제안한 곳의 앞뒤 글이 바뀌어서 어디인지 하나로 정할 수 없습니다 — 그 자리에 새로 제안해 주세요.")
             new = "" if r["kind"] == "delete" else r.get("text", "")
             r["original"] = text[at[0]:at[1]]
+            # The words round it as it goes in: where to take it back from (undo_review).
+            r["placed"] = {"before": text[max(0, at[0] - 24):at[0]], "after": text[at[1]:at[1] + 24]}
             text = text[:at[0]] + new + text[at[1]:]
         r.update(state="accepted" if body.accept else "rejected", decided_by=_who(me), decided_at=_now())
+        _atomic_write(p, _join({"title": n["title"], "date": n["date"], **n["fields"], "reviews": reviews}, text))
+    return _seen(_read(p))
+
+
+def _only_place(body: str, quote: str, before: str, after: str):
+    """Where `quote` stands with exactly these words round it — the one place,
+    or None when there is none or more than one."""
+    whole, out, i = before + quote + after, [], body.find(before + quote + after)
+    while i >= 0 and len(out) < 2:
+        out.append(i + len(before))
+        i = body.find(whole, i + 1)
+    return out[0] if len(out) == 1 else None
+
+
+@app.post("/api/notes/{note_id}/reviews/{rid}/undo")
+def undo_review(note_id: str, rid: str, me: dict = Depends(signed_in)) -> dict:
+    """A decision taken back, by those who decide (the owner or a manager).
+    Refused: open again. Accepted: open again and the words it replaced back in
+    the text — only where its own words still stand, between the same words
+    as when it went in; changed since, it is refused and says so."""
+    with REVIEW_LOCK:
+        p, n = _note(note_id)
+        if n["fields"].get("readonly"):
+            _refuse_locked(n)
+        if not _owner_or_manager(n, me):
+            raise HTTPException(403, "원작자나 관리자만 결정을 되돌릴 수 있습니다.")
+        reviews = n["fields"].get("reviews") or []
+        r = next((x for x in reviews if x.get("id") == rid), None)
+        if not r or r.get("kind") not in ("suggest", "delete"):
+            raise HTTPException(404, "그 제안이 없습니다.")
+        if r.get("state") not in ("accepted", "rejected"):
+            raise HTTPException(409, "아직 정하지 않은 제안입니다.")
+        text = n["body"]
+        if r["state"] == "accepted":
+            a = r.get("anchor") or {}
+            c = r.get("placed") or a              # (taken before `placed` was kept: the words round it when said)
+            new = "" if r["kind"] == "delete" else r.get("text", "")
+            at = _only_place(text, new, c.get("before") or "", c.get("after") or "")
+            if at is None:
+                raise HTTPException(409, "받아들인 글의 자리가 그 뒤에 바뀌어서 되돌릴 수 없습니다.")
+            text = text[:at] + r.get("original", a.get("quote", "")) + text[at + len(new):]
+        for k in ("original", "placed", "decided_by", "decided_at"):
+            r.pop(k, None)
+        r["state"] = "open"
         _atomic_write(p, _join({"title": n["title"], "date": n["date"], **n["fields"], "reviews": reviews}, text))
     return _seen(_read(p))
 

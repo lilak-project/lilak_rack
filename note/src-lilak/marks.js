@@ -353,6 +353,11 @@ export function blankHeights(lines, caret, starts, cover = false) {
   const out = new Map()
   const fences = fenceLines(lines)
   const extra = extraBlanks(lines)
+  // The empty lines the caret is among: drawn while typing, every one, so
+  // each Enter shows (they would be nothing on the slide).
+  const blank = (n) => n >= 1 && n <= lines.length && !lines[n - 1].trim()
+  let r0 = caret, r1 = caret
+  if (blank(caret)) { while (blank(r0 - 1)) r0 -= 1; while (blank(r1 + 1)) r1 += 1 }
   lines.forEach((t, i) => {
     const n = i + 1
     if (t.trim() || extra.has(n) || fences.some(([a, b]) => n > a && n < b)) return
@@ -361,7 +366,8 @@ export function blankHeights(lines, caret, starts, cover = false) {
     while (m <= lines.length && !lines[m - 1].trim()) m += 1
     const end = m > lines.length || starts.has(m) || rules.has(m)
     const nothing = !prev || end || head(prev) || (!extra.has(n + 1) && head(lines[m - 1]))
-    if (n !== caret) out.set(n, nothing ? 'none' : 'gap')
+    const typing = n === caret || (blank(caret) && n >= r0 && n <= r1)
+    if (!typing) out.set(n, nothing ? 'none' : 'gap')
     else if (nothing) out.set(n, 'idle')
   })
   for (const [a, b] of fences) {

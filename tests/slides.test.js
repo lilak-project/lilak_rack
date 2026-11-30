@@ -66,6 +66,10 @@ describe('blankHeights', () => {
     expect(at('a\n\nb', 2)).toEqual([])
     expect(at('\na', 1)).toEqual([[1, 'idle']])
   })
+  it('draws every empty line the caret is among, so each Enter shows', () => {
+    expect(at('a\n\n\n\n', 4)).toEqual([[2, 'idle'], [3, 'idle'], [4, 'idle'], [5, 'idle']])
+    expect(at('a\n\n\n\n', 0)).toEqual([[2, 'none'], [3, 'none'], [4, 'none'], [5, 'none']])
+  })
   it('counts a ``` as nothing and the empty lines inside one as lines', () => {
     expect(at('```\nx\n\ny\n```\n\nz')).toEqual([[6, 'gap'], [1, 'none'], [5, 'none']])
     expect(at('```\nx\n```\nz')).toEqual([[1, 'none'], [3, 'gap']])

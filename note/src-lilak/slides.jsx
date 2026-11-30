@@ -240,7 +240,9 @@ function spaceLines(state, pages) {
     marks.push(SPACE[kind].range(doc.line(n).from))
   }
   for (const n of starts) if (n <= doc.lines) marks.push(SPACE.top.range(doc.line(n).from))
-  lines.forEach((t, i) => { if (figureLine(t)) marks.push(SPACE.fig.range(doc.line(i + 1).from)) })
+  // The picture's line takes no room — unless the caret is on it, to be typed on.
+  const here = state.readOnly ? -1 : doc.lineAt(state.selection.main.head).number
+  lines.forEach((t, i) => { if (figureLine(t) && i + 1 !== here) marks.push(SPACE.fig.range(doc.line(i + 1).from)) })
   return Decoration.set(marks, true)
 }
 
@@ -256,7 +258,8 @@ function drawDeck(state, { pages, title, cover }, gaps) {
   })
   // The last slide ends as the others do: its empty rest and the band — and
   // nothing after it, no next slide's top margin: the note ends on the band.
-  if (pages.length > 1) marks.push(Decoration.widget({ widget: new Cut(gap(pages.length), true), block: true, side: 1 }).range(state.doc.length))
+  // side 2: after a picture on the last line (its block, side 1), not between it and its line.
+  if (pages.length > 1) marks.push(Decoration.widget({ widget: new Cut(gap(pages.length), true), block: true, side: 2 }).range(state.doc.length))
   return { pages, deco: Decoration.set(marks, true), nums: RangeSet.of(nums, true) }
 }
 
@@ -265,6 +268,9 @@ function drawDeck(state, { pages, title, cover }, gaps) {
  *  many lines as the note grew. */
 function lineAfter(tr, n, end) {
   const a = tr.startState.doc, b = tr.state.doc
+  // Line 0: the title slide's, which has no lines of its own (a note whose
+  // first slide is only its cover). Without this every change threw.
+  if (n < 1) return n
   if (n > a.lines) return n + b.lines - a.lines
   const l = a.line(n)
   return b.lineAt(tr.changes.mapPos(end ? l.to : l.from, 1)).number

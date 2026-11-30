@@ -1,3 +1,4 @@
+import { Transaction } from '@codemirror/state'
 /** A note changed in two places at once: here, while it was being written, and
  *  somewhere else (a to-do ticked in the list, the recorder, an agent, a
  *  sync). The save is refused (409) and the two are put together instead of
@@ -97,5 +98,6 @@ export function retext(view, text) {
   while (p < max && cur.charCodeAt(p) === text.charCodeAt(p)) p += 1
   let s = 0
   while (s < max - p && cur.charCodeAt(cur.length - 1 - s) === text.charCodeAt(text.length - 1 - s)) s += 1
-  view.dispatch({ changes: { from: p, to: cur.length - s, insert: text.slice(p, text.length - s) } })
+  // `remote`: the note as it now is elsewhere, which even a held editor takes (SourceArea).
+  view.dispatch({ changes: { from: p, to: cur.length - s, insert: text.slice(p, text.length - s) }, annotations: Transaction.remote.of(true) })
 }

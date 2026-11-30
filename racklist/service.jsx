@@ -20,7 +20,7 @@ import { zoneView, useZone } from './zone.js'
 import { useMergeMode, RackMergeButtons, RackMerge, RackMoveTags } from './merge.jsx'
 import { RackBulkEditor } from './bulk.jsx'
 import { useRackList } from './list.js'
-import { useRackKeys, useToggleKey } from './hooks.js'
+import { ctrlTaken, useRackKeys, useToggleKey } from './hooks.js'
 import { useCmdKeys } from './cmdkeys.js'
 import { typeOf, NoteEdit, syncNoteFlows, FlowChip } from './types.jsx'
 import { useFolders, RackFolder, RackFilePane, RackSettings, hasRoots } from './files.jsx'
@@ -1282,7 +1282,7 @@ function RackList({ def: declared, slots = {} }) {
       // The pane the key came from — or, for a ⌘F sent by a button in a tab
       // (note's find in its title row), the one that button is in.
       const pane = e.target?.closest?.('.rl-epane') || at
-      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'f' || !pane?.isConnected) return
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'f' || !pane?.isConnected || ctrlTaken(e)) return
       e.preventDefault()
       e.stopImmediatePropagation()
       // An editor that finds in a row of its own (note's title row) is told
