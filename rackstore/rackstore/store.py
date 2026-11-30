@@ -875,8 +875,7 @@ def mount_folders(app: FastAPI, doc: Document, setting: str = "folderRoots") -> 
         real = inside(name, path)
         if not real.is_file():
             raise HTTPException(404, "파일이 아닙니다.")
-        return FileResponse(real, filename=real.name,
-                            content_disposition_type="attachment" if download else "inline")
+        return serve_file(real, bool(download))
 
     @app.post("/api/folders/open")
     def open_on_desktop(body: dict = Body(...), _: dict = Depends(manager)):
@@ -964,17 +963,52 @@ def mount_folders(app: FastAPI, doc: Document, setting: str = "folderRoots") -> 
         return p != root and root in p.parents
 
 
-def mount_uploads(app: FastAPI, root: Path, cap_mb: int = 50) -> None:
+
+# ─── serving a stored file ──────────────────────────────────────────────────
+# A file someone put here (an upload, a file in a shared folder) is served from
+# the portal's own address. Shown in place, an .html or .svg would run its
+# script as the portal, with whoever opened the link signed in. So only kinds
+# that cannot carry a script are shown in place, with the type named here (not
+# guessed by the browser); everything else comes as a download.
+INLINE_TYPES = {
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+    ".webp": "image/webp", ".avif": "image/avif", ".bmp": "image/bmp", ".ico": "image/x-icon",
+    ".pdf": "application/pdf", ".txt": "text/plain; charset=utf-8", ".log": "text/plain; charset=utf-8",
+    ".csv": "text/plain; charset=utf-8", ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",
+    ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".m4a": "audio/mp4",
+}
+_LOCKED = "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'"
+
+
+def serve_file(p: Path, download: bool = False) -> FileResponse:
+    """The file as a response that cannot run anything at the portal's address."""
+    kind = INLINE_TYPES.get(p.suffix.lower())
+    headers = {"X-Content-Type-Options": "nosniff"}
+    if kind and not download:
+        # A PDF is drawn by the browser's own viewer, which a CSP would stop.
+        if kind != "application/pdf":
+            headers["Content-Security-Policy"] = _LOCKED
+        return FileResponse(p, media_type=kind, filename=p.name, content_disposition_type="inline", headers=headers)
+    headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    return FileResponse(p, media_type="application/octet-stream", filename=p.name,
+                        content_disposition_type="attachment", headers=headers)
+
+
+def mount_uploads(app: FastAPI, root: Path, cap_mb: int = 50, heads: tuple = ()) -> None:
     """Files a record carries, kept beside the document rather than inside it.
 
         POST /api/uploads?name=          the request body is the file; answers
                                          {id, name, size, type, at, by}
-        GET  /api/uploads/{id}/{name}    the file, inline (download=1: as a file)
+        GET  /api/uploads/{id}/{name}    the file: an image, PDF, text or media
+                                         inline, anything else (download=1 too)
+                                         as a download — serve_file
 
     A record stores the answer, never the bytes, so a document stays small
     however many pictures a log holds. Each file sits in uploads/<id>/<name>
     inside the project, where the portal's sync carries it like any other file.
     A body rather than a form keeps python-multipart out of the dependencies.
+    `heads`: the first bytes a file must start with (e.g. JPEG, PNG), empty = any file.
+    The body is read in pieces and refused once past the cap, never held whole first.
     ponytail: a file whose record entry is removed stays on disk; sweep
     uploads/ against the document if the folder grows."""
     root = Path(root)
@@ -992,11 +1026,19 @@ def mount_uploads(app: FastAPI, root: Path, cap_mb: int = 50) -> None:
     async def upload(request: Request, name: str, me: dict = Depends(signed_in)) -> dict:
         import mimetypes
         import uuid
-        body = await request.body()
+        if int(request.headers.get("content-length") or 0) > cap:
+            raise HTTPException(413, f"파일은 {cap_mb}MB까지입니다.")
+        parts, n = [], 0
+        async for piece in request.stream():
+            n += len(piece)
+            if n > cap:
+                raise HTTPException(413, f"파일은 {cap_mb}MB까지입니다.")
+            parts.append(piece)
+        body = b"".join(parts)
         if not body:
             raise HTTPException(400, "빈 파일입니다.")
-        if len(body) > cap:
-            raise HTTPException(413, f"파일은 {cap_mb}MB까지입니다.")
+        if heads and not body.startswith(heads):
+            raise HTTPException(415, "받지 않는 파일 형식입니다.")
         clean = unicodedata.normalize("NFC", Path(str(name)).name).strip().lstrip(".")
         clean = "".join(c for c in clean if c not in '\\/:*?"<>|\x00')[:180] or "file"
         uid = uuid.uuid4().hex[:12]
@@ -1014,8 +1056,7 @@ def mount_uploads(app: FastAPI, root: Path, cap_mb: int = 50) -> None:
         p = where(uid, name)
         if not p.is_file():
             raise HTTPException(404, "파일이 없습니다.")
-        return FileResponse(p, filename=p.name,
-                            content_disposition_type="attachment" if download else "inline")
+        return serve_file(p, bool(download))
 
 
 def mount_files(app: FastAPI, doc: Document, setting: str = "fileRoots", exts: tuple = (".pdf",)) -> None:
@@ -1060,8 +1101,7 @@ def mount_files(app: FastAPI, doc: Document, setting: str = "fileRoots", exts: t
     @app.get("/api/file")
     def get_file(path: str, download: int = 0, _: dict = Depends(signed_in)):
         real = found(path)
-        return FileResponse(real, filename=real.name,
-                            content_disposition_type="attachment" if download else "inline")
+        return serve_file(real, bool(download))
 
     @app.get("/api/realpath")
     def realpath(path: str, _: dict = Depends(signed_in)) -> dict:

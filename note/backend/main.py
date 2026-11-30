@@ -42,7 +42,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from pydantic import BaseModel
 
 from lilak_portal_auth import identity, is_manager, manager, signed_in
-from rackstore.store import Bin, mount_spa
+from rackstore.store import Bin, mount_spa, serve_file
 
 try:                                   # run from backend/ (portal-serve.sh), or as backend.main (tests)
     import review as RV
@@ -1348,7 +1348,7 @@ def get_file(name: str, note: str = "", me: dict = Depends(reader)):
     for base in ([_files(note), FILES] if note else [FILES]):
         p = (base / name).resolve()
         if p.is_relative_to(root) and p.is_file():
-            return FileResponse(p)
+            return serve_file(p)          # nothing it holds runs at the portal's address
     raise HTTPException(404, "그 파일이 없습니다.")
 
 

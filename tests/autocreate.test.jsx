@@ -37,4 +37,84 @@ describe('autoCreate', () => {
     await act(() => root.unmount())
     vi.useRealTimers()
   })
+
+  // The three a review found (2026-11-30): revert, typing while it is made, closing while it is made.
+  const setup = (onSave) => {
+    let held = null, settle = null
+    const def = defineRack({ name: 't', item: { key: 'items', noun: 'x', autoCreate: true, tags: false,
+      fields: [{ k: 'title', label: 'title', type: 'text' }],
+      tool: (f, h) => { held = h; return { on: false, onPress: () => {} } } } })
+    const onCreated = vi.fn()
+    const box = document.createElement('div')
+    const root = createRoot(box)
+    const draw = (doc, rec) => act(() => root.render(<RackItemEditor def={def} doc={doc} rec={rec} onSave={onSave}
+      onCreated={onCreated} onCancel={() => {}} guard={(fn) => { if (fn) settle = fn }} />))
+    return { box, root, draw, onCreated, held: () => held, settle: () => settle() }
+  }
+
+  it('revert after it made itself keeps the record: its id and birth stay', async () => {
+    vi.useFakeTimers()
+    const onSave = vi.fn(async () => true)
+    const t = setup(onSave)
+    await t.draw({ items: [] }, null)
+    await act(() => type(t.box.querySelector('input'), 'Trip'))
+    await act(async () => { vi.advanceTimersByTime(900) })
+    const [r] = t.onCreated.mock.calls[0]
+    await t.draw({ items: [r] }, r)
+    await act(() => t.held().onRevert())
+    await act(async () => { vi.advanceTimersByTime(900) })
+    const last = onSave.mock.calls.at(-1)[0].items
+    expect(last).toHaveLength(1)
+    expect(last[0].id).toBe(r.id)
+    expect(last[0].createdAt).toBe(r.createdAt)
+    expect(last[0].title).toBe('')
+    await act(() => t.root.unmount())
+    vi.useRealTimers()
+  })
+
+  it('typing while it is being made saves onto it, never a second record', async () => {
+    vi.useFakeTimers()
+    let done
+    const onSave = vi.fn(() => new Promise((res) => { done = res }))
+    const t = setup(onSave)
+    await t.draw({ items: [] }, null)
+    await act(() => type(t.box.querySelector('input'), 'Tri'))
+    await act(async () => { vi.advanceTimersByTime(900) })          // the making starts and waits
+    await act(() => type(t.box.querySelector('input'), 'Trip to GANIL'))
+    await act(async () => { vi.advanceTimersByTime(900) })          // a second ask: it waits for the first
+    expect(onSave).toHaveBeenCalledTimes(1)
+    await act(async () => { done(true) })
+    expect(t.onCreated).toHaveBeenCalledTimes(1)
+    const [r] = t.onCreated.mock.calls[0]
+    onSave.mockImplementation(async () => true)
+    await t.draw({ items: [r] }, r)
+    await act(async () => { vi.advanceTimersByTime(900) })
+    const last = onSave.mock.calls.at(-1)[0].items
+    expect(last.map((x) => [x.id, x.title])).toEqual([[r.id, 'Trip to GANIL']])
+    expect(t.onCreated).toHaveBeenCalledTimes(1)
+    await act(() => t.root.unmount())
+    vi.useRealTimers()
+  })
+
+  it('closing while it is being made waits, and a failed making keeps the tab', async () => {
+    let done
+    const onSave = vi.fn(() => new Promise((res) => { done = res }))
+    const t = setup(onSave)
+    await t.draw({ items: [] }, null)
+    await act(() => type(t.box.querySelector('input'), 'Trip'))
+    let closed
+    await act(async () => { t.settle().then((v) => { closed = v }) })
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(closed).toBe(undefined)                                   // still waiting
+    await act(async () => { done(false) })
+    expect(closed).toBe(false)                                       // not saved: the tab stays
+    // a save that throws does not leave it stuck: the next try makes it
+    onSave.mockImplementationOnce(async () => { throw new Error('net') })
+    await act(async () => { await t.settle().catch(() => {}) })
+    onSave.mockImplementation(async () => true)
+    await act(async () => { closed = await t.settle() })
+    expect(closed).toBe(true)
+    expect(t.onCreated).toHaveBeenCalledTimes(1)
+    await act(() => t.root.unmount())
+  })
 })

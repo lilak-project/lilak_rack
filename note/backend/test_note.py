@@ -554,3 +554,19 @@ assert "Other data stay." in decide_review(_gn, _B["id"], DecideBody(accept=Fals
 import shutil   # noqa: E402
 shutil.rmtree(REVIEWS, ignore_errors=True)
 print("round ok")
+
+# An attachment is never a page at the portal's address: html, svg and a
+# disguised name go down as files; a picture is shown, with nosniff.
+from backend.main import get_file, FILES   # noqa: E402
+FILES.mkdir(parents=True, exist_ok=True)
+for _nm in ("x.html", "x.svg", "x.png.html", "x.png"):
+    (FILES / _nm).write_bytes(b"<script>1</script>")
+    _r = get_file(_nm, "", _own)
+    _cd = _r.headers.get("content-disposition", "")
+    assert _r.headers["x-content-type-options"] == "nosniff"
+    if _nm == "x.png":
+        assert _cd.startswith("inline") and _r.media_type == "image/png"
+    else:
+        assert _cd.startswith("attachment") and _r.media_type == "application/octet-stream", _nm
+    (FILES / _nm).unlink()
+print("files ok")

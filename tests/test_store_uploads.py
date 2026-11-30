@@ -34,6 +34,9 @@ class Uploads(unittest.TestCase):
         app = FastAPI()
         mount_uploads(app, cls.root, cap_mb=1)
         cls.c = TestClient(app)
+        pics = FastAPI()
+        mount_uploads(pics, TMP / "pics" / "uploads", cap_mb=1, heads=(b"\xff\xd8\xff", b"\x89PNG"))
+        cls.pics = TestClient(pics)
 
     def test_round_trip(self):
         r = self.c.post("/api/uploads", params={"name": "그림 1.png"}, content=b"\x89PNG", headers=AUTH)
@@ -56,6 +59,30 @@ class Uploads(unittest.TestCase):
         self.assertEqual(self.c.post("/api/uploads", params={"name": "a"}, content=b"", headers=AUTH).status_code, 400)
         big = b"x" * (1024 * 1024 + 1)
         self.assertEqual(self.c.post("/api/uploads", params={"name": "a"}, content=big, headers=AUTH).status_code, 413)
+
+    def test_a_page_never_runs_at_the_portal(self):
+        # An .html or .svg anyone uploads, opened from a link, must not run as the portal.
+        for name, body in (("x.html", b"<script>alert(1)</script>"), ("x.svg", b"<svg onload=alert(1)/>"),
+                           ("x.png.html", b"<script>1</script>"), ("noext", b"<script>1</script>")):
+            got = self.c.post("/api/uploads", params={"name": name}, content=body, headers=AUTH).json()
+            f = self.c.get(f"/api/uploads/{got['id']}/{got['name']}", headers=AUTH)
+            self.assertEqual(f.status_code, 200)
+            self.assertIn("attachment", f.headers["content-disposition"], name)
+            self.assertEqual(f.headers["content-type"], "application/octet-stream", name)
+            self.assertEqual(f.headers["x-content-type-options"], "nosniff")
+            self.assertIn("sandbox", f.headers["content-security-policy"])
+        # a picture still shows in place, as the type named for it, never sniffed
+        got = self.c.post("/api/uploads", params={"name": "a.PNG"}, content=b"\x89PNG", headers=AUTH).json()
+        f = self.c.get(f"/api/uploads/{got['id']}/{got['name']}", headers=AUTH)
+        self.assertIn("inline", f.headers["content-disposition"])
+        self.assertEqual((f.headers["content-type"], f.headers["x-content-type-options"]), ("image/png", "nosniff"))
+        self.assertIn("default-src 'none'", f.headers["content-security-policy"])
+
+    def test_heads_keep_out_other_files(self):
+        ok = self.pics.post("/api/uploads", params={"name": "a.jpg"}, content=b"\xff\xd8\xff\xe0x", headers=AUTH)
+        self.assertEqual(ok.status_code, 200, ok.text)
+        bad = self.pics.post("/api/uploads", params={"name": "a.jpg"}, content=b"<svg/>", headers=AUTH)
+        self.assertEqual(bad.status_code, 415)
 
 
 if __name__ == "__main__":

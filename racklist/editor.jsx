@@ -169,26 +169,51 @@ export function RackItemEditor({
   // `item.autoCreate`: no 등록 — a draft becomes a record by itself once anything
   // in it is typed (as a record saves itself), and stays in the same editor.
   const autoCreate = isItem && !!def.item.autoCreate
-  const making = useRef(false)
-  async function create() {
-    if (why || making.current) return
-    making.current = true
-    const snap = f
-    const now = new Date().toISOString()
-    const r = { ...tidy(f), id: newId(), createdAt: now, updatedAt: now }
-    const patch = { [key]: [r, ...(doc[key] || [])] }
-    Object.assign(patch, own.onSave?.(r, null, { ...doc, ...patch }) || {})
-    if (await onSave(patch, tr(autoCreate ? 'rk_autosaved' : 'rk_created_x', what, label))) {
-      if (autoCreate) saved.current = snap
-      onCreated?.(r, autoCreate)
-    }
-    making.current = false
+  // The creation in flight (a second ask waits for it, never makes another), and
+  // what it made: { r, list } — the record and the list the document then held.
+  const making = useRef(null)
+  const made = useRef(null)
+  function create() {
+    if (made.current) return Promise.resolve(true)
+    if (making.current) return making.current
+    if (why) return Promise.resolve(false)
+    making.current = (async () => {
+      try {
+        const snap = fRef.current
+        const now = new Date().toISOString()
+        const r = { ...tidy(snap), id: newId(), createdAt: now, updatedAt: now }
+        const patch = { [key]: [r, ...(doc[key] || [])] }
+        Object.assign(patch, own.onSave?.(r, null, { ...doc, ...patch }) || {})
+        if (!(await onSave(patch, tr(autoCreate ? 'rk_autosaved' : 'rk_created_x', what, label)))) return false
+        if (autoCreate) {
+          made.current = { r, list: patch[key] }
+          // This form is that record from now on: its id at once (what is typed
+          // meanwhile saves onto it, never as a second one), and revert goes back
+          // to the empty form AS this record.
+          const ids = { id: r.id, createdAt: r.createdAt, updatedAt: r.updatedAt }
+          opened.current = { ...opened.current, id: r.id, createdAt: r.createdAt }
+          saved.current = { ...snap, ...ids }
+          setF((st) => ({ ...st, ...ids }))
+        }
+        onCreated?.(r, autoCreate)
+        return true
+      } finally {
+        making.current = null
+      }
+    })()
+    return making.current
   }
-  async function save(auto) {
+  // `base`, `list`: the record and the list it is in, when the document this
+  // editor was handed does not hold it yet (a draft just made, closing at once).
+  async function save(auto, base = rec, list = doc[key] || []) {
     if (why) return false
-    const snap = f
-    const r = { ...tidy(f), updatedAt: new Date().toISOString() }
-    const patch = { [key]: (doc[key] || []).map((x) => (same(x) ? r : x)) }
+    const snap = fRef.current
+    // The record keeps its own id and birth whatever the form holds (a revert
+    // to the empty form, a field that never had them).
+    const r = { ...tidy(snap), ...(base?.id ? { id: base.id } : {}), ...(base?.createdAt ? { createdAt: base.createdAt } : {}),
+      updatedAt: new Date().toISOString() }
+    const hit = (x) => (base?.id ? x.id === base.id : x === base)
+    const patch = { [key]: list.map((x) => (hit(x) ? r : x)) }
     // A class record pointed at BY NAME: renaming it travels to every item
     // that wears it — or they would be wearing a name nobody has.
     if (!isItem && cls?.keyBy !== 'id' && rec?.name && r.name !== rec.name) {
@@ -201,7 +226,7 @@ export function RackItemEditor({
         })
       }
     }
-    Object.assign(patch, own.onSave?.(r, rec, { ...doc, ...patch }) || {})
+    Object.assign(patch, own.onSave?.(r, base, { ...doc, ...patch }) || {})
     if (await onSave(patch, auto ? tr('rk_autosaved', what, label) : tr('rk_saved_one', what, label))) {
       saved.current = snap
       onRenamed?.(r)
@@ -233,7 +258,14 @@ export function RackItemEditor({
   // a record that fails its checks, keeps the form open: what was typed is not
   // lost, and the bar or the foot of the page says why.
   const settle = useRef(null)
-  settle.current = () => (typed && !why ? create().then(() => true) : !dirty || save(true))
+  // A draft making itself: wait for it (a failed one keeps the tab open), then
+  // save onto it what was typed while it was being made.
+  settle.current = async () => {
+    if (!(typed || making.current || (made.current && draft))) return !dirty || save(true)
+    if (!(await create())) return false
+    const m = made.current
+    return !m || !draft || same_(fRef.current, saved.current) || save(true, m.r, m.list)
+  }
   // Again when a made draft becomes its record (the tab took the record's id).
   useEffect(() => {
     guard?.(() => settle.current())
