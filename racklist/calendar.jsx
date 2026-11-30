@@ -219,7 +219,7 @@ const linesOf = (t, w, mark) => {
 const kept = () => { try { return (window.top.__rackCal ||= {}) } catch { return (window.__rackCal ||= {}) } }
 const reloaded = () => performance.getEntriesByType?.('navigation')[0]?.type === 'reload'
 
-export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zone, onZone, zones, onZones, onPick, onOpen, onNew, onResize, onCopy, onOccurrence, at }) {
+export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zone, onZone, zones, onZones, onPick, onOpen, onNew, onResize, onCopy, onOccurrence, onMode, at }) {
   const cal = def.calendar
   const [zoneMap, setZoneMap] = useState(false)
   const idk = def.item.id || 'id'
@@ -228,6 +228,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
   // (A week folded into two rows was a mode too; it gave way to the timeline.)
   const [mode, setMode] = useState(() => { const m = load(projectKey(def.key, 'calmode'), 'month'); return m === 'week' ? 'month' : m })
   const tl = mode === 'timeline', mwd = mode === 'mwd'
+  useEffect(() => { onMode?.(mode) }, [mode])   // eslint-disable-line react-hooks/exhaustive-deps
   const mondays = mwd
   const startOf = mondays ? monday : sunday
   const viewKey = projectKey(def.key, mwd ? 'calatd' : 'calat')
@@ -494,7 +495,10 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
     const el = body.current
     const y = el ? el.scrollTop + el.clientHeight / 2 : 0
     const row = el && [...el.querySelectorAll('[data-week]')].find((w) => w.offsetTop + w.offsetHeight > y)
-    const thu = row ? thursdayOf(row.dataset.week, mondays) : (tl && tlAt.current) || today
+    // Today, while its week is on screen: the other mode shows today too, not the week in the middle.
+    const seesToday = el && [...el.querySelectorAll('[data-week]')].some((w) => today >= w.dataset.week && today <= addDays(w.dataset.week, 6)
+      && w.offsetTop + w.offsetHeight > el.scrollTop && w.offsetTop < el.scrollTop + el.clientHeight)
+    const thu = seesToday ? today : row ? thursdayOf(row.dataset.week, mondays) : (tl && tlAt.current) || today
     const w = (m === 'month' ? sunday : monday)(thu)
     save(projectKey(def.key, 'calmode'), m)
     setMode(m)
@@ -988,7 +992,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
         </div>
       )}
       {tl ? (
-        <RackTimeline days={tlDays} events={events} cal={cal} onMove={onResize} today={today} picked={picked} editing={editing}
+        <RackTimeline days={tlDays} events={events} cal={cal} zone={zone} onMove={onResize} onNew={onNew} today={today} picked={picked} editing={editing}
           barProps={barProps} aim={aim}
           onAt={(d) => { tlAt.current = d; heading.current = null; if (d && monthOf(d) !== month) setMonth(monthOf(d)) }}
           onEdge={(dir) => setSpan(([a, n]) => (dir < 0 ? [addDays(a, -7 * MORE), n + MORE] : [a, n + MORE]))} />

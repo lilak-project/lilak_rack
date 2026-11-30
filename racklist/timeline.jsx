@@ -8,9 +8,10 @@ import { tr } from 'lilak-ui/i18n.jsx'
  *
  *   ½  the clock: what has a time of day (calendar.clock), drawn at that time,
  *      and the talk (calendar.mark) at its time, banded as the month bands it.
- *      08–18 is shown; when the days on screen (once the scroll stops) hold
- *      something before 08 or after 18, the band opens to midnight on that
- *      side, slowly, in place — the band keeps its height, the hours shrink.
+ *      09–18 is shown; when the days on screen (once the scroll stops) hold
+ *      something before 09 or after 18, the band opens as far as that reaches,
+ *      slowly, in place — the band keeps its height, the hours shrink. Lines
+ *      at 09, 13 and 18 part the morning, the afternoon and the evening.
  *   ¼  what has no time (or runs over several days): bars, in lanes, painted
  *      as the month paints them — the trip light gray, the record's days in its
  *      colour, the talk's day banded. A timed record's trip is a bar here too.
@@ -18,8 +19,15 @@ import { tr } from 'lilak-ui/i18n.jsx'
  *
  * It draws what RackCalendar has worked out (its `events`) and answers a press
  * the way the month does (`barProps`). Dragging moves: a block to another day
- * and time (15 minutes a step), a bar to another day, a talk on its own. What
- * is moved is put to `onMove(rec, patch)`; one day of a repeating record is not.
+ * and time (15 minutes a step), a bar to another day, a talk on its own; a
+ * block's lower edge, dragged, moves its end. What is moved is put to
+ * `onMove(rec, patch)`; one day of a repeating record is not. A line across
+ * today's column says what time it is (in `zone`, as the times are).
+ *
+ * A press on the clock's ground lights that day's column and that hour's row
+ * (a drag: as many as it crosses), darker where they meet; they stay lit, and
+ * a right-click makes a new record there (`onNew(seed)`). The hours stand in
+ * a column of their own at the left, over whatever scrolls under it.
  *
  *   calendar.clock: { start: 'startTime', end: 'endTime', mark: 'talkTime' }
  */
@@ -88,12 +96,15 @@ export function shifted(r, { dates = [], times = [] }, days, mins) {
   return out
 }
 
-/** The hours the clock shows for these blocks: 08–18, opened to 00 and/or 24
- *  when one of them reaches there. */
+/** The hours the clock shows for these blocks: 09–18, and as much earlier or
+ *  later as one of them reaches — to the whole hour, no further. */
 export const hoursFor = (blocks) => [
-  blocks.some((b) => b.start < 8) ? 0 : 8,
-  blocks.some((b) => b.end > 18) ? 24 : 18,
+  Math.min(9, ...blocks.map((b) => Math.floor(b.start))),
+  Math.max(18, ...blocks.map((b) => Math.ceil(b.end))),
 ]
+
+/** The days and hours lit between two presses: { d0, d1, h0, h1 }, each pair in order. */
+export const litOf = (a, b) => ({ d0: Math.min(a.i, b.i), d1: Math.max(a.i, b.i), h0: Math.min(a.h, b.h), h1: Math.max(a.h, b.h) })
 
 /** Blocks of one day side by side where they overlap: each gets { col, cols } —
  *  its column, and how many its knot of overlapping blocks needs. */
@@ -128,14 +139,42 @@ export function laneBars(bars) {
   return out
 }
 
+/** A block's end moved `mins` minutes: never before a quarter past its start,
+ *  nor past the day. One with no end had an hour (clockOf). */
+export function stretched(r, clock, mins) {
+  const start = toMin(r[clock.start])
+  if (start == null || !mins) return {}
+  const was = toMin(r[clock.end])
+  const end0 = was != null && was > start ? was : Math.min(24 * 60, start + 60)
+  // The day's end wins over the quarter of an hour: a record begun at 23:50 ends at 23:59, never "24:05".
+  const end = Math.min(23 * 60 + 59, Math.max(start + 15, end0 + mins))
+  return end === was ? {} : { [clock.end]: hhmm(end) }
+}
+
+/** The day and the hour it is now, as a clock in `zone` reads (the browser's with none). */
+export function nowIn(zone, at = new Date()) {
+  const read = (o) => at.toLocaleString('sv-SE', o).split(' ')
+  let got
+  // A zone this browser does not know (a name kept from another one) is a RangeError: the browser's own clock then.
+  try { got = read(zone ? { timeZone: zone } : undefined) } catch { got = read() }
+  return { day: got[0], hour: hourOf(got[1]) }
+}
+
 const dayIdx = (days, d) => {
   if (!days.length) return -1
   const i = Math.round((Date.parse(d) - Date.parse(days[0])) / 864e5)
   return i >= 0 && i < days.length ? i : -1
 }
 
-export function RackTimeline({ days, events, cal, today, barProps, picked, editing, aim, onEdge, onAt, onMove }) {
+export function RackTimeline({ days, events, cal, zone, today, barProps, picked, editing, aim, onEdge, onAt, onMove, onNew }) {
   const clock = cal.clock
+  // What time it is: looked at again each minute.
+  const [now, setNow] = useState(() => nowIn(zone))
+  useEffect(() => {
+    setNow(nowIn(zone))
+    const t = setInterval(() => setNow(nowIn(zone)), 60000)
+    return () => clearInterval(t)
+  }, [zone])
   const box = useRef(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   useLayoutEffect(() => {
@@ -180,7 +219,7 @@ export function RackTimeline({ days, events, cal, today, barProps, picked, editi
   }, [events, days, clock])
 
   // The hours shown: those of the days on screen, worked out once the scroll stops.
-  const [hours, setHours] = useState([8, 18])
+  const [hours, setHours] = useState([9, 18])
   const settle = useRef(0)
   const look = () => {
     const el = box.current
@@ -198,6 +237,13 @@ export function RackTimeline({ days, events, cal, today, barProps, picked, editi
   useEffect(() => () => clearTimeout(settle.current), [])
   useEffect(() => { look() }, [timed, dayW])   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A new width for a day (the window's): the view stays on the days it was on.
+  const wasW = useRef(dayW)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (el && wasW.current && dayW !== wasW.current) el.scrollLeft = (el.scrollLeft / wasW.current) * dayW
+    wasW.current = dayW
+  }, [dayW])
   // Days added at the front: the view stays on the days it was on.
   const first = useRef(days[0])
   useLayoutEffect(() => {
@@ -210,8 +256,9 @@ export function RackTimeline({ days, events, cal, today, barProps, picked, editi
   // A day asked for (today, a month): it at the left edge, the day before showing.
   useLayoutEffect(() => {
     const el = box.current, i = aim ? dayIdx(days, aim.day) : -1
-    if (el && i >= 0 && dayW) el.scrollTo({ left: Math.max(0, (i - 1) * dayW), behavior: aim.smooth ? 'smooth' : 'auto' })
-  }, [aim?.n, dayW > 0])   // eslint-disable-line react-hooks/exhaustive-deps
+    // Not before the width is known: a day is 90px wide till then, and the place would be another day's.
+    if (el && i >= 0 && size.w) el.scrollTo({ left: Math.max(0, (i - 1) * dayW), behavior: aim.smooth ? 'smooth' : 'auto' })
+  }, [aim?.n, size.w > 0])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── dragging: what is held, how far it has gone, and what that makes of it.
   const clockBox = useRef(null)
@@ -233,17 +280,18 @@ export function RackTimeline({ days, events, cal, today, barProps, picked, editi
       if (!g.moved && Math.abs(dx) + Math.abs(dy) < 5) return
       if (!g.moved) { g.moved = true; barProps(g.ev).onMouseLeave?.() }
       const { dayW: w, span, h } = step.current
-      const days = Math.round(dx / w)
-      const mins = g.what === 'clock' || g.what === 'talk' ? Math.round(((dy / h) * span * 60) / 15) * 15 : 0
+      const end = g.what === 'end'                    // the lower edge: the day stays
+      const days = end ? 0 : Math.round(dx / w)
+      const mins = end || g.what === 'clock' || g.what === 'talk' ? Math.round(((dy / h) * span * 60) / 15) * 15 : 0
       g.days = days; g.mins = mins
-      setMv((m) => (m?.key === g.key && m.days === days && m.mins === mins ? m : { key: g.key, days, mins }))
+      setMv((m) => (m?.key === g.key && m.days === days && m.mins === mins ? m : { key: g.key, days, mins, end }))
     }
     const up = () => {
       const g = held.current
       held.current = null
       if (!g?.moved) return
       dragged.current = true
-      const patch = shifted(g.ev.r, movesOf(cal, g.what), g.days || 0, g.mins || 0)
+      const patch = g.what === 'end' ? stretched(g.ev.r, cal.clock, g.mins || 0) : shifted(g.ev.r, movesOf(cal, g.what), g.days || 0, g.mins || 0)
       if (Object.keys(patch).length) Promise.resolve(onMove(g.ev.r, patch)).finally(() => setMv(null))
       else setMv(null)
     }
@@ -253,10 +301,53 @@ export function RackTimeline({ days, events, cal, today, barProps, picked, editi
   }, [cal, onMove])   // eslint-disable-line react-hooks/exhaustive-deps
   const off = (key) => (mv?.key === key ? mv : null)
 
+  // ── lighting: the day and the hour under a press on the clock's ground.
+  const [lit, setLit] = useState(null)   // { d0, d1, h0, h1 }: day indices, whole hours
+  const sweep = useRef(null)             // the press a drag began at: { i, h }
+  const cellAt = (e) => {
+    const r = clockBox.current.getBoundingClientRect(), [a, b] = hours
+    const i = Math.floor((e.clientX - r.left - GUT) / dayW)
+    const h = Math.floor(a + ((e.clientY - r.top) / r.height) * (b - a))
+    return { i: Math.max(0, Math.min(days.length - 1, i)), h: Math.max(a, Math.min(b - 1, h)), gut: e.clientX - box.current.getBoundingClientRect().left < GUT }
+  }
+  const cellRef = useRef(cellAt)
+  cellRef.current = cellAt
+  useEffect(() => {
+    const move = (e) => { if (sweep.current) setLit(litOf(sweep.current, cellRef.current(e))) }
+    const up = () => { sweep.current = null }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+    return () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up) }
+  }, [])
+  const inLit = (c) => lit && c.i >= lit.d0 && c.i <= lit.d1 && c.h >= lit.h0 && c.h <= lit.h1
+  const ground = {
+    onMouseDown: (e) => {
+      if (e.button !== 0) return
+      const c = cellAt(e)
+      if (c.gut) return
+      e.preventDefault()
+      // The one lit cell pressed again: dark.
+      if (lit && lit.d0 === lit.d1 && lit.h0 === lit.h1 && inLit(c)) { setLit(null); return }
+      sweep.current = c
+      setLit(litOf(c, c))
+    },
+    // A new record: over what is lit, if the press is on it — else at that day and hour.
+    onContextMenu: (e) => {
+      const c = cellAt(e)
+      if (c.gut || !onNew || !clock) return
+      e.preventDefault()
+      const x = inLit(c) ? lit : litOf(c, c)
+      onNew({ [cal.start]: days[x.d0], ...(x.d1 > x.d0 && cal.end ? { [cal.end]: days[x.d1] } : {}),
+        [clock.start]: hhmm(x.h0 * 60), ...(clock.end ? { [clock.end]: hhmm(Math.min(23 * 60 + 59, (x.h1 + 1) * 60)) } : {}) })
+      setLit(null)
+    },
+  }
+
   const [lo, hi] = hours
   const pct = (h) => `${((h - lo) / (hi - lo)) * 100}%`
   const lanes = Math.max(1, Math.floor((midH - 4) / LANE))
   const left = (i) => GUT + i * dayW
+  const litCol = lit && <i className="rl-tl-lit" style={{ left: left(lit.d0), width: (lit.d1 - lit.d0 + 1) * dayW, top: 0, bottom: 0 }} />
   const cls = (ev) => `${picked?.has(ev.base || ev.id) ? ' on' : ''}${editing?.has(ev.base || ev.id) ? ' editing' : ''}`
   // The month's press, but a left-button drag here moves rather than copies.
   const props = (ev, what, key) => {
@@ -273,6 +364,7 @@ export function RackTimeline({ days, events, cal, today, barProps, picked, editi
       onClickCapture={(e) => { if (dragged.current) { dragged.current = false; e.stopPropagation() } }}>
       <div className="rl-tl-in" style={{ width: GUT + days.length * dayW, '--dayw': `${dayW}px` }}>
         <div className="rl-tl-days" style={{ height: HEAD }}>
+          <div className="rl-tl-gut" />
           {days.map((d, i) => {
             const dt = new Date(`${d}T00:00:00`), first = dt.getDate() === 1
             return (
@@ -284,26 +376,45 @@ export function RackTimeline({ days, events, cal, today, barProps, picked, editi
           })}
         </div>
         {/* ½: the clock. */}
-        <div className="rl-tl-clock" ref={clockBox} style={{ height: bandH / 2 }}>
+        <div className="rl-tl-clock" ref={clockBox} style={{ height: bandH / 2 }} {...ground}>
+          {/* The hours, in a column that stays at the left over what scrolls under it. */}
+          <div className="rl-tl-gut">
+            {Array.from({ length: 24 }, (_, h) => (
+              <span key={h} className={`${h < lo || h >= hi ? 'off' : ''}${h === lo ? ' top' : ''}`} style={{ top: pct(h) }}>{String(h).padStart(2, '0')}</span>
+            ))}
+          </div>
           <div className="rl-tl-cols">{days.map((d, i) => <i key={d} className={d === today ? 'today' : ''} style={{ left: left(i), width: dayW }} />)}</div>
+          {litCol}
+          {lit && <i className="rl-tl-lit" style={{ left: GUT, right: 0, top: pct(lit.h0), height: `calc(${pct(lit.h1 + 1)} - ${pct(lit.h0)})` }} />}
           {Array.from({ length: 25 }, (_, h) => (
-            <div key={h} className={`rl-tl-hour${h < lo || h > hi ? ' off' : ''}`} style={{ top: pct(h) }}>
-              <span>{String(h).padStart(2, '0')}</span>
-            </div>
+            <div key={h} className={`rl-tl-hour${h < lo || h > hi ? ' off' : ''}${[9, 13, 18].includes(h) ? ' mark' : ''}`} style={{ top: pct(h) }} />
           ))}
+          {dayIdx(days, now.day) >= 0 && now.hour != null && (
+            <div className="rl-tl-now" style={{ left: left(dayIdx(days, now.day)), width: dayW, top: pct(now.hour) }} />
+          )}
           {timed.map(({ ev, i, what, start, end, col, cols }) => {
             const key = `${ev.id}:${what}`, o = off(key), d = o ? o.days : 0, m = o ? o.mins / 60 : 0
+            const top = o?.end ? start : start + m, foot = o?.end ? Math.max(start + 0.25, end + m) : end + m
+            const whole = o && !o.end                       // carried: the day's whole width, not its column
             return (
               <div key={key} className={`rl-tl-block ${what}${ev.hatch ? ' hatch' : ''}${o ? ' held' : ''}${cls(ev)}`} title={ev.label}
-                style={{ '--c': ev.color, left: left(i + d) + 2 + (o ? 0 : (col * (dayW - 4)) / cols), width: o ? dayW - 6 : (dayW - 4) / cols - 2,
-                  top: pct(start + m), height: `calc(${pct(end + m)} - ${pct(start + m)})` }}
-                {...props(ev, what, key)}>{ev.label}</div>
+                style={{ '--c': ev.color, left: left(i + d) + 2 + (whole ? 0 : (col * (dayW - 4)) / cols), width: whole ? dayW - 6 : (dayW - 4) / cols - 2,
+                  top: pct(top), height: `calc(${pct(foot)} - ${pct(top)})` }}
+                {...props(ev, what, key)}>
+                {ev.label}
+                {what === 'clock' && !ev.occ && onMove && (
+                  <b className="rl-tl-grip" title={tr('rk_move_end')}
+                    onMouseDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); grab(e, ev, 'end', key) }} />
+                )}
+              </div>
             )
           })}
         </div>
         {/* ¼: no time of day. */}
         <div className="rl-tl-band" style={{ height: midH }}>
+          <div className="rl-tl-gut" />
           <div className="rl-tl-cols">{days.map((d, i) => <i key={d} className={d === today ? 'today' : ''} style={{ left: left(i), width: dayW }} />)}</div>
+          {litCol}
           {bars.filter((x) => x.lane < lanes).map(({ ev, p, a, b, lane }) => {
             const key = `${ev.id}:${p.key}`, o = off(key)
             return (
@@ -320,10 +431,11 @@ export function RackTimeline({ days, events, cal, today, barProps, picked, editi
         </div>
         {/* ¼: what is not a record here — another calendar's, a note's to-dos. */}
         <div className="rl-tl-band rl-tl-out" style={{ height: bandH / 4 }}>
+          <div className="rl-tl-gut" />
           {days.map((d, i) => (
             <div key={d} className={`rl-tl-cell${d === today ? ' today' : ''}`} style={{ left: left(i), width: dayW }}>
               {(outside.get(i) || []).map((ev) => (
-                <div key={ev.id} className={`rl-tl-item${ev.ext?.done ? ' done' : ''}${ev.ext?.urgent && !ev.ext.done ? ' urgent' : ''}`} style={{ '--c': ev.color }} {...props(ev)}>
+                <div key={ev.id} className={`rl-tl-item${typeof ev.ext?.done === 'boolean' ? ' todo' : ''}${ev.ext?.done ? ' done' : ''}${ev.ext?.urgent && !ev.ext.done ? ' urgent' : ''}`} style={{ '--c': ev.color }} {...props(ev)}>
                   {typeof ev.ext?.done === 'boolean' && <i className={`rl-cal-box${ev.ext.done ? '' : ' open'}`} title={tr('rk_todo_tick')}>{ev.ext.done ? '☑' : ''}</i>}
                   {ev.label}
                 </div>

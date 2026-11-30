@@ -4,7 +4,7 @@ import './strings.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RackTable, RackRow, RackTabs } from './table.jsx'
 import { RackFrame } from './frame.jsx'
-import { RackPaneStrip, RackPaneTools, paneLayout, paneStyles, useTabSpread, FULL, colInUse } from './panes.jsx'
+import { RackPaneStrip, RackPaneTools, paneLayout, paneStyles, useTabSpread, FULL, LEFT, colInUse } from './panes.jsx'
 import { RackBar, useReloadKey } from './bar.jsx'
 import { RackMenu, RackRail, MenuRow, useRackMenu, useMenuGroups } from './menu.jsx'
 import { PaneFind } from './panefind.jsx'
@@ -528,6 +528,7 @@ function RackList({ def: declared, slots = {} }) {
   // back, and where the two cannot stand side by side the editors close
   // (each saves what it holds as it goes).
   const [calAt, setCalAt] = useState(null)
+  const [calMode, setCalMode] = useState(() => load(projectKey(def.key, 'calmode'), 'month'))   // the calendar's, told by it
   const showDate = useCallback((d, tags) => {
     if (!d) return
     panes.setFull(false)
@@ -704,7 +705,10 @@ function RackList({ def: declared, slots = {} }) {
   const calRoom = L.vw - (!BARE && menuState.open ? menuWidth() : 0)
   const calSide = tab?.kind === 'calendar' && showEdit && showList && !panes.full && (docked === 'left' || docked === 'right') && calRoom > 0
   const calNeed = Math.ceil(CAL_MIN / calRoom * 1000) / 10          // the calendar's least share, %
-  const calLimit = !calSide ? null : docked === 'left' ? { max: 100 - calNeed } : { min: calNeed }
+  // The timeline is not squeezed by an editor beside it: it keeps the whole
+  // width and its place, and the editor lies over that side of it.
+  const calCover = calSide && calMode === 'timeline' && !(panes.cols.includes(LEFT) && panes.cols.some((c) => c !== LEFT))
+  const calLimit = !calSide || calCover ? null : docked === 'left' ? { max: 100 - calNeed } : { min: calNeed }
   split.setLimit(calLimit)
   // The button shows while the drag presses against the edge, and goes 3s after the last press.
   const [calPush, setCalPush] = useState(false)
@@ -1322,6 +1326,13 @@ function RackList({ def: declared, slots = {} }) {
   // The editors: docked left of the list, right of it, or FULL (panes.jsx).
   const lay = paneLayout(panes, showList, showEdit)
   const ps = paneStyles(lay, split)
+  if (calCover) {
+    const over = { position: 'absolute', top: 0, bottom: 0, zIndex: 6 }
+    const grip = { ...split.handleProps, style: { ...split.handleProps.style, position: 'absolute', top: 0, bottom: 0, left: `${split.pct}%`, width: 5, zIndex: 7 } }
+    ps.list = { flex: '1 1 100%', minWidth: 0 }
+    if (docked === 'left') { ps.left = { ...over, left: 0, width: `${split.pct}%` }; ps.before = grip }
+    else { ps.right = { ...over, right: 0, width: `${100 - split.pct}%` }; ps.after = grip }
+  }
   const editorPane = (c, style) => {
     const etab = panes.current(c)
     return (
@@ -1355,7 +1366,7 @@ function RackList({ def: declared, slots = {} }) {
           tabs={<RackTabs tabs={barTabs} active={L.active} fixed={FIXED} onPick={L.setActive} onClose={closeTab} />} />}
         {BARE ? <RackMenu m={menuState} bare>{menuRows}</RackMenu> : <RackRail open={railOpen} groups={menuGroups}>{menuRows}</RackRail>}
 
-        <div className="rl-body">
+        <div className={`rl-body${calCover ? ' cover' : ''}`}>
           {doc && lay.left.map((c) => editorPane(c, ps.left))}
           {ps.before && <div {...ps.before}>{calFull}</div>}
           {showList && (<div className="rl-pane" style={ps.list}>
@@ -1470,7 +1481,7 @@ function RackList({ def: declared, slots = {} }) {
             )}
 
             {doc && tab?.kind === 'calendar' && (
-              <RackCalendar def={def} doc={doc} ctx={ctx} picked={picked} at={calAt} zone={def.zone ? zone : ''} onZone={setZone} zones={zones} onZones={setZones}
+              <RackCalendar def={def} doc={doc} ctx={ctx} picked={picked} at={calAt} onMode={setCalMode} zone={def.zone ? zone : ''} onZone={setZone} zones={zones} onZones={setZones}
                 // The records an editor is showing now: their bars outlined.
                 editing={new Set(panes.showing ? panes.cols.map((c) => panes.current(c)).filter((t) => t?.kind === 'item' && t.who).map((t) => t.who) : [])}
                 // The search box narrows the calendar as it does the table.

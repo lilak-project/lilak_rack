@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { hourOf, clockOf, talkOf, hoursFor, packColumns, laneBars, levelOf, movesOf, shifted } from '../racklist/timeline.jsx'
+import { hourOf, clockOf, talkOf, hoursFor, litOf, packColumns, laneBars, levelOf, movesOf, shifted, stretched, nowIn } from '../racklist/timeline.jsx'
 
 const clock = { start: 'startTime', end: 'endTime', mark: 'talkTime' }
 const ev = (o) => ({ s: '2026-11-30', e: '2026-11-30', r: {}, ...o })
@@ -19,12 +19,16 @@ describe('the timeline clock', () => {
     expect(clockOf(ev({ e: '2026-12-01', r: { startTime: '10:00' } }), clock)).toBe(null)      // over days: a bar
     expect(clockOf(ev({ ext: {}, r: { startTime: '10:00' } }), clock)).toBe(null)
   })
-  it('shows 08–18, opened to midnight on the side something reaches', () => {
-    expect(hoursFor([])).toEqual([8, 18])
-    expect(hoursFor([{ start: 9, end: 17 }])).toEqual([8, 18])
-    expect(hoursFor([{ start: 7, end: 9 }])).toEqual([0, 18])
-    expect(hoursFor([{ start: 17, end: 19 }])).toEqual([8, 24])
-    expect(hoursFor([{ start: 2, end: 3 }, { start: 20, end: 21 }])).toEqual([0, 24])
+  it('shows 09–18, opened only as far as something reaches', () => {
+    expect(hoursFor([])).toEqual([9, 18])
+    expect(hoursFor([{ start: 9, end: 17 }])).toEqual([9, 18])
+    expect(hoursFor([{ start: 7.5, end: 9 }])).toEqual([7, 18])
+    expect(hoursFor([{ start: 17, end: 19.25 }])).toEqual([9, 20])
+    expect(hoursFor([{ start: 2, end: 3 }, { start: 20, end: 21 }])).toEqual([2, 21])
+  })
+  it('lights the days and hours between two presses, whichever came first', () => {
+    expect(litOf({ i: 5, h: 14 }, { i: 3, h: 10 })).toEqual({ d0: 3, d1: 5, h0: 10, h1: 14 })
+    expect(litOf({ i: 2, h: 9 }, { i: 2, h: 9 })).toEqual({ d0: 2, d1: 2, h0: 9, h1: 9 })
   })
   it('puts overlapping blocks side by side, and lone ones full width', () => {
     const out = packColumns([{ start: 9, end: 11 }, { start: 10, end: 12 }, { start: 13, end: 14 }, { start: 9.5, end: 10 }])
@@ -61,5 +65,24 @@ describe('moving on the timeline', () => {
     expect(shifted(r, movesOf(cal, 'clock'), 0, 15 * 60)).toEqual({ startTime: '22:29', endTime: '23:59' })
     expect(shifted(r, movesOf(cal, 'clock'), 0, -12 * 60)).toEqual({ startTime: '00:00', endTime: '01:30' })
     expect(shifted(r, movesOf(cal, 'clock'), 0, 0)).toEqual({})
+  })
+  it('moves a block\'s end by its lower edge: not before its start, an hour where there was none', () => {
+    expect(stretched(r, clock, 30)).toEqual({ endTime: '12:00' })
+    expect(stretched(r, clock, -600)).toEqual({ endTime: '10:15' })
+    expect(stretched({ startTime: '10:00', endTime: '' }, clock, 15)).toEqual({ endTime: '11:15' })
+    expect(stretched(r, clock, 0)).toEqual({})
+  })
+  it('never writes an end past the day, however late the record begins', () => {
+    expect(stretched({ startTime: '23:50', endTime: '' }, clock, 15)).toEqual({ endTime: '23:59' })
+    expect(stretched({ startTime: '23:50', endTime: '23:55' }, clock, 15)).toEqual({ endTime: '23:59' })
+    expect(stretched({ startTime: '23:50', endTime: '23:59' }, clock, 60)).toEqual({})
+    expect(stretched({ startTime: '23:00', endTime: '23:30' }, clock, 600)).toEqual({ endTime: '23:59' })
+  })
+  it('reads now as a clock in the zone does', () => {
+    const at = new Date('2026-11-29T16:30:00Z')
+    expect(nowIn('Asia/Seoul', at)).toEqual({ day: '2026-11-30', hour: 1.5 })
+    expect(nowIn('America/Chicago', at)).toEqual({ day: '2026-11-29', hour: 10.5 })
+    // A zone the browser does not know: its own clock, not an error that takes the screen down.
+    expect(nowIn('Mars/Olympus_Mons', at)).toEqual(nowIn('', at))
   })
 })

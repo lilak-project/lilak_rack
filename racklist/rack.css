@@ -832,6 +832,9 @@ button.rl-auth { cursor: pointer; }
    keeps its own scroll, so reading one does not move the other. */
 .rl-body { flex: 1; min-height: 0; display: flex; align-items: stretch; }
 .rl-pane { flex: 1 1 50%; min-width: 0; display: flex; flex-direction: column; }
+/* An editor lying over the timeline's side (service.jsx calCover) rather than beside it. */
+.rl-body.cover { position: relative; }
+.rl-body.cover > .rl-epane { box-shadow: 0 0 18px rgb(15 23 42 / .22); }
 /* The pane scrolls its CONTENT, not itself: a tab strip that scrolls away is
    not a tab strip, and the way out of a record was leaving with it.
 
@@ -1236,12 +1239,21 @@ button.rl-auth { cursor: pointer; }
 .rl-tl-days > span.today { color: #ef4444; font-weight: 700; }
 .rl-tl-cols > i { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--rk-line); }
 .rl-tl-cols > i.today { background: color-mix(in srgb, #ef4444 6%, transparent); }
-/* An hour's line and its number in the margin, which stays at the left as the days scroll.
-   Opening or closing the night slides them, and the blocks with them. */
-.rl-tl-hour { position: absolute; left: 0; right: 0; border-top: 1px dotted var(--rk-line); transition: top .6s ease, opacity .6s; }
+/* An hour's line. Opening or closing the early and late hours slides them, and the blocks with them.
+   Those at 09, 13 and 18 part the morning, the afternoon and the evening. */
+.rl-tl-hour { position: absolute; left: 0; right: 0; border-top: 1px dotted var(--rk-line); transition: top .6s ease, opacity .6s; pointer-events: none; }
 .rl-tl-hour.off { opacity: 0; }
-.rl-tl-hour > span { position: sticky; left: 0; display: inline-block; width: 40px; padding-left: 4px; translate: 0 -50%;
-  background: var(--rk-panel); font: 10.5px var(--rk-mono); color: var(--rk-dim); }
+.rl-tl-hour.mark { border-top: 1px solid var(--rk-dim); }
+/* The hours' own column: it stays at the left, over the days that scroll under it. */
+.rl-tl-gut { position: sticky; left: 0; z-index: 4; box-sizing: border-box; width: 44px; height: 100%;
+  background: var(--rk-panel); border-right: 1px solid var(--rk-line); }
+.rl-tl-out .rl-tl-gut { background: var(--rk-gut); }
+.rl-tl-gut > span { position: absolute; left: 0; right: 5px; text-align: right; translate: 0 -50%;
+  font: 10.5px var(--rk-mono); color: var(--rk-dim); transition: top .6s ease, opacity .6s; }
+.rl-tl-gut > span.top { translate: 0 1px; }
+.rl-tl-gut > span.off { opacity: 0; }
+/* Lit by a press: the day's column and the hour's row, each a wash — darker where the two lie over each other. */
+.rl-tl-lit { position: absolute; background: color-mix(in srgb, var(--rk-cite-t, #2563eb) 13%, transparent); pointer-events: none; }
 .rl-tl-block, .rl-tl-bar, .rl-tl-item {
   box-sizing: border-box; overflow: hidden; cursor: default; font-size: var(--fs-small); line-height: 1.25; color: var(--rk-ink);
   background: color-mix(in srgb, var(--c) 22%, var(--rk-panel)); border-left: 3px solid var(--c);
@@ -1257,6 +1269,11 @@ button.rl-auth { cursor: pointer; }
 .rl-tl-block.talk { border-left: 0; box-shadow: inset 0 -3px 0 var(--c); white-space: nowrap; text-overflow: ellipsis; }
 /* Held by the pointer: it follows at once, over the rest. */
 .rl-tl-block, .rl-tl-bar { cursor: grab; }
+/* A block's lower edge: dragged, its end moves. */
+.rl-tl-grip { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; cursor: ns-resize; }
+/* What time it is, across today. */
+.rl-tl-now { position: absolute; z-index: 2; height: 0; border-top: 2px solid #ef4444; pointer-events: none; }
+.rl-tl-now::before { content: ''; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #ef4444; }
 .rl-tl.moving { cursor: grabbing; user-select: none; }
 .rl-tl-block.held, .rl-tl-bar.held { z-index: 3; transition: none; opacity: .85; box-shadow: 0 2px 10px rgba(15, 23, 42, .25); }
 .rl-tl-block.hatch, .rl-tl-bar.hatch { text-decoration: line-through; }
@@ -1267,9 +1284,12 @@ button.rl-auth { cursor: pointer; }
 .rl-tl-out { background: var(--rk-gut); }
 .rl-tl-cell { position: absolute; top: 0; bottom: 0; box-sizing: border-box; padding: 2px; overflow: hidden auto;
   display: flex; flex-direction: column; gap: 2px; border-left: 1px solid var(--rk-line); }
-.rl-tl-item { flex: none; padding: 1px 4px; border-left-style: dashed; }
-.rl-tl-item.done { opacity: .5; text-decoration: line-through; }
-.rl-tl-item.urgent { border-left-color: #dc2626; }
+/* An item there is framed as the month frames it: another calendar's dashed, a to-do's solid, an urgent one orange. */
+.rl-tl-cell { scrollbar-width: thin; }
+.rl-tl-item { flex: none; padding: 1px 4px; color: var(--rk-dim); background: color-mix(in srgb, var(--c) 10%, var(--rk-panel)); border: 1px dashed var(--c); }
+.rl-tl-item.todo { border-style: solid; }
+.rl-tl-item.done { text-decoration: line-through; background: var(--rk-panel); border-color: color-mix(in srgb, var(--c) 35%, var(--rk-panel)); }
+.rl-tl-item.urgent { color: #c2410c; border-color: #c2410c; }
 /* Days picked by a click or a drag: a light wash, and each day's number
    painted blue the way today's is red — the number is never under a bar, so it
    shows however full the day is. Today and an asked-for day keep their own. */
