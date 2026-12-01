@@ -3,12 +3,15 @@ import { useRef, useState } from 'react'
 import { tr } from 'lilak-ui/i18n.jsx'
 import { RackToolbox } from './toolbox.jsx'
 import { press } from './press.js'
+import { McpRoute } from './mcproute.jsx'
 
 /** The default toolbox's one tab: what is done to the record as a whole but not
  *  often — back to how it opened, the star — out of the bar (2026-11-30). */
 function Basic({ onRevert, revertTitle, box }) {
   return (
     <div className="rl-box-basic">
+      {/* which MCP connection an agent uses for this project */}
+      <McpRoute field={false} />
       {box}
       {onRevert && (
         <div className="rl-box-line">

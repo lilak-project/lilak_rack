@@ -3,6 +3,7 @@ import './strings.js'
 import { useEffect, useState } from 'react'
 import { PORTAL_BASE, authHeaders } from './portal.js'
 import { registerType } from './types.jsx'
+import { McpRoute } from './mcproute.jsx'
 import { RackActions } from './actions.jsx'
 import { RackField, RackTextRows } from './fields.jsx'
 import { tr } from 'lilak-ui/i18n.jsx'
@@ -505,6 +506,7 @@ export function RackSettings({ def, doc, folders, onSave, say, onReload, onOpenF
             onClick={() => linkAll(f)}>{busy ? tr("rk_scanning") : tr("rk_scan_and_link")}</button>
         ))} />
       <div className="rl-rec">
+        <McpRoute />
         {keys.map((k) => {
           const users = fields.filter((x) => x.key === k).map((x) => x.f)
           const isFolder = users.some((f) => f.type === 'folder')

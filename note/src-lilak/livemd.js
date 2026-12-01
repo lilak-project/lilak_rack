@@ -1,6 +1,8 @@
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import { ViewPlugin } from '@codemirror/view'
-import { StateEffect, StateField } from '@codemirror/state'
+import { Annotation, EditorSelection, EditorState, StateEffect, StateField } from '@codemirror/state'
+import { flowSvg } from './diagram.js'
+import { readTable, cellTyped, setCell, addRow, delRow, addCol, delCol, nextCell, editableTable } from './tabled.js'
 import { syntaxTree } from '@codemirror/language'
 import katex from 'katex'
 import { tr } from 'lilak-ui/i18n.jsx'
@@ -8,7 +10,8 @@ import { openTab as open, openJob } from './api.js'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Rendered } from './reading.jsx'
-import { tickLine, headingNumbers, figureOf, figureList, picSizes, notePicSize, isAudio, isProject, isAuthor, onProjChoices, onAuthorChoices, onJobChoices, jobOf, JOB_RE, mathFences, overdue, commentSpans, highlightSpans, arrowSpans, MATH, FIGURE_RE, URGENT_RE } from './marks.js'
+import { holdSlide } from './slides.jsx'
+import { tickLine, headingNumbers, figureOf, figureList, picSizes, notePicSize, isAudio, isProject, isAuthor, onProjChoices, onAuthorChoices, onJobChoices, jobOf, JOB_RE, mathFences, extraBlanks, overdue, commentSpans, highlightSpans, arrowSpans, MATH, FIGURE_RE, URGENT_RE } from './marks.js'
 
 /** Markdown drawn on top of the text that IS the file.
  *
@@ -64,18 +67,89 @@ const ROW = /^\s*\|/
  *  KaTeX is already in this app for the read view and for `.tex` notes, so
  *  there is nothing to add: the same two lines, in the editor. */
 class Formula extends WidgetType {
-  constructor(tex, block, flow = false) { super(); this.tex = tex; this.block = block; this.flow = flow }
-  eq(o) { return o.tex === this.tex && o.block === this.block && o.flow === this.flow }
-  toDOM() {
-    const s = document.createElement('span')
-    s.className = `${this.block ? 'nt-cm-math nt-cm-math-block' : 'nt-cm-math'}${this.flow ? ' nt-cm-math-flow' : ''}`
+  // `at`: for a `$$` block drawn over its lines, the lines of its two `$$` —
+  // such a block is edited where it stands (below), not by its lines coming back.
+  constructor(tex, block, flow = false, at = null) { super(); this.tex = tex; this.block = block; this.flow = flow; this.at = at }
+  eq(o) { return o.tex === this.tex && o.block === this.block && o.flow === this.flow && o.at?.[0] === this.at?.[0] && o.at?.[1] === this.at?.[1] }
+  draw(into, tex) {
     // `throwOnError: false` draws what it could not read in red, in place —
     // which is the answer while something is half-typed.
-    try { s.innerHTML = katex.renderToString(this.tex, { throwOnError: false, displayMode: this.block }) }
-    catch { s.textContent = this.tex }
+    try { into.innerHTML = katex.renderToString(tex, { throwOnError: false, displayMode: this.block }) }
+    catch { into.textContent = tex }
+  }
+  /** The lines the block's text sits between (here `$$`). */
+  fence(text) { return /^ {0,3}\$\$\s*$/.test(text) }
+  get cls() { return `${this.block ? 'nt-cm-math nt-cm-math-block' : 'nt-cm-math'}${this.flow ? ' nt-cm-math-flow' : ''}` }
+  toDOM(view) {
+    const s = document.createElement('span')
+    s.className = this.cls
+    const body = s.appendChild(document.createElement('span'))
+    this.draw(body, this.tex)
+    if (this.at) s.addEventListener('mousedown', (e) => {
+      if (e.button || e.target.closest('.nt-math-in')) return
+      e.preventDefault()
+      this.open(view, s, body)
+    })
     return s
   }
-  ignoreEvent() { return false }
+
+  /** The TeX in a box laid under the formula (over what follows, so nothing
+   *  moves), the formula drawn again as it is typed. Leaving the box writes
+   *  it; Esc leaves it as it was. */
+  open(view, s, body) {
+    if (s.querySelector('.nt-math-in')) return
+    const box = document.createElement('textarea')
+    box.className = 'nt-math-in'
+    box.value = this.tex
+    box.spellcheck = false
+    box.rows = 1
+    // As tall as its text: one line of TeX is one line, a long or a second line makes it grow.
+    const fit = () => { box.style.height = 'auto'; box.style.height = `${box.scrollHeight + 4}px` }   // + its two 2px borders
+    let done = false
+    const close = () => { done = true; box.remove() }
+    const write = () => {
+      if (done) return
+      const tex = box.value.replace(/\s+$/, '')
+      close()
+      const { doc } = view.state
+      const [a, b] = this.at
+      // Only where the block still is as it was opened: the note may have changed
+      // under the box (another tab, a sync), and these lines be another block.
+      const same = b <= doc.lines && a < b && this.fence(doc.line(a).text) && this.fence(doc.line(b).text)
+        && (a + 1 < b ? doc.sliceString(doc.line(a + 1).from, doc.line(b - 1).to) : '') === this.tex
+      if (tex === this.tex || !same) { this.draw(body, this.tex); return }
+      view.dispatch({ changes: { from: doc.line(a).to, to: doc.line(b).from, insert: `\n${tex}\n` }, userEvent: 'input' })
+    }
+    box.addEventListener('input', () => { fit(); this.draw(body, box.value) })
+    box.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); this.draw(body, this.tex); view.focus() }
+      else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); write(); view.focus() }
+    })
+    box.addEventListener('blur', write)
+    s.appendChild(box)
+    fit()
+    box.focus()
+  }
+
+  // A block's own box is its own to handle.
+  ignoreEvent() { return !!this.at }
+}
+
+/** A ```flow block (diagram.js), drawn as its diagram and edited as a formula
+ *  is: pressed, its text opens in a box laid under it. */
+class Diagram extends Formula {
+  // `room`: [over, under] — whether the show leaves its half em above and
+  // below this block (blockDecorations works it out, note.css draws it).
+  constructor(src, at, room = [false, false]) { super(src, true, true, at); this.room = room }
+  eq(o) { return super.eq(o) && o.room?.[0] === this.room[0] && o.room?.[1] === this.room[1] }
+  fence(text) { return /^ {0,3}(`{3,}|~{3,})/.test(text) }
+  get cls() { return `nt-cm-math-flow nt-cm-flowbox${this.room[0] ? ' nt-cm-flow-over' : ''}${this.room[1] ? ' nt-cm-flow-under' : ''}` }
+  draw(into, src) {
+    into.innerHTML = flowSvg(src)
+    if (!into.innerHTML) { into.textContent = tr('nt_flow_empty'); into.className = 'nt-flow-empty' }
+    else into.className = ''
+  }
 }
 
 /** Nothing, drawn: where a list item's words begin (see below). */
@@ -146,6 +220,36 @@ function markupAt(view, dom, want) {
 /** How much smaller than the page a slide is drawn in this pane (SourceArea
  *  `--nt-k`), 1 everywhere else. A written width means the page's pixels. */
 const zoomOf = (view) => parseFloat(view.dom.parentElement?.style.getPropertyValue('--nt-k')) || 1
+
+/** The width (page px) a picture can have and still stand on its slide with
+ *  everything above it there — back to the title (`#` line) or the slide's
+ *  `---`, whichever comes first — and its number under it. Measured on the
+ *  page the slides are cut from (slides.jsx DeckMeasure), so the cut agrees.
+ *  0 off a slide, or before the picture has loaded. */
+function slideFit(view, bar, markup) {
+  const deckH = parseFloat(view.dom.parentElement?.style.getPropertyValue('--nt-deck-h'))
+  const img = pictureUnder(bar)
+  const at = markupAt(view, bar, markup)
+  const flow = view.dom.closest('.nt-edit')?.querySelector('.nt-deck-flow')
+  if (!deckH || !img?.naturalWidth || !at || !flow) return 0
+  const doc = view.state.doc, pic = at.line.number
+  let start = 1
+  for (let n = pic - 1; n >= 1; n -= 1) {
+    const t = doc.line(n).text
+    if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(t)) { start = n + 1; break }   // the slide's `---`
+    if (/^#{1,6}\s/.test(t)) { start = n; break }                               // its title
+  }
+  const blocks = [...flow.querySelectorAll('[data-line]')]
+  const first = blocks.find((e) => Number(e.dataset.line) >= start)
+  const box = blocks.find((e) => Number(e.dataset.line) === pic)
+  const shown = box?.querySelector('img')
+  if (!first || !box || !shown) return 0
+  const used = box.getBoundingClientRect().top - first.getBoundingClientRect().top
+  const under = box.getBoundingClientRect().height - shown.getBoundingClientRect().height   // its number
+  const room = deckH - 2 * 40 - used - under - 2          // the slide's padding: slides.jsx PAD_Y
+  const col = (view.contentDOM.clientWidth || 9e3) / zoomOf(view)
+  return Math.max(40, Math.floor(Math.min(col, room * img.naturalWidth / img.naturalHeight)))
+}
 
 function writeWidth(view, dom, markup, px) {
   const at = markupAt(view, dom, markup)
@@ -283,7 +387,14 @@ class Bar extends WidgetType {
     })
     /** How wide the picture is NOW: as written, or as drawn under the bar. */
     const wide = () => w || Math.round((pictureUnder(bar)?.getBoundingClientRect().width || 0) / zoomOf(view)) || 400
-    const write = (px) => writeWidth(view, bar, this.markup, px)
+    // On a slide the slide stays as tall (holdSlide): the picture is drawn at
+    // its new width as the width is written, so the white is set right after.
+    const write = (px) => {
+      const hold = holdSlide(view, bar)
+      writeWidth(view, bar, this.markup, px)
+      hold()
+      hold.done()
+    }
     // A quarter either way. Wider than the column shows nothing more (the
     // picture stops at the column's edge whatever is written), so + stops there.
     button('nt-fig-less', '−', tr('nt_img_out'), () => write(Math.max(40, wide() / 1.25)))
@@ -312,7 +423,10 @@ class Bar extends WidgetType {
     px.addEventListener('input', () => { if (px.value.length > 4) px.value = px.value.slice(0, 4) })
     px.addEventListener('change', () => write(Math.max(0, Number(px.value) || 0)))
     bar.appendChild(px)
-    button('nt-fig-fit', tr('nt_img_auto'), tr('nt_img_auto_hint'), () => write(0))
+    // On a slide: as wide as fits under what is above it on the slide — the
+    // title and all — so the picture stays on the title's page. Elsewhere:
+    // no width written, the picture its own size.
+    button('nt-fig-fit', tr('nt_img_auto'), tr('nt_img_auto_hint'), () => write(slideFit(view, bar, this.markup)))
     // Half the column, less the gap between two: two such pictures written on
     // one line stand side by side (PictureRow, and the renderer the same).
     button('nt-fig-half', '1/2', tr('nt_img_half_hint'), () => {
@@ -370,11 +484,14 @@ class Picture extends WidgetType {
       const w0 = img.getBoundingClientRect().width
       const k = zoomOf(view)
       const to = (ev) => Math.max(40, Math.round((w0 + ev.clientX - x0) / k))
-      const move = (ev) => { img.style.width = `${to(ev)}px`; img.style.maxHeight = 'none'; img.style.setProperty('--nt-w', to(ev)) }
+      const hold = holdSlide(view, box)       // on a slide: the slide stays as tall
+      const move = (ev) => { img.style.width = `${to(ev)}px`; img.style.maxHeight = 'none'; img.style.setProperty('--nt-w', to(ev)); hold() }
       const up = (ev) => {
         document.removeEventListener('mousemove', move)
         document.removeEventListener('mouseup', up)
         document.body.classList.remove('nt-sizing')
+        move(ev)
+        hold.done()
         writeWidth(view, box, this.markup, to(ev))
       }
       document.body.classList.add('nt-sizing')
@@ -382,11 +499,6 @@ class Picture extends WidgetType {
       document.addEventListener('mouseup', up)
     })
     if (!view.state.readOnly) box.appendChild(grip)     // locked: not resized either
-    // On a slide only (note.css): the number the show draws under it.
-    const cap = document.createElement('span')
-    cap.className = 'nt-fig-cap'
-    cap.textContent = tr('nt_fig_n', this.n)
-    box.appendChild(cap)
     // A press on the picture: the caret to the right of its bar.
     box.addEventListener('mousedown', (e) => { e.preventDefault(); caretAfter(view, box, this.markup) })
     return box
@@ -447,38 +559,201 @@ const pictureBlocks = (fileSrc) => {
   })
 }
 
-/** A table, drawn as one. The lines underneath are untouched — press into it
- *  and the pipes come back, which is how everything else here works. */
+/** A table, drawn as one — and edited as one. Pressing a cell opens it where
+ *  it stands (a box laid over the cell, so nothing of the table moves), and a
+ *  small bar over the table adds and takes away rows and columns. The lines
+ *  underneath are rewritten whole by each change (tabled.js). The pipes
+ *  themselves are still there to be typed on: the bar's last button shows them.
+ */
 /** Counted when the projects or the people arrive: a chip in a table is only
  *  one once they have, so the tables are drawn again. */
 let known = 0
 const redrawBlocks = StateEffect.define()
+/** A caret put in a table's lines on purpose (the bar's 원문): let it in. */
+const rawTable = Annotation.define()
 class Table extends WidgetType {
-  constructor(text, first) { super(); this.text = text; this.first = first; this.known = known }
-  eq(other) { return other.text === this.text && other.first === this.first && other.known === this.known }
+  constructor(text, first, locked) { super(); this.text = text; this.first = first; this.locked = locked; this.known = known }
+  eq(other) { return other.text === this.text && other.first === this.first && other.locked === this.locked && other.known === this.known }
   toDOM(view) {
     // The renderer's own table, so a cell says what it says everywhere else.
     const box = document.createElement('div')
+    box.className = 'nt-cm-tablebox'
     box.innerHTML = renderToStaticMarkup(createElement(Rendered, null, this.text))
     const table = box.querySelector('table')
     if (!table) return box
     table.classList.add('nt-cm-table')
-    // The row of dashes is a line of the file and not of the table.
-    ;[...table.rows].forEach((row, i) => { row.dataset.line = String(this.first + (i ? i + 1 : 0)) })
-    // Pressing a row puts the caret in that line of the file.
+    // Locked, a table is only read: its links are the painter's to open (below).
+    if (this.locked) return box
     table.addEventListener('mousedown', (e) => {
-      const tr = e.target.closest?.('tr')
-      // Locked, a table is only read: its links are the painter's to open (below).
-      if (!tr || view.state.readOnly) return
+      const cell = e.target.closest?.('th, td')
+      if (!cell || e.button) return
       e.preventDefault()
-      const line = view.state.doc.line(Number(tr.dataset.line))
-      view.dispatch({ selection: { anchor: line.from }, scrollIntoView: true })
+      this.open(view, box, cell.parentElement.rowIndex, cell.cellIndex)
+    })
+    const next = nextCell.at
+    if (next && next.first === this.first) {
+      nextCell.at = null
+      // Once it is in the page: straight after this update as a rule (a frame
+      // may be a long time coming in a pane that is not showing).
+      const go = () => { if (box.isConnected) { this.open(view, box, next.r, next.c); return true } return false }
+      queueMicrotask(() => { if (!go()) setTimeout(go) })
+    }
+    return box
+  }
+
+  /** The table's text put in place of what is there, and the cell to go on in. */
+  put(view, text, next) {
+    const from = view.state.doc.line(this.first).from
+    if (view.state.doc.sliceString(from, from + this.text.length) !== this.text) return
+    nextCell.at = next ? { first: this.first, ...next } : null
+    if (text === this.text) {
+      // Nothing to write, so nothing is drawn again: go on in the cell here.
+      nextCell.at = null
+      return false
+    }
+    view.dispatch({ changes: { from, to: from + this.text.length, insert: text }, userEvent: 'input' })
+    return true
+  }
+
+  /** Cell (r, c) opened for typing: its text as written, in a box over it. */
+  open(view, box, r, c) {
+    box.querySelector('.nt-tbl-in')?.blur()
+    const table = box.querySelector('table')
+    const t = readTable(this.text)
+    const rows = t.rows.length, cols = t.rule.length
+    if (r < 0 || c < 0 || r >= rows || c >= cols) return
+    const cell = table.rows[r]?.cells[c]
+    if (!cell) return
+    const input = document.createElement('input')
+    input.className = 'nt-tbl-in'
+    input.value = cellTyped(t.rows[r][c])
+    input.spellcheck = false
+    // As wide as the cell, and wider only as far as what is typed needs.
+    const fit = () => { input.style.width = '0'; input.style.width = `${Math.max(cell.offsetWidth + 1, input.scrollWidth + 6, 48)}px` }
+    Object.assign(input.style, {
+      left: `${table.offsetLeft + cell.offsetLeft}px`, top: `${table.offsetTop + cell.offsetTop}px`,
+      height: `${cell.offsetHeight + 1}px`,
+    })
+    input.addEventListener('input', fit)
+    cell.classList.add('nt-tbl-on')
+
+    let done = false
+    const close = () => { done = true; input.remove(); bar.remove(); cell.classList.remove('nt-tbl-on') }
+    // `change`: the table's text after this cell is written, turned into the one to keep.
+    const was = input.value
+    const leave = (change, next) => {
+      if (done) return
+      // Opened and left as it was: nothing is written — the table's text is
+      // the note's, and writing it back would tidy what nobody touched.
+      if (!change && input.value === was) {
+        close()
+        if (next) this.open(view, box, next.r, next.c)
+        return
+      }
+      const text = (change || ((x) => x))(input.value === was ? this.text : setCell(this.text, r, c, input.value))
+      close()
+      if (this.put(view, text, next) === false && next) this.open(view, box, next.r, next.c)
+    }
+    const step = (dr, dc) => {
+      let nr = r + dr, nc = c + dc
+      if (nc >= cols) { nc = 0; nr += 1 } else if (nc < 0) { nc = cols - 1; nr -= 1 }
+      if (nr < 0) return leave(null, { r, c })
+      if (nr >= rows) {
+        // Enter in a last row with nothing in it is the way out, as it is out
+        // of a list: the row goes and the caret stands on the line after.
+        const row = readTable(setCell(this.text, r, c, input.value)).rows[r]
+        if (dc === 0 && r > 0 && row.every((x) => !x)) {
+          leave((x) => delRow(x, r))
+          const from = view.state.doc.line(this.first).from
+          const t2 = syntaxTree(view.state).resolveInner(from, 1)
+          let end = from
+          for (let n = t2; n; n = n.parent) if (n.name === 'Table') end = view.state.doc.lineAt(n.to).to
+          view.dispatch({ selection: { anchor: Math.min(view.state.doc.length, end + 1) }, scrollIntoView: true })
+          view.focus()
+          return
+        }
+        // Past the last row otherwise: one more.
+        return leave((x) => addRow(x, rows - 1), { r: rows, c: nc })
+      }
+      leave(null, { r: nr, c: nc })
+    }
+
+    const bar = document.createElement('div')
+    bar.className = 'nt-tbl-bar'
+    const button = (label, hint, run, off) => {
+      const b = document.createElement('button')
+      b.type = 'button'; b.className = 'rl-btn'; b.textContent = label; b.title = hint; b.disabled = !!off
+      // mousedown, and kept from the box: the press must not blur it first.
+      b.addEventListener('mousedown', (e) => { e.preventDefault(); if (!off) run() })
+      bar.appendChild(b)
+    }
+    button(tr('nt_tbl_row_up'), tr('nt_tbl_row_up_hint'), () => leave((x) => addRow(x, r, true), { r, c }), r === 0)
+    button(tr('nt_tbl_row_down'), tr('nt_tbl_row_down_hint'), () => leave((x) => addRow(x, r), { r: r + 1, c }))
+    button(tr('nt_tbl_col_left'), tr('nt_tbl_col_left_hint'), () => leave((x) => addCol(x, c, true), { r, c }))
+    button(tr('nt_tbl_col_right'), tr('nt_tbl_col_right_hint'), () => leave((x) => addCol(x, c), { r, c: c + 1 }))
+    button(tr('nt_tbl_row_del'), tr('nt_tbl_row_del_hint'), () => leave((x) => delRow(x, r), { r: Math.min(r, rows - 2), c }), r === 0)
+    button(tr('nt_tbl_col_del'), tr('nt_tbl_col_del_hint'), () => leave((x) => delCol(x, c), { r, c: Math.min(c, cols - 2) }), cols < 2)
+    button(tr('nt_tbl_raw'), tr('nt_tbl_raw_hint'), () => {
+      leave()
+      const line = view.state.doc.line(this.first + (r ? r + 1 : 0))
+      view.dispatch({ selection: { anchor: line.from }, annotations: rawTable.of(true), scrollIntoView: true })
       view.focus()
     })
-    return table
+
+    input.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return
+      const keys = { Enter: [1, 0], ArrowDown: [1, 0], ArrowUp: [-1, 0], Tab: e.shiftKey ? [0, -1] : [0, 1] }
+      if (e.key === 'Escape') {
+        e.preventDefault(); e.stopPropagation()
+        close()
+        view.focus()
+      } else if (keys[e.key] && !(e.metaKey || e.ctrlKey || e.altKey)) {
+        e.preventDefault(); e.stopPropagation()
+        step(...keys[e.key])
+      }
+    })
+    input.addEventListener('blur', () => leave())
+    box.append(bar, input)
+    fit()
+    input.focus()
+    input.select()
   }
-  ignoreEvent() { return false }
+
+  // Its own to handle (the cell box, the bar) — but a locked table's links are the painter's.
+  ignoreEvent() { return !this.locked }
 }
+
+/** The caret does not walk into a drawn table or `$$` block: its lines would
+ *  come back as they are written, as tall and as wide as they like, and the
+ *  page would jump. A move that lands in one goes on to the line past it.
+ *  (Typing one by hand, and the table bar's 원문, are in it already or say so.) */
+const tableSkip = EditorState.transactionFilter.of((tr) => {
+  if (!tr.selection || tr.docChanged || tr.annotation(rawTable) || tr.startState.readOnly) return tr
+  const { main } = tr.selection, was = tr.startState.selection.main
+  if (!main.empty) return tr
+  const { doc } = tr.startState
+  let t = null
+  syntaxTree(tr.startState).iterate({ from: main.head, to: main.head, enter(n) {
+    if (n.name !== 'Table') return
+    const from = doc.lineAt(n.from).from, to = doc.lineAt(n.to).to
+    // One edited as text (in a quote, a list) is walked into like text.
+    if (editableTable(doc.sliceString(from, to))) t = { from, to }
+  } })
+  if (!t) syntaxTree(tr.startState).iterate({ from: main.head, to: main.head, enter(n) {
+    if (n.name === 'FencedCode' && /^ {0,3}(`{3,}|~{3,})\s*flow\s*$/.test(doc.lineAt(n.from).text) && doc.lineAt(n.to).number > doc.lineAt(n.from).number) {
+      t = { from: doc.lineAt(n.from).from, to: doc.lineAt(n.to).to }
+    }
+  } })
+  if (!t) {
+    const n = doc.lineAt(main.head).number
+    const f = mathFences(doc.toString()).find(([a, b]) => n >= a && n <= b)
+    if (f) t = { from: doc.line(f[0]).from, to: doc.line(f[1]).to }
+  }
+  if (!t || (was.to >= t.from && was.from <= t.to)) return tr
+  const len = tr.startState.doc.length
+  const to = main.head >= was.head ? (t.to < len ? t.to + 1 : null) : (t.from > 0 ? t.from - 1 : null)
+  return [tr, { selection: EditorSelection.cursor(to ?? was.head), sequential: true }]
+})
 
 class Box extends WidgetType {
   constructor(done) { super(); this.done = done }
@@ -665,15 +940,18 @@ function build(view, fileSrc, numbered) {
           // With the caret elsewhere the ``` go: the opening line is a thin top
           // edge carrying the language as a label, the closing one a thin
           // foot. The caret in any line of it brings both back as typed.
-          // Not on a slide, whose line heights are the renderer's (marks.js).
-          let bare = !slide
+          // On a slide too: the show draws the same edge and foot (note.css).
+          // With the caret in, the fence rows stay the rows they were, the ```
+          // written small in them (nt-cm-fence-typed): the block keeps its size.
+          let bare = true
           for (let n = first; n <= last && bare; n += 1) if (open.has(n)) bare = false
           const fence = (n) => /^[ \t]*(`{3,}|~{3,})/.test(view.state.doc.line(n).text)
           for (let n = first; n <= last; n += 1) {
             const line = view.state.doc.line(n)
-            const edge = bare && (n === first || (n === last && n > first && fence(n)))
-            marks.push(Decoration.line({ class: !edge ? 'nt-cm-code' : n === first ? 'nt-cm-code nt-cm-fence' : 'nt-cm-code nt-cm-fence nt-cm-fence-foot' }).range(line.from))
-            if (edge && line.to > line.from) {
+            const edge = n === first || (n === last && n > first && fence(n))
+            const cls = !edge ? 'nt-cm-code' : n === first ? 'nt-cm-code nt-cm-fence' : 'nt-cm-code nt-cm-fence nt-cm-fence-foot'
+            marks.push(Decoration.line({ class: edge && !bare ? cls + ' nt-cm-fence-typed' : cls }).range(line.from))
+            if (bare && edge && line.to > line.from) {
               const lang = n === first ? line.text.replace(/^[ \t]*(`{3,}|~{3,})/, '').trim().split(/\s+/)[0] : ''
               marks.push((lang ? Decoration.replace({ widget: new FenceLabel(lang) }) : Decoration.replace({})).range(line.from, line.to))
             }
@@ -726,7 +1004,11 @@ function build(view, fileSrc, numbered) {
           }).range(node.from, node.to))
           return false
         }
-        if (MARKS.has(name) && !shown(node.from)) {
+        if (name === 'CodeMark' && node.node.parent?.name === 'InlineCode') {
+          // A chip's backticks keep their room, unseen: the chip is as long with
+          // the caret on the line as without it, so nothing after it moves.
+          if (!shown(node.from)) marks.push(Decoration.mark({ class: 'nt-cm-tick' }).range(node.from, node.to))
+        } else if (MARKS.has(name) && !shown(node.from)) {
           // On a slide the space after `##` or `>` would stand in front of the words.
           const lead = slide && (name === 'HeaderMark' || name === 'QuoteMark') && view.state.doc.sliceString(node.to, node.to + 1) === ' '
           hide(node.from, node.to + (lead ? 1 : 0))
@@ -885,12 +1167,34 @@ function blockDecorations(state) {
     if (inside) continue
     const { doc } = state
     marks.push(Decoration.replace({
-      widget: new Formula(a + 1 < b ? doc.sliceString(doc.line(a + 1).from, doc.line(b - 1).to) : '', true, true),
+      widget: new Formula(a + 1 < b ? doc.sliceString(doc.line(a + 1).from, doc.line(b - 1).to) : '', true, true, state.readOnly ? null : [a, b]),
       block: true,
     }).range(doc.line(a).from, doc.line(b).to))
   }
   syntaxTree(state).iterate({
     enter(node) {
+      if (node.name === 'FencedCode') {
+        const head = state.doc.lineAt(node.from), foot = state.doc.lineAt(node.to)
+        const info = /^ {0,3}(`{3,}|~{3,})\s*(\S*)/.exec(head.text)
+        if (!info || info[2] !== 'flow' || foot.number === head.number || !/^ {0,3}(`{3,}|~{3,})\s*$/.test(foot.text)) return false
+        // Being typed (the caret in it, the fence just opened): the text.
+        for (let n = head.number; n <= foot.number; n += 1) if (open.has(n)) return false
+        const src = head.number + 1 < foot.number ? state.doc.sliceString(state.doc.line(head.number + 1).from, state.doc.line(foot.number - 1).to) : ''
+        // On a slide the show puts half an em between a block and words, or a
+        // line of space (`&nbsp;`), written straight against it; an empty line
+        // that only ends a list is a spacer that counts that half em already.
+        const lines = state.doc.toString().split('\n'), extra = extraBlanks(lines)
+        const text = (n) => (lines[n - 1] || '').trim()
+        const room = [
+          (!!text(head.number - 1) && !/^#{1,6}\s/.test(text(head.number - 1))) || extra.has(head.number - 1),
+          !!text(foot.number + 1) || extra.has(foot.number + 1),
+        ]
+        marks.push(Decoration.replace({
+          widget: new Diagram(src, state.readOnly ? null : [head.number, foot.number], room),
+          block: true,
+        }).range(head.from, foot.to))
+        return false
+      }
       if (node.name !== 'Table') return
       const head = state.doc.lineAt(node.from)
       const foot = state.doc.lineAt(node.to)
@@ -898,7 +1202,10 @@ function blockDecorations(state) {
       const inside = !state.readOnly && state.selection.ranges.some((r) => r.to >= head.from && r.from <= foot.to)
       if (inside) return
       marks.push(Decoration.replace({
-        widget: new Table(state.doc.sliceString(head.from, foot.to), head.number),
+        // In a quote or a list the rows begin with `>` or the item's indent:
+        // drawn, but edited as text (pressing it puts the caret in it).
+        widget: new Table(state.doc.sliceString(head.from, foot.to), head.number,
+          state.readOnly || !editableTable(state.doc.sliceString(head.from, foot.to))),
         block: true,
       }).range(head.from, foot.to))
     },
@@ -1024,7 +1331,7 @@ const paint = (fileSrc, onOpenNote, numbered) => ViewPlugin.fromClass(class {
 export const livePreview = (fileSrc, onOpenNote, numbered = false) => {
   const painter = paint(fileSrc, onOpenNote, numbered)
   return [
-    raw, tableBlocks, pictureBlocks(fileSrc), painter,
+    raw, tableBlocks, tableSkip, pictureBlocks(fileSrc), painter,
     // The bars are one thing each: the caret steps over them, and Backspace
     // beside one takes the whole of it.
     EditorView.atomicRanges.of((v) => v.plugin(painter)?.bars || Decoration.none),

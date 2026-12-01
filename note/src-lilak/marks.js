@@ -310,11 +310,31 @@ export function mathFences(body) {
   return out
 }
 
-/** On a slide, the empty lines after the first of a run are lines of space:
- *  markdown would fold them into one gap, so the renderer is handed `&nbsp;`
- *  there (`keepBlanks`) and the editor draws them a line tall (`blankHeights`).
- *  Only between two lines of the slide: not after a `---` or the tags that open
- *  a note, not before a `---`, not at the end, not in a ``` block. 1-based. */
+/** A line of plain words: not a list, quote, heading, table, picture, fence,
+ *  formula, html or indented code — what a line of space can be joined to
+ *  without changing what either side is. */
+const plainLine = (t) => !!t.trim() && !/^( {4}|\t)/.test(t)
+  && !/^\s{0,3}([-*+](\s|$)|\d{1,9}[.)](\s|$)|>|#{1,6}(\s|$)|\||!\[|\$\$|```|~~~|<|=+\s*$|[-*_](\s*[-*_]){2,}\s*$)/.test(t)
+  && !/^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/.test(t)
+/** The block of lines `i` (0-based) is in, walking `step` (-1 up, 1 down) to an
+ *  empty line, a heading or a ```: those are blocks of their own, the `&nbsp;` beside
+ *  it joins the paragraph on its other side or stands alone, a line either way. */
+const blockPlain = (lines, i, step) => {
+  for (let k = i; k >= 0 && k < lines.length && lines[k].trim(); k += step) {
+    if (/^\s{0,3}(#{1,6}(\s|$)|```|~~~)/.test(lines[k])) return true
+    if (!plainLine(lines[k])) return false
+  }
+  return true
+}
+/** On a slide, an empty line is a line of space, as tall as it looks while it
+ *  is typed on: markdown would fold a run of them into one gap, so the renderer
+ *  is handed `&nbsp;` there (`keepBlanks`) and the editor draws them a line
+ *  tall (`blankHeights`). Between two paragraphs of plain words every one of
+ *  them is — the paragraphs become one, its lines a line apart — and beside a
+ *  heading or a ``` block too. Next to anything else (a list, a quote, a table…) the first stays the empty line
+ *  that ends it, a small gap. Only between two lines of the slide: not after a
+ *  `---` or the tags that open a note, not before a `---`, not at the end, not
+ *  in a ``` block. 1-based. */
 export function extraBlanks(lines) {
   const rules = new Set(ruleLines(lines.join('\n')))
   const fences = fenceLines(lines)
@@ -326,7 +346,8 @@ export function extraBlanks(lines) {
     const before = lines[i - 1]
     if (j < lines.length && !rules.has(i) && !rules.has(j + 1) && !tagLine(before)
       && !fences.some(([a, b]) => i + 1 > a && i + 1 < b)) {
-      for (let k = i + 1; k < j; k += 1) out.add(k + 1)
+      const all = blockPlain(lines, i - 1, -1) && blockPlain(lines, j, 1)
+      for (let k = all ? i : i + 1; k < j; k += 1) out.add(k + 1)
     }
     i = j
   }
@@ -345,38 +366,62 @@ export const keepBlanks = (text) => {
  *  the block and a line written straight against it. The tags that open a note
  *  (`cover`: the title slide knows to pass them) are nothing.
  *  The caret's own empty line is left out, it has to be there to type on, or
- *  'idle', drawn only while typing, where it would be nothing; so is a ``` or
+ *  'idle', drawn only while typing, where it would be nothing; so are
  *  those tags the caret is among. */
 export function blankHeights(lines, caret, starts, cover = false) {
+  // On an empty line, the lines round it are drawn as they will be once it has
+  // words in it — so the first letter typed moves nothing — and the line itself
+  // as an empty line the caret is on.
+  // Not on a line of space that is already a line (`&nbsp;`, and not at the
+  // foot of a slide, where it is nothing): it is drawn as one either way, and a
+  // word typed there would split the run and shrink the rest of it — drawn
+  // ahead, a line vanished as the caret came onto it. At the foot it is still
+  // drawn ahead: each Enter there has to add a line.
+  const plain = heightsOf(lines, caret, starts, cover)
+  if ((extraBlanks(lines).has(caret) && !plain.has(caret)) || plain.get(caret) === 'line') return plain
+  if (caret >= 1 && caret <= lines.length && !lines[caret - 1].trim()) {
+    const typed = lines.slice()
+    typed[caret - 1] = 'x'
+    const out = heightsOf(typed, caret, starts, cover)
+    const own = plain.get(caret)
+    if (own) out.set(caret, own)
+    else out.delete(caret)
+    return out
+  }
+  return plain
+}
+function heightsOf(lines, caret, starts, cover) {
   const rules = new Set(ruleLines(lines.join('\n')))
   const head = (t) => /^#{1,6}[ \t]/.test(t)
   const out = new Map()
   const fences = fenceLines(lines)
   const extra = extraBlanks(lines)
-  // The empty lines the caret is among: drawn while typing, every one, so
-  // each Enter shows (they would be nothing on the slide).
-  const blank = (n) => n >= 1 && n <= lines.length && !lines[n - 1].trim()
-  let r0 = caret, r1 = caret
-  if (blank(caret)) { while (blank(r0 - 1)) r0 -= 1; while (blank(r1 + 1)) r1 += 1 }
   lines.forEach((t, i) => {
     const n = i + 1
-    if (t.trim() || extra.has(n) || fences.some(([a, b]) => n > a && n < b)) return
+    if (t.trim() || fences.some(([a, b]) => n > a && n < b)) return
     const prev = i ? lines[i - 1].trim() : ''
     let m = n + 1
     while (m <= lines.length && !lines[m - 1].trim()) m += 1
     const end = m > lines.length || starts.has(m) || rules.has(m)
-    const nothing = !prev || end || head(prev) || (!extra.has(n + 1) && head(lines[m - 1]))
-    const typing = n === caret || (blank(caret) && n >= r0 && n <= r1)
-    if (!typing) out.set(n, nothing ? 'none' : 'gap')
-    else if (nothing) out.set(n, 'idle')
+    // A line of space between paragraphs is a line — but not at the foot of a
+    // slide, where the text after it is the next slide's and the show draws nothing.
+    if (extra.has(n) && !end) return
+    // An empty line that ends a list, a quote, a table… is a line too — the
+    // show is handed the room for it (reading.jsx rehypeBlanks) — and it is one
+    // with the caret on it or not. Only the top and the foot of a slide are
+    // nothing, and there the caret's own line is drawn while it is typed on.
+    if (prev && !end) out.set(n, 'line')
+    else out.set(n, n === caret ? 'idle' : 'none')
   })
+  // A ``` is a thin row (note.css nt-cm-fence) whether or not the caret is in
+  // the block: going in to type must not make the block any taller.
   for (const [a, b] of fences) {
-    const here = caret >= a && caret <= b
     const prev = lines[a - 2]?.trim()
-    out.set(a, here ? 'idle' : prev && !head(prev) ? 'gap' : 'none')
+    // A line of space beside it is a paragraph: its .5em is there too.
+    out.set(a, (prev && !head(prev)) || extra.has(a - 1) ? 'gap' : 'none')
     if (b > lines.length) continue
-    const next = lines[b]?.trim()
-    out.set(b, here ? 'idle' : next && !starts.has(b + 1) && !rules.has(b + 1) ? 'gap' : 'none')
+    const next = lines[b]?.trim() || extra.has(b + 1)
+    out.set(b, next && !starts.has(b + 1) && !rules.has(b + 1) ? 'gap' : 'none')
   }
   if (cover && tagLine(lines[0])) {
     let end = 1

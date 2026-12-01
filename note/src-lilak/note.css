@@ -19,15 +19,17 @@
 .nt-sheet img {
   display: block;
   max-width: 100%;
-  max-height: 40vh;
+  max-height: calc(40vh - 1.6em);   /* with its chip line above it: 40vh in all */
   width: auto;
   height: auto;
   object-fit: contain;
 }
+/* A dark hairline right round the picture, square: a pale one with a rounded
+   corner read as a soft shadow. */
 .nt-embed {
   margin: 0;
-  border: 1px solid var(--rk-line);
-  border-radius: 2px;
+  border: 1px solid var(--rk-dim);
+  border-radius: 0;
 }
 /* The picture, a block under its line, and its handle. `line-height: 0` so
    no text-line room is left under the picture; `width: fit-content` so the
@@ -750,14 +752,25 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .nt-cm-code, .nt-deck pre { background: var(--rk-gut); border-left: 2px solid var(--rk-edge); }
 /* A fence line with the caret away (livemd.js): thin, its ``` gone, the
    language a small label at the block's top right. */
-.cm-line.nt-cm-fence { font-size: var(--fs-tiny); line-height: 1.3; text-align: right; padding: 2px .7em 0 0; }
+/* The line keeps the text's size, so it is as tall as the line number beside
+   it (a smaller one let the numbers overlap); only the label is smaller. */
+.cm-line.nt-cm-fence { text-align: right; padding: 0 .7em 0 0; }
 /* The foot as tall as the line number beside it, or the two numbers overlap. */
 .cm-line.nt-cm-fence-foot { padding-top: 0; }
-.nt-cm-fence-lang { font-family: var(--rk-mono); color: var(--rk-mute); letter-spacing: .02em; }
+.nt-cm-fence-lang { font-family: var(--rk-mono); font-size: .87em; color: var(--rk-mute); letter-spacing: .02em; }
+.nt-raw.nt-slide .nt-cm-fence-lang { font-size: 1em; }   /* the slide's fence line is the .8em itself */
+/* The caret in the block: the ``` written out in the same row, so nothing moves. */
+.cm-line.nt-cm-fence.nt-cm-fence-typed { text-align: left; color: var(--rk-mute); }
+.nt-raw.nt-slide .cm-editor .cm-line.nt-cm-fence.nt-cm-fence-typed { padding-left: .63em; }   /* where the code starts */
 /* The dashes of a `---` are the rule itself: the line is drawn, they are not
    (the highlighter colours them, so the span has to be told too). */
 .nt-cm-rule, .nt-cm-rule span { color: transparent; }
-.nt-cm-rule { border-bottom: 1px solid var(--rk-edge); }
+/* drawn inside the line (not a border under it), so the line is as tall with
+   the caret on it — when it is `---` again — as without */
+.nt-cm-rule { box-shadow: inset 0 -1px 0 var(--rk-edge); }
+/* On a slide `---` is the line between two slides and takes no room. While it
+   is typed on it is shown, over what is under it, and still takes none. */
+.nt-raw.nt-slide .cm-line.nt-deck-rule-here { height: 0; overflow: visible; position: relative; z-index: 2; }
 /* `code`, with the chip the other two views draw — a drawn table's cells too
    (livemd Table renders them, and its `<code>` had no chip of its own). */
 .nt-code, .nt-deck :not(pre) > code, .nt-cm-table code {
@@ -765,6 +778,14 @@ body.nt-paper #root { height: auto; min-height: 100%; }
   background: var(--rk-gut); border: 1px solid var(--rk-mute); color: var(--rk-ink);
   padding: 2px 5px; margin: 0 3px;
 }
+/* The backticks of a chip the caret is not on: there, but not seen (livemd). */
+.nt-cm-tick, .cm-line .nt-cm-tick * { color: transparent; }
+/* The show has no backticks: a character's room each side instead (1ch in the
+   chip's fixed-width face is one backtick), so a slide's line wraps where the
+   editor's does. */
+/* A chip in a drawn table has none to hide either: the same room, so it is as
+   long as the chips in the text round it (and as the show's). */
+:is(.nt-deck :not(pre) > code, .nt-cm-table code) { padding: 2px calc(5px + 1ch); }
 /* A table's row: the pipes only line up in a fixed-width face, and the file is
    not touched to make them. */
 .nt-cm-row {
@@ -788,24 +809,90 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 /* A formula drawn in the text. KaTeX brings its own type; all this says is
    that it sits in the line like a word does, and a `$$` one gets its own. */
 .nt-cm-math .katex { font-size: 1.05em; }
-.nt-cm-math-block { display: inline-block; width: 100%; text-align: center; }
+/* A formula in a line does not make the line taller: KaTeX's own box is a
+   little higher than a line of words (more with a fraction), and the line
+   grew by that when the formula was drawn — and shrank when the caret came and
+   it was `$…$` again. Its margins give the extra back, in the editor and on
+   the slide alike, so both stay a line. */
+.nt-cm-math:not(.nt-cm-math-block), .nt-deck :not(.katex-display) > .katex { display: inline-block; margin: -.4em 0; }
+.nt-cm-math-block { display: inline-block; width: 100%; text-align: left; }
+/* A formula on its own stands at the left, where the text does — in the
+   editor, on a slide and on the page that is read. */
+:is(.nt-cm-math-block, .nt-deck, .nt-sheet) .katex-display,
+:is(.nt-cm-math-block, .nt-deck, .nt-sheet) .katex-display > .katex { text-align: left; }
+/* A ```flow diagram (diagram.js): boxes and arrows in the text's own colour
+   and size (the SVG is measured in em). The same on the page, on a slide and
+   in the editor, so a slide is as tall in both. */
+.nt-flow { display: block; overflow: visible; fill: none; stroke: currentColor; stroke-width: .07; }
+.nt-flow rect { fill: var(--nt-deck-bg, var(--rk-panel, #fff)); }    /* square corners; a coloured box says its own (diagram.js) */
+.nt-flow text { fill: currentColor; stroke: none; font-family: var(--rk-sans); font-size: 1px; }
+/* What an arrow says sits on the arrow, the page's colour drawn round the
+   letters first so the line stops short of them. */
+.nt-flow .nt-flow-label {
+  font-size: .85px; fill: var(--rk-dim, #475569);
+  stroke: var(--nt-deck-bg, var(--rk-panel, #fff)); stroke-width: .45px; stroke-linejoin: round; paint-order: stroke;
+}
+:is(.nt-deck, .nt-sheet) .nt-flow-box { margin: 0 0 .5em; }
+.nt-cm-flowbox { display: block; padding-bottom: .5em; }
+.nt-cm-flowbox .nt-flow-empty { color: var(--rk-mute); font-family: var(--rk-mono); }
+/* The TeX of a `$$` block, opened under the formula it draws: over what
+   follows (absolute), so opening it moves nothing. */
+.nt-cm-math-flow { position: relative; cursor: text; box-sizing: border-box; padding: 0 6px; }   /* the line's own 6px: it starts where the words do */
+.nt-math-in {
+  position: absolute; z-index: 3; left: 0; top: 100%; box-sizing: border-box; width: min(100%, 44em);
+  /* One line of TeX is a box exactly one line of the text high: the line's own
+     1.45 (of the text's size, this face is .9 of it), its 6px of padding as
+     this box's 2px border and 1px padding either side. */
+  font: inherit; font-family: var(--rk-mono); font-size: .9em; line-height: calc(1.45em / .9); color: var(--rk-ink);
+  background: var(--rk-panel); border: 2px solid var(--rk-ink); border-radius: 0; outline: 0;
+  /* as many lines as the TeX has, and no more: one line of TeX is a box one line high */
+  padding: 1px 7px; resize: none; overflow: hidden; box-shadow: 2px 2px 0 var(--rk-ink);
+}
+/* a slide's line has no padding: the border comes out of the line's height */
+.nt-raw.nt-slide .nt-math-in { padding: 0 7px; line-height: calc(1.45em / .9 - 4px); }
 .nt-cm-math-flow { display: block; }
 
 /* Where the words begin: nothing to see, nothing to measure — the caret
    stands on it (see livemd.js). */
-.nt-cm-gap { display: inline-block; width: 0; }
-/* A table, drawn as a table — while the caret is somewhere else. The lines it
-   covers are still in the file, and pressing it puts the caret back in them. */
-.nt-cm-table {
-  margin: 2px 0 6px;
-  font-size: calc(var(--rk-fs) - 1px);
-}
+.nt-cm-gap { display: inline; }
+/* A WORD JOINER in it: no width, no break either side, but a line of text's
+   height — on an item with nothing typed yet (`- ` after Enter) the caret has
+   nothing else to stand on, and an empty inline is no height at all. */
+.nt-cm-gap::before { content: '\2060'; }
+/* Both are boxes the line may break after: an inline-block, and the editor's
+   own <img> beside a widget. A path or a URL too long for the first line then
+   went to the second whole, the bullet left alone above it. Plain inline, and
+   the images out of the flow (they keep their place), leave the only breaks
+   in the words themselves. */
+.cm-line:is(.nt-cm-li, .nt-cm-sub) > img.cm-widgetBuffer { position: absolute; }
+/* A table, drawn as a table, at the size of the text round it: a row is a
+   line (the cell's padding is the line's). It is edited where it stands —
+   the box of the cell being typed in and the bar of row/column buttons are
+   laid OVER it (absolute), so opening a cell moves nothing. */
+.nt-cm-tablebox { position: relative; padding: 2px 0 6px; }
+.nt-cm-table { margin: 0; }
 .nt-cm-table, .nt-deck table { border-collapse: collapse; }
 :is(.nt-cm-table, .nt-deck table) :where(th, td) {
   border: 1px solid var(--rk-mute); padding: 3px 8px; vertical-align: middle;
+  /* a row with nothing in it yet is still a row: a line of text and its padding */
+  height: calc(1lh + 7px);
 }
 :is(.nt-cm-table, .nt-deck table) th { background: var(--rk-gut); font-weight: 600; }
-.nt-cm-table tr { cursor: text; }
+.nt-cm-table :where(th, td) { cursor: text; }
+.nt-cm-table .nt-tbl-on { background: var(--rk-gut); }
+.nt-tbl-in {
+  position: absolute; z-index: 3; box-sizing: border-box;
+  font: inherit; color: var(--rk-ink); background: var(--rk-panel);
+  border: 2px solid var(--rk-ink); border-radius: 0; outline: 0; padding: 0 7px;
+}
+.nt-tbl-bar {
+  position: absolute; z-index: 4; left: 0; bottom: 100%;
+  display: flex; gap: 0; white-space: nowrap;
+  background: var(--rk-panel); border: 1px solid var(--rk-ink); box-shadow: 2px 2px 0 var(--rk-ink);
+  font-family: var(--rk-sans); font-size: var(--rk-fs);
+}
+.nt-tbl-bar .rl-btn { border: 0; border-right: 1px solid var(--rk-line); }
+.nt-tbl-bar .rl-btn:last-child { border-right: 0; }
 /* 녹음 (tools/record.jsx), and a recording in the note. */
 .nt-rec { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; }
 .nt-rec-row { display: flex; align-items: center; gap: 8px; }
@@ -980,11 +1067,21 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .nt-deck h4, .nt-deck h5, .nt-deck h6 { font-size: 1em; }
 .nt-deck p, .nt-deck ul, .nt-deck ol, .nt-deck blockquote, .nt-deck pre, .nt-deck table { margin: 0 0 .5em; }
 .nt-deck ul, .nt-deck ol { padding-left: 1.4em; }
-.nt-deck img { display: inline-block; vertical-align: top; max-width: 100%; max-height: calc(var(--nt-deck-h) - 80px - 1em); width: auto; height: auto; object-fit: contain; }
+/* An empty line between two blocks (reading.jsx rehypeBlanks): with the half
+   em the block above already leaves, one line. A heading keeps its own margin,
+   so under one the spacer is the whole line. */
+.nt-deck .nt-blank { height: calc(1lh - .5em); }
+.nt-deck .nt-blank.nt-blank-h { height: 1lh; }
+.nt-deck li.nt-blank-li { padding-top: calc(1lh - .5em); }
+.nt-deck img { display: inline-block; vertical-align: top; max-width: 100%; max-height: calc(var(--nt-deck-h) - 80px - 1.5em); width: auto; height: auto; object-fit: contain; }
 /* A picture's number, under it. Only a slide numbers them out loud. */
 .nt-fig-cap { display: none; }
 
-.nt-deck .nt-fig-cap, .nt-raw.nt-slide .nt-fig-cap { display: block; margin-top: .2em; font-size: .6em; line-height: 1.45; color: var(--nt-deck-dim); }
+/* On a slide the number stands above the picture, one line of the slide tall —
+   the line the editor's chip stands on (.nt-deck-figline), so the two measure alike. */
+.nt-deck .nt-fig-wrap { display: inline-flex; flex-direction: column; }
+.nt-deck .nt-fig-cap { display: block; order: -1; }
+.nt-deck .nt-fig-cap > span { font-size: .86em; color: var(--nt-deck-dim); }
 /* The rest of what the editor draws on a slide, drawn the same here: the box
    and margins below are the editor's, in `em` so both scale with the page. */
 .nt-deck blockquote { padding-left: .6em; }
@@ -1124,11 +1221,32 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .nt-raw.nt-slide .cm-line.nt-cm-code { padding: 0 .5em; font-family: var(--rk-mono); }
 .nt-raw.nt-slide .cm-line.nt-deck-gap.nt-cm-code { background: none; border-left-color: transparent; }
 .nt-raw.nt-slide .cm-line.nt-deck-gap > * { visibility: hidden; }
+/* A ``` block on a slide: its fences a thin top edge carrying the language and
+   a thin foot, as in the MD editor — and the show draws the same two rows
+   (reading.jsx data-lang), so the slide is as tall in both. A fence straight
+   under a line of text has the paragraph's .5em above it. */
+.nt-deck pre[data-lang]::before, .nt-deck pre[data-lang]::after {
+  content: attr(data-lang); display: block; font-size: .8em; height: 1.4em; line-height: 1.4em;
+  text-align: right; color: var(--rk-mute); letter-spacing: .02em; }
+.nt-deck pre[data-lang]::after { content: ''; }
+.nt-raw.nt-slide .cm-line.nt-cm-fence,
+.nt-raw.nt-slide .cm-editor .cm-line.nt-cm-fence:is(.nt-deck-none, .nt-deck-idle, .nt-deck-gap) {
+  font-size: .8em; height: 1.4em; line-height: 1.4em; padding: 0 .63em 0 0; overflow: hidden;
+  background: var(--rk-gut); border-left-color: var(--rk-edge); box-sizing: content-box; }
+.nt-raw.nt-slide .cm-editor .cm-line.nt-cm-fence.nt-deck-gap { padding-top: .63em; }
+.nt-raw.nt-slide .cm-editor .cm-line.nt-cm-fence-foot.nt-deck-gap { padding-top: 0; padding-bottom: .63em; }
+.nt-raw.nt-slide .cm-line.nt-cm-fence.nt-deck-gap > * { visibility: visible; }
 .nt-raw.nt-slide :is(.nt-cm-h4, .nt-cm-h5, .nt-cm-h6) * { font-weight: inherit; }
 .nt-raw.nt-slide .cm-line.nt-cm-quote { padding-left: .6em; }
-.nt-raw.nt-slide .nt-cm-table { margin: 0; }
+.nt-raw.nt-slide .nt-cm-tablebox { padding: 0; }
 .nt-raw.nt-slide .nt-cm-math .katex { font-size: 1.21em; }
 .nt-raw.nt-slide .katex-display { margin: 0; }
+.nt-raw.nt-slide .nt-cm-math-flow { padding: 0; }   /* a slide's lines have no side padding */
+/* a diagram on a slide: the half em the block above leaves in the show (every
+   block's margin-bottom), and its own under it */
+.nt-raw.nt-slide .nt-cm-flowbox { padding: 0; }
+.nt-raw.nt-slide .nt-cm-flowbox.nt-cm-flow-over { padding-top: .5em; }
+.nt-raw.nt-slide .nt-cm-flowbox.nt-cm-flow-under { padding-bottom: .5em; }
 /* What the show draws for a list's marker: `•` `◦` `▪`, or nothing beside a box. */
 .nt-raw.nt-slide .nt-cm-mark:is(.nt-cm-b0, .nt-cm-b1, .nt-cm-b2, .nt-cm-bx),
 .nt-raw.nt-slide .nt-cm-mark:is(.nt-cm-b0, .nt-cm-b1, .nt-cm-b2, .nt-cm-bx) * { color: transparent; }
@@ -1138,14 +1256,16 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .nt-raw.nt-slide .nt-cm-b2::before { content: '▪'; }
 .nt-raw.nt-slide :is(.nt-embed-box, .nt-embed-row) { margin-left: 0; padding-bottom: 0; }
 .nt-raw.nt-slide .nt-embed-grip { bottom: 1em; }
-/* A picture's bar takes no room on a slide: it comes up just above the picture. */
-.nt-raw.nt-slide .cm-line.nt-deck-figline:has(.nt-fig-bar) { position: relative; z-index: 2; height: 0; }
-/* Lifted by their own height rather than pinned to one corner: two pictures
-   on a line have two bars, and they stand side by side. */
-.nt-raw.nt-slide .nt-deck-figline .nt-fig-bar { position: relative; transform: translateY(-100%); opacity: 0; transition: opacity .12s; }
-.nt-raw.nt-slide .cm-line.nt-deck-figline:has(+ :is(.nt-embed-box, .nt-embed-row):hover) .nt-fig-bar,
-.nt-raw.nt-slide .nt-deck-figline .nt-fig-bar:hover,
-.nt-raw.nt-slide .nt-deck-figline .nt-fig-bar:focus-within { opacity: 1; }
+/* A picture's line on a slide keeps its room, as in the editor's other modes,
+   and reads as the show's number ("그림 1", above the picture): the chip's
+   first cell alone, plain. Pointed at — the line or the picture — or being
+   worked in, the whole chip, in the same place and the same size. */
+.nt-raw.nt-slide .nt-deck-figline .nt-fig-bar { transition: border-color .12s, background-color .12s; }
+.nt-raw.nt-slide .nt-deck-figline:not(:hover):not(:focus-within):not(:has(+ :is(.nt-embed-box, .nt-embed-row):hover)) .nt-fig-bar {
+  border-color: transparent; background: none; }
+.nt-raw.nt-slide .nt-deck-figline:not(:hover):not(:focus-within):not(:has(+ :is(.nt-embed-box, .nt-embed-row):hover)) .nt-fig-c:not(.nt-fig-n) { visibility: hidden; }
+.nt-raw.nt-slide .nt-deck-figline:not(:hover):not(:focus-within):not(:has(+ :is(.nt-embed-box, .nt-embed-row):hover)) .nt-fig-n {
+  padding-left: 0; font-weight: 400; color: var(--nt-deck-dim, var(--rk-dim)); }
 .nt-raw.nt-slide .cm-editor:not(.cm-focused) .cm-activeLine,
 .nt-raw.nt-slide .cm-editor:not(.cm-focused) .cm-activeLineGutter { background: none; }
 /* The note's own smaller sub-items and tables are fixed sizes for a screen. A
@@ -1155,7 +1275,7 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .nt-raw.nt-slide .nt-cm-mark { left: calc(var(--nt-d) * 1.4em + .4em) !important; }
 .nt-raw.nt-slide img.nt-embed {
   width: calc(var(--nt-w, var(--nt-n, 1000)) * var(--nt-k, 1) * 1px) !important;
-  max-height: calc((var(--nt-deck-h) - 80px) * var(--nt-k, 1) - 1em) !important;
+  max-height: calc((var(--nt-deck-h) - 80px) * var(--nt-k, 1) - 1.5em) !important;
 }
 .nt-deck-cover-ed {
   box-sizing: border-box; width: calc(1000px * var(--nt-k, 1)); height: calc(var(--nt-deck-h) * var(--nt-k, 1));
@@ -1191,7 +1311,37 @@ body.nt-paper #root { height: auto; min-height: 100%; }
     linear-gradient(var(--nt-ground, var(--rk-ground)) 0 0) 0 var(--nt-above) / 100% var(--nt-band) no-repeat;
 }
 .nt-deck-cut.nt-deck-end { height: calc(var(--nt-above) + var(--nt-band)); }
+/* A slide growing or shrinking: the white under it eases to its new height
+   (a typed property, so it can be eased), and what is below moves with it.
+   A slide just made: it opens from nothing with its line drawn across. */
+@property --nt-gap { syntax: '<number>'; inherits: false; initial-value: 0; }
+.nt-deck-cut { transition: --nt-gap .28s ease; }
+.nt-deck-cut.nt-cut-held { transition: none; }
+.nt-deck-cut.nt-cut-new { animation: nt-cut-open .34s ease-out; }
+@keyframes nt-cut-open {
+  from { height: 0; background-size: 0% 1px, 0% 1px, 0% var(--nt-band); }
+  60% { background-size: 100% 1px, 100% 1px, 100% var(--nt-band); }
+}
+/* Two slides become one: the cut between them closes and its line is taken away. */
+.nt-deck-cut.nt-cut-gone { animation: nt-cut-close .36s ease-in forwards; }
+@keyframes nt-cut-close {
+  40% { background-size: 0% 1px, 0% 1px, 0% var(--nt-band); }
+  to { height: 0; background-size: 0% 1px, 0% 1px, 0% var(--nt-band); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nt-deck-cut { transition: none; }
+  .nt-deck-cut.nt-cut-new, .nt-deck-cut.nt-cut-gone { animation: none; height: 0; }
+}
 .cm-gutterElement .nt-deck-cut { margin-inline: -10px -8px; }
+/* The band across the number column is the cut's own, drawn on to the left of
+   it, so the two move as one when a slide eases open or shut; the column's
+   cut only keeps the room. */
+.cm-content .nt-deck-cut { position: relative; }
+.cm-content .nt-deck-cut::before {
+  content: ''; position: absolute; top: 0; bottom: 0; right: 100%; width: calc(var(--nt-gutw, 0px) + 2px);
+  z-index: 201; background: inherit; pointer-events: none;
+}
+.cm-gutterElement .nt-deck-cut { background: none; }
 
 /* The show. Above everything, with the page in the middle of black. */
 .nt-show { position: fixed; inset: 0; z-index: 10000; overflow: hidden; background: #000; cursor: default; user-select: none; }

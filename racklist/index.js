@@ -39,5 +39,6 @@ export {
 export { uploadUrl, uploadFile, filesOf, RackFiles, filesTab } from './uploads.jsx'
 export { PathLine, recordPath } from './pathline.jsx'
 export { RackToolbox } from './toolbox.jsx'
+export { McpRoute, routeLine } from './mcproute.jsx'
 export { press } from './press.js'
 export { PaneFind } from './panefind.jsx'

@@ -570,3 +570,13 @@ for _nm in ("x.html", "x.svg", "x.png.html", "x.png"):
         assert _cd.startswith("attachment") and _r.media_type == "application/octet-stream", _nm
     (FILES / _nm).unlink()
 print("files ok")
+
+# ── ★ from an agent: a save that hands back the fields with `favorite` sets it,
+# one that hands them back without it takes it off; a save of the body alone
+# (fields left out) keeps it as it was ────────────────────────────────────
+(_RN / "fav.md").write_text("---\ntitle: fav\n---\n\nwords\n", encoding="utf-8")
+assert put_note("fav", SaveBody(fields={"favorite": True}), _me)["fields"].get("favorite") is True
+assert put_note("fav", SaveBody(body="more words\n"), _me)["fields"].get("favorite") is True
+assert "favorite" not in put_note("fav", SaveBody(fields={}), _me)["fields"]
+(_RN / "fav.md").unlink()
+print("favorite ok")

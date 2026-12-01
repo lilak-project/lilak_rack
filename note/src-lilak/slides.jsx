@@ -55,7 +55,9 @@ export function blocksOf(root) {
     }
     for (const n of kids) {
       if (nested(n)) break
-      if (n.nodeName === 'BR') { flush(); k += 1 } else if (n.nodeType === 1 || n.textContent.trim()) { first ??= n; last = n }
+      // A line of space (`&nbsp;`, marks.js keepBlanks) is a line: a slide may
+      // start on it, so Enter after Enter goes on down the next slide.
+      if (n.nodeName === 'BR') { flush(); k += 1 } else if (n.nodeType === 1 || n.textContent.replace(/[ \t\r\n]+/g, '')) { first ??= n; last = n }
     }
     flush()
     for (const list of inner) for (const li of list.children) item(li)
@@ -77,9 +79,13 @@ export function DeckMeasure({ body, h, onPages }) {
   const told = useRef('')
   const [text, setText] = useState(body)
   useEffect(() => {
+    // A line more or less (Enter, a line taken out) is cut again at once: a
+    // quarter second late, the slide being typed in grows past its size and
+    // then comes back. Letters typed wait, so typing stays light.
+    if (body.split('\n').length !== text.split('\n').length) { setText(body); return undefined }
     const t = setTimeout(() => setText(body), 250)
     return () => clearTimeout(t)
-  }, [body])
+  }, [body])   // eslint-disable-line react-hooks/exhaustive-deps
   const says = useRef(onPages)
   says.current = onPages
   const room = useRef(0)
@@ -93,6 +99,9 @@ export function DeckMeasure({ body, h, onPages }) {
     const src = dropComments(drawn.current).split('\n')
     const pages = cutPages(blocksOf(root.current).map((b) => ({ ...b, tags: tagLine(src[b.line - 1]) })), room.current)
     const key = JSON.stringify(pages)
+    // How many lines the text it was cut from had: a cut that comes back after
+    // the text has moved on is not taken for slides made or merged (deckField).
+    pages.lines = src.length
     if (key !== told.current) { told.current = key; says.current(pages) }
   }).current
   useEffect(measure, [text, h, measure])
@@ -163,12 +172,80 @@ const cutBox = (gap, end) => {
   box.style.setProperty('--nt-gap', gap)
   return box
 }
+/** A cut easing open or shut moves everything under it — the caret too, off
+ *  the bottom of the box when Enter made a new slide. While it moves (and a
+ *  little after) the box keeps the caret in sight, a frame at a time, so it
+ *  glides along with the slide. Only if the caret was in sight to begin with:
+ *  a slide re-measured while you scroll elsewhere does not pull you back. */
+const following = new WeakMap()
+function follow(view) {
+  if (!view.hasFocus) return
+  const box = view.scrollDOM
+  const at = () => {
+    const c = view.coordsAtPos(view.state.selection.main.head)
+    return c && { c, r: box.getBoundingClientRect() }
+  }
+  const was = following.get(view)
+  following.set(view, Date.now() + 500)
+  if (was && was > Date.now()) return          // already following
+  let first = true
+  const step = () => {
+    // Read in the frame after, not here: toDOM runs inside the editor's
+    // update, where reading its layout is refused.
+    if (first) {
+      first = false
+      const p = at()
+      if (!p || p.c.bottom < p.r.top || p.c.top > p.r.bottom) return following.delete(view)
+    }
+    if (!view.dom.isConnected || !view.hasFocus) return following.delete(view)
+    const p = at(), m = 48
+    if (p) {
+      if (p.c.bottom > p.r.bottom - m) box.scrollTop += p.c.bottom - (p.r.bottom - m)
+      else if (p.c.top < p.r.top + m) box.scrollTop -= p.r.top + m - p.c.top
+    }
+    if (Date.now() < following.get(view)) requestAnimationFrame(step)
+    else following.delete(view)
+  }
+  requestAnimationFrame(step)
+}
 /** Between two slides: the empty end of one, the line, the top margin of the
  *  next — so that a slide stands as tall on the screen as it is. */
 class Cut extends WidgetType {
-  constructor(gap, end = false) { super(); this.gap = gap; this.end = end }
-  eq(other) { return other.gap === this.gap && other.end === this.end }
-  toDOM() { return cutBox(this.gap, this.end) }
+  // `born`: when this cut first appeared as a NEW slide (Date.now()), 0 for one
+  // that was there — only a slide just made opens with the line drawn across.
+  // `gone`: when the slide after it was merged into the one before (Date.now()):
+  // the cut stays a moment and closes, its line taken away, then is dropped.
+  constructor(gap, end = false, born = 0, gone = 0) { super(); this.gap = gap; this.end = end; this.born = born; this.gone = gone }
+  eq(other) { return other.gap === this.gap && other.end === this.end && other.gone === this.gone }
+  toDOM(view) {
+    const box = cutBox(this.gap, this.end)
+    if (this.born && Date.now() - this.born < 700) box.classList.add('nt-cut-new')
+    if (this.gone) {        // drawn anew rather than kept: it still closes, from a bare band
+      box.classList.add('nt-cut-gone')
+      setTimeout(() => { if (view.dom.isConnected) view.dispatch({ effects: dropGone.of(null) }) }, 420)
+    }
+    // Eased to its height: the editor measures the slides again once it is there.
+    const done = () => view.requestMeasure()
+    box.addEventListener('transitionend', done)
+    box.addEventListener('animationend', done)
+    if (this.gone || box.classList.contains('nt-cut-new')) follow(view)   // opening or closing
+    return box
+  }
+  // The white under a slide changed: the same box, its gap eased to the new one (note.css).
+  updateDOM(dom, view) {
+    if (dom.classList.contains('nt-deck-end') !== this.end) return false
+    if (this.gone) {
+      // Closes from the height it has now (note.css nt-cut-close); then it goes.
+      dom.classList.remove('nt-cut-new')
+      dom.classList.add('nt-cut-gone')
+      setTimeout(() => { if (view.dom.isConnected) view.dispatch({ effects: dropGone.of(null) }) }, 420)
+      follow(view)
+      return true
+    }
+    if (dom.style.getPropertyValue('--nt-gap') != this.gap) follow(view)
+    dom.style.setProperty('--nt-gap', this.gap)
+    return true
+  }
   // Its height before it is drawn (note.css .nt-deck-cut): without it a cut off
   // the screen counts as one line, and scrolling up onto it the editor finds
   // hundreds of pixels it did not expect and moves the page to make up for them.
@@ -193,6 +270,8 @@ class Band extends GutterMarker {
 }
 
 export const setDeck = StateEffect.define()
+// The closed cuts of merged slides, done closing: drawn no more.
+const dropGone = StateEffect.define()
 /** The white under each slide as this editor needs it (`deckFit`), by the
  *  number of the slide after it — as `gapBefore` numbers them. */
 const setGaps = StateEffect.define()
@@ -201,6 +280,7 @@ const NONE = { pages: [], deco: Decoration.none, nums: RangeSet.empty, rules: De
 
 const RULE = Decoration.replace({ block: true })
 const WHOLE = Decoration.mark({})
+const HERE = Decoration.line({ class: 'nt-deck-rule-here' })
 
 /** `---` is not text on a slide: it is hidden, with the blank lines after it,
  *  and the line between two slides is what you see (`drawDeck`). Except the line the caret is
@@ -211,18 +291,22 @@ function hideRules(state) {
   const here = state.readOnly ? -1 : doc.lineAt(state.selection.main.head).number   // locked: nothing is being typed
   const marks = [], atomic = []
   for (const n of ruleLines(blankComments(doc.toString()))) {
-    if (n === here) continue
+    // Being typed: it is there to see, laid over the band under it (note.css)
+    // so that it takes no room — it took none before the caret came and will
+    // take none when it has gone.
+    if (n === here) { marks.push(HERE.range(doc.line(n).from)); continue }
     let end = n
     while (end < doc.lines && !doc.line(end + 1).text.trim() && end + 1 !== here) end += 1
     const from = doc.line(n).from
     marks.push(RULE.range(from, doc.line(end).to))
     atomic.push(WHOLE.range(from, end < doc.lines ? doc.line(end + 1).from : doc.line(end).to))
   }
-  return { rules: Decoration.set(marks), atomic: Decoration.set(atomic) }
+  return { rules: Decoration.set(marks, true), atomic: Decoration.set(atomic) }
 }
 
 const SPACE = {
   gap: Decoration.line({ class: 'nt-deck-gap' }),
+  line: Decoration.line({ class: 'nt-deck-line' }),
   none: Decoration.line({ class: 'nt-deck-none' }),
   idle: Decoration.line({ class: 'nt-deck-idle' }),
   top: Decoration.line({ class: 'nt-deck-top' }),
@@ -246,21 +330,29 @@ function spaceLines(state, pages) {
   return Decoration.set(marks, true)
 }
 
-function drawDeck(state, { pages, title, cover }, gaps) {
+function drawDeck(state, { pages, title, cover }, gaps, was = null, gone = null) {
   const gap = (i) => gaps?.[i] ?? gapBefore(pages, i)
   const marks = [Decoration.widget({ widget: new Cover(title, cover), block: true, side: -2 }).range(0)]
   const nums = []
   pages.slice(1).forEach((p, i) => {
     if (p.from > state.doc.lines) return
     const at = state.doc.line(p.from).from
-    marks.push(Decoration.widget({ widget: new Cut(gap(i + 1)), block: true, side: -1 }).range(at))
+    // A slide that was not there before this cut (`was`, the starts it had): new.
+    const born = was && !was.has(p.from) ? Date.now() : 0
+    marks.push(Decoration.widget({ widget: new Cut(gap(i + 1), false, born), block: true, side: -1 }).range(at))
     nums.push(new Num(i + 2).range(at))
   })
   // The last slide ends as the others do: its empty rest and the band — and
   // nothing after it, no next slide's top margin: the note ends on the band.
   // side 2: after a picture on the last line (its block, side 1), not between it and its line.
   if (pages.length > 1) marks.push(Decoration.widget({ widget: new Cut(gap(pages.length), true), block: true, side: 2 }).range(state.doc.length))
-  return { pages, deco: Decoration.set(marks, true), nums: RangeSet.of(nums, true) }
+  // Where a slide used to start and now does not (merged into the one above):
+  // its cut, closing.
+  for (const [from, g] of gone || []) {
+    if (from < 1 || from > state.doc.lines) continue
+    marks.push(Decoration.widget({ widget: new Cut(g.gap, false, 0, g.t), block: true, side: -1 }).range(state.doc.line(from).from))
+  }
+  return { pages, gone, deco: Decoration.set(marks, true), nums: RangeSet.of(nums, true) }
 }
 
 /** Line `n` of the note before `tr`, numbered as after it (its start, or with
@@ -288,9 +380,27 @@ export const deckField = StateField.define({
         const same = next.deckIn?.h === e.value.h && was.length === e.value.pages.length
           && was.every((p, i) => p.from === e.value.pages[i].from)
         const gaps = same ? next.gaps : null
-        next = { ...next, deckIn: e.value, gaps, ...drawDeck(tr.state, e.value, gaps) }
+        // The slides it had (none the first time: a deck opened does not animate),
+        // when this cut is of the text as it is now.
+        const current = e.value.pages.lines == null || e.value.pages.lines === tr.state.doc.lines
+        const had = was.length && current ? new Set(was.map((p) => p.from)) : null
+        // …and the ones it no longer has: merged into the slide above.
+        const now = new Set(e.value.pages.map((p) => p.from))
+        // A slide that starts here again is not closing; a close long done is dropped.
+        const gone = new Map([...(next.gone || [])].filter(([from, g]) => !now.has(from) && Date.now() - g.t < 400))
+        // Each closes from the white it had, not from a bare band.
+        if (had) {
+          was.forEach((p, j) => {
+            if (j && !now.has(p.from)) gone.set(p.from, { t: Date.now(), gap: next.gaps?.[j] ?? gapBefore(was, j) })
+          })
+        }
+        next = { ...next, deckIn: e.value, gaps, ...drawDeck(tr.state, e.value, gaps, had, gone.size ? gone : null) }
       }
-      if (e.is(setGaps) && next.deckIn) next = { ...next, gaps: e.value, ...drawDeck(tr.state, next.deckIn, e.value) }
+      if (e.is(setGaps) && next.deckIn) next = { ...next, gaps: e.value, ...drawDeck(tr.state, next.deckIn, e.value, null, next.gone) }
+      if (e.is(dropGone) && next.deckIn && next.gone) {
+        const left = new Map([...next.gone].filter(([, g]) => Date.now() - g.t < 400))
+        next = { ...next, ...drawDeck(tr.state, next.deckIn, next.gaps, null, left.size ? left : null) }
+      }
     }
     // Lines typed or taken out: the slides move with their lines until the
     // renderer cuts them again, so what is measured, and where the cuts are
@@ -300,7 +410,8 @@ export const deckField = StateField.define({
       next = v.deckIn
         ? { ...v, deckIn: { ...v.deckIn, pages: v.deckIn.pages.map((p) => ({ ...p, from: lineAfter(tr, p.from), to: lineAfter(tr, p.to, true) })) } }
         : { ...v, deco: v.deco.map(tr.changes), nums: v.nums.map(tr.changes) }
-      if (v.deckIn) next = { ...next, ...drawDeck(tr.state, next.deckIn, next.gaps) }
+      const gone = v.gone ? new Map([...v.gone].map(([from, t]) => [lineAfter(tr, from), t])) : null
+      if (v.deckIn) next = { ...next, ...drawDeck(tr.state, next.deckIn, next.gaps, null, gone) }
     }
     return next !== v || tr.docChanged || tr.selection
       ? { ...next, ...hideRules(tr.state), space: spaceLines(tr.state, next.pages) } : next
@@ -340,6 +451,47 @@ export const deckFit = ViewPlugin.fromClass(class {
     })
   }
 })
+/** A picture being sized on a slide — dragged, or by the bar's buttons: the
+ *  white under the slide gives up (or takes back) what the slide's lines gain,
+ *  so the slide stays a slide tall — it grows only once the picture no longer
+ *  fits it. `measureGaps` leaves the caret's slide alone and the renderer cuts
+ *  again only after the width is written, so without this the slide grew with
+ *  the picture and shrank back a moment later. Returns a function to call
+ *  whenever the picture has changed; `.done()` keeps the white it came to
+ *  (setGaps). The slide's lines are measured between the cuts round them, so
+ *  the picture may be drawn anew (a width written) in between. */
+export function holdSlide(view, el) {
+  const pages = view.state.field(deckField, false)?.deckIn?.pages
+  const cuts = () => [...view.contentDOM.querySelectorAll('.nt-deck-cut')]
+  const i = cuts().findIndex((c) => el.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)
+  const none = () => {}
+  none.done = () => {}
+  if (!pages || i < 1) return none
+  const line = view.state.doc.lineAt(view.posAtDOM(el)).number
+  const j = pages.findIndex((p) => p.from <= line && line <= p.to)
+  if (j < 1) return none                      // the title slide fills itself
+  let [top, cut] = cuts().slice(i - 1, i + 1)
+  const k = parseFloat(view.dom.parentElement?.style.getPropertyValue('--nt-k')) || 1
+  const used = () => cut.getBoundingClientRect().top - top.getBoundingClientRect().bottom
+  const g0 = parseFloat(cut.style.getPropertyValue('--nt-gap')) || 0
+  const h0 = used()
+  let g = g0
+  cut.classList.add('nt-cut-held')            // no easing: it follows the hand
+  const hold = () => {
+    if (!cut.isConnected || !top.isConnected) [top, cut] = cuts().slice(i - 1, i + 1)
+    if (!cut) return
+    cut.classList.add('nt-cut-held')
+    g = Math.max(PAD_Y, g0 - (used() - h0) / k)
+    cut.style.setProperty('--nt-gap', g)
+  }
+  hold.done = () => {
+    // The white set while held is applied first (reading the style does that),
+    // then the easing back: taken off in the same breath, it eased after all.
+    if (cut) { getComputedStyle(cut).getPropertyValue('--nt-gap'); cut.classList.remove('nt-cut-held') }
+    if (g !== g0) view.dispatch({ effects: setGaps.of({ ...(view.state.field(deckField).gaps || {}), [j + 1]: g }) })
+  }
+  return hold
+}
 function measureGaps(view) {
   const f = view.state.field(deckField, false)
   const { pages, h } = f?.deckIn || {}

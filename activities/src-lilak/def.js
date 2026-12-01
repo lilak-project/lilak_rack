@@ -259,8 +259,8 @@ export default {
       match: (r) => g.kinds.some(([k]) => k === r.kind) })),
     // 이름 (시간) @ 위치 - 참여형태: the talk's time, else the start's; what
     // is missing is left out.
-    label: (r, text) => {
-      const time = r.talkTime || r.startTime
+    label: (r, text, o) => {
+      const time = o?.time === false ? '' : r.talkTime || r.startTime     // the timeline asks for none
       const place = String(text('place') || '').trim(), role = String(text('role') || '').trim()
       return `${r.name || ''}${time ? ` (${time})` : ''}${place ? ` @ ${place}` : ''}${role ? ` - ${role}` : ''}`
     },

@@ -1,5 +1,10 @@
 export default {
   rk_box_title: "도구",
+  rk_mcp_more: (a0) => `다른 연결 ${a0}개`,
+  rk_mcp_write: "쓰기",
+  rk_mcp_read: "읽기",
+  rk_mcp_none: "이 프로젝트에 닿는 MCP 토큰이 없습니다.",
+  rk_mcp_hint: "에이전트에게 이 MCP 연결로 이 프로젝트를 찾으라고 알려 주세요",
   rk_box_basic: "기본",
   rk_tool_hint: "도구를 엽니다 — 되돌리기, 즐겨찾기",
   rk_box_fold: "도구 접기",

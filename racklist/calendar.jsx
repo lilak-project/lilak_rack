@@ -25,7 +25,7 @@ const EDIT_ZONES = 'edit:zones'
  *     mark: 'talkDate',                       // its one day that matters most
  *     outline: { start: 'tripStart', end: 'tripEnd' },   // the days around it
  *     groups: [{ label, color, match: (rec) => bool }],  // colours, and the legend
- *     label: (rec, text) => string,           // text(k) is field k as the table says it
+ *     label: (rec, text, { time }) => string, // text(k) is field k as the table says it; time: false leaves the time out
  *     time: 'startTime',                      // or (rec) => 'HH:MM': a day's order in a group
  *     clock: { start: 'startTime', end: 'endTime', mark: 'talkTime' },   // the Timeline's hours
  *   }
@@ -293,7 +293,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
   const rows = useMemo(() => weeks.map((ws) => ({ ws, n: mwd ? 5 : 7 })), [weeks, mwd])
   // The timeline's days: those of the same weeks, one after another.
   const tlDays = useMemo(() => (tl ? Array.from({ length: span[1] * 7 }, (_, i) => addDays(span[0], i)) : []), [tl, span])
-  const [aim, setAim] = useState(() => ({ day: was?.week || today, n: 0 }))   // the day the timeline is sent to
+  const [aim, setAim] = useState(() => ({ day: was?.day || was?.week || today, n: 0 }))   // the day the timeline is sent to
   const tlAt = useRef('')                                                   // the day the timeline is at
 
   const textOf = (r, k) => {
@@ -333,7 +333,9 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
       // Its time of day ('HH:MM', calendar.time: a field or (rec) => …): the
       // order records of one group take on one day.
       time: String((typeof cal.time === 'function' ? cal.time(r) : r[cal.time]) || ''),
-      label: cal.label ? cal.label(r, (k) => textOf(r, k)) : labelOf(def, r) }
+      label: cal.label ? cal.label(r, (k) => textOf(r, k)) : labelOf(def, r),
+      // The same without its time of day, for the timeline — where it stands says the time.
+      bare: cal.label ? cal.label(r, (k) => textOf(r, k), { time: false }) : labelOf(def, r) }
     // What is drawn: the record's days, joined to the trip when the two touch;
     // a trip or a marked day that does not touch them is a piece of its own on
     // its own days — never a bar bridging the weeks between.
@@ -992,9 +994,14 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
         </div>
       )}
       {tl ? (
-        <RackTimeline days={tlDays} events={events} cal={cal} zone={zone} onMove={onResize} onNew={onNew} today={today} picked={picked} editing={editing}
+        <RackTimeline days={tlDays} events={events} cal={cal} zone={zone} onMove={onResize} onNew={onNew} onToday={toToday} today={today} picked={picked} editing={editing}
           barProps={barProps} aim={aim}
-          onAt={(d) => { tlAt.current = d; heading.current = null; if (d && monthOf(d) !== month) setMonth(monthOf(d)) }}
+          onAt={(d) => {
+            tlAt.current = d; heading.current = null
+            if (!d) return
+            kept()[viewKey] = { week: startOf(d), off: 0, day: d }      // left and come back to: the same day
+            if (monthOf(d) !== month) setMonth(monthOf(d))
+          }}
           onEdge={(dir) => setSpan(([a, n]) => (dir < 0 ? [addDays(a, -7 * MORE), n + MORE] : [a, n + MORE]))} />
       ) : (
       <div className="rl-cal-body" ref={body} onScroll={onScroll}

@@ -54,11 +54,30 @@ describe('cutting a note into slides', () => {
 
 describe('blankHeights', () => {
   const at = (body, caret = 0, starts = new Set()) => [...blankHeights(body.split('\n'), caret, starts)]
-  it('is a paragraph gap between text, and each one past it a line of space', () => {
-    expect(at('a\n\n\nb')).toEqual([[2, 'gap']])
+  it('is a line of space between plain text, and past the first one beside a list', () => {
+    expect(at('a\n\n\nb')).toEqual([])
+    expect(at('- a\n\n\nb')).toEqual([[2, 'line']])
   })
-  it('is nothing beside a heading or where a slide ends', () => {
-    expect(at('# h\n\na\n\n# i')).toEqual([[2, 'none'], [4, 'none']])
+  it('keeps a run of space as it is when the caret comes onto a line of it', () => {
+    // list, gap, two lines, list: the caret on either line takes nothing away
+    expect(at('- a\n\n\n\n- b')).toEqual([[2, 'line']])
+    expect(at('- a\n\n\n\n- b', 3)).toEqual([[2, 'line']])
+    expect(at('- a\n\n\n\n- b', 4)).toEqual([[2, 'line']])
+    // …and on the first one, the line that ends the list: it is a line as well
+    expect(at('- a\n\n\n\n- b', 2)).toEqual([[2, 'line']])
+    expect(at('- a\n\nb', 2)).toEqual([[2, 'line']])
+  })
+  it('adds a line for every Enter at the foot of a slide', () => {
+    // `- a`, three empty lines, the next slide: the caret on the last of them
+    // has the two above it drawn as lines, as they will be once it is typed on
+    const foot = [...blankHeights('- a\n\n\n\n# B'.split('\n'), 4, new Set([5]))]
+    expect(foot).toEqual([[2, 'line'], [4, 'idle']])
+  })
+  it('is a line beside a heading, nothing where a slide ends', () => {
+    expect(at('# h\n\na\n\n# i')).toEqual([])
+    expect(at('# h\n\na\n\n# i', 2)).toEqual([])
+    expect(keepBlanks('a\n\n### h\n\nb')).toBe('a\n&nbsp;\n### h\n&nbsp;\nb')
+    expect(at('# h\n\n- a')).toEqual([[2, 'line']])
     expect(at('a\n\nb', 0, new Set([3]))).toEqual([[2, 'none']])
     expect(at('a\n\n---\n')).toEqual([[2, 'none'], [4, 'none']])
   })
@@ -66,17 +85,31 @@ describe('blankHeights', () => {
     expect(at('a\n\nb', 2)).toEqual([])
     expect(at('\na', 1)).toEqual([[1, 'idle']])
   })
-  it('draws every empty line the caret is among, so each Enter shows', () => {
-    expect(at('a\n\n\n\n', 4)).toEqual([[2, 'idle'], [3, 'idle'], [4, 'idle'], [5, 'idle']])
-    expect(at('a\n\n\n\n', 0)).toEqual([[2, 'none'], [3, 'none'], [4, 'none'], [5, 'none']])
+  it('draws the lines round an empty caret line as they will be once it has words: typing moves nothing', () => {
+    const typing = (body, caret) => new Map(at(body, caret))
+    // a, two empty lines, the caret on the third: the first is a paragraph gap,
+    // the second a line of space — as with the words typed — and the caret's line drawn.
+    const before = typing('a\n\n\n\n', 4)
+    const after = typing('a\n\n\nx\n', 4)
+    expect(before.get(2)).toBe(after.get(2))
+    expect(before.get(3)).toBe(after.get(3))
+    expect(before.get(5)).toBe(after.get(5))
+    expect(before.get(4)).toBe('idle')
+    expect(typing('a\n\nb', 2).size).toBe(0)
+  })
+  it('draws nothing for the empty lines at a slide\'s foot, though words follow on the next slide', () => {
+    expect(at('a\n\n\n\nb', 0, new Set([5]))).toEqual([[2, 'none'], [3, 'none'], [4, 'none']])
+    expect(at('a\n\n\n\nb', 0)).toEqual([])      // same slide: a gap, then lines of space
   })
   it('counts a ``` as nothing and the empty lines inside one as lines', () => {
-    expect(at('```\nx\n\ny\n```\n\nz')).toEqual([[6, 'gap'], [1, 'none'], [5, 'none']])
+    // the empty line after the block is a line (keepBlanks: a paragraph), so the foot has its .5em
+    expect(at('```\nx\n\ny\n```\n\nz')).toEqual([[1, 'none'], [5, 'gap']])
+    expect(keepBlanks('a\n\n```\nx\n```\n\nb')).toBe('a\n&nbsp;\n```\nx\n```\n&nbsp;\nb')
     expect(at('```\nx\n```\nz')).toEqual([[1, 'none'], [3, 'gap']])
     expect(at('z\n```\nx\n```')).toEqual([[2, 'gap'], [4, 'none']])
   })
-  it('keeps a ``` the caret is in, for as long as the caret is typing', () => {
-    expect(at('```\nx\n```', 2)).toEqual([[1, 'idle'], [3, 'idle']])
+  it('keeps a ``` the same height with the caret in its block', () => {
+    expect(at('```\nx\n```', 2)).toEqual([[1, 'none'], [3, 'none']])
   })
   it('takes the tags that open a note off the title slide', () => {
     const lines = '#a #b\n\n부제'.split('\n')
@@ -155,10 +188,19 @@ describe('%% comments and ==highlights==', () => {
 })
 
 describe('empty lines on a slide', () => {
-  it('past the first of a run, an empty line is a line of space', () => {
-    expect(keepBlanks('A\n\n\n\nB')).toBe('A\n\n&nbsp;\n&nbsp;\nB')
+  it('between plain text every empty line is a line of space, as it is while typed on', () => {
+    expect(keepBlanks('A\n\nB')).toBe('A\n&nbsp;\nB')
+    expect(keepBlanks('A\n\n\n\nB')).toBe('A\n&nbsp;\n&nbsp;\n&nbsp;\nB')
     const h = blankHeights(['A', '', '', '', 'B'], 0, new Set())
-    expect([h.get(2), h.get(3), h.get(4)]).toEqual(['gap', undefined, undefined])
+    expect([h.get(2), h.get(3), h.get(4)]).toEqual([undefined, undefined, undefined])
+    expect(blankHeights(['A', '', 'B'], 2, new Set()).get(2)).toBe(undefined)   // the same, caret on it or not
+  })
+  it('beside a list, quote, table or heading the first empty line still ends the block', () => {
+    expect(keepBlanks('- a\n\n\nB')).toBe('- a\n\n&nbsp;\nB')
+    expect(keepBlanks('> q\n\nB')).toBe('> q\n\nB')
+    expect(keepBlanks('A\n\n| x | y |\n|---|---|')).toBe('A\n\n| x | y |\n|---|---|')
+    expect(keepBlanks('A\n\nx | y\n--|--')).toBe('A\n\nx | y\n--|--')
+    expect(keepBlanks('A\n\n![p](a.png)')).toBe('A\n\n![p](a.png)')
   })
   it('not at the end, around a ---, after the opening tags or in code', () => {
     expect(keepBlanks('A\n\n\n')).toBe('A\n\n\n')

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { EditorState } from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { markdown } from '@codemirror/lang-markdown'
-import { dueKeys, tableInput, tableKeys, wrapSel } from '../note/src-lilak/liveedit.js'
+import { dueKeys, listEnter, tableInput, tableKeys, wrapSel } from '../note/src-lilak/liveedit.js'
 import { overdue, tickLine, today } from '../note/src-lilak/marks.js'
 
 /** What the editor review of 2026-11-17 found, each held by one check. */
@@ -192,5 +192,30 @@ describe('a new item of the same level (a bullet pressed)', async () => {
   it('numbers on, and a box makes a box', () => {
     expect(after('1. a\n2. b\n', 1)).toBe('1. a\n2. \n2. b\n')
     expect(after('- [x] a\n', 1)).toBe('- [x] a\n- [ ] \n')
+  })
+})
+
+describe('Enter in a list', () => {
+  it('adds one line, also where the first two items have an empty line between them', () => {
+    const v = view('- a\n\n- b\n- c\n- d', [listEnter, markdown()])
+    v.dispatch({ selection: { anchor: 12 } })                 // after `- c`
+    expect(enter(v)).toBe(true)
+    expect(v.state.doc.toString()).toBe('- a\n\n- b\n- c\n- \n- d')
+    expect(v.state.selection.main.head).toBe(15)
+    v.destroy()
+  })
+  it('keeps the numbers of the items below right', () => {
+    const v = view('1. a\n\n2. b\n3. c', [listEnter, markdown()])
+    v.dispatch({ selection: { anchor: 10 } })                 // after `2. b`
+    expect(enter(v)).toBe(true)
+    expect(v.state.doc.toString()).toBe('1. a\n\n2. b\n3. \n4. c')
+    expect(v.state.selection.main.head).toBe(14)
+    v.destroy()
+  })
+  it('leaves a line that is no list to the keys after it', () => {
+    const v = view('words', [listEnter, markdown()])
+    v.dispatch({ selection: { anchor: 5 } })
+    expect(enter(v)).toBe(false)
+    v.destroy()
   })
 })

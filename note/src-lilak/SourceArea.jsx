@@ -27,7 +27,7 @@ const belowTags = (text) => {
   while (i < lines.length - 1 && (tagLine(lines[i]) || !lines[i].trim())) { at += lines[i].length + 1; i += 1 }
   return at
 }
-import { tagComplete, citeComplete, dueKeys, jamoKeys, listKeys, markKeys, quotePaste, takeFiles, tableKeys, tableInput, wonCode, listCaret } from './liveedit.js'
+import { tagComplete, citeComplete, dueKeys, jamoKeys, listKeys, listEnter, markKeys, quotePaste, takeFiles, tableKeys, tableInput, wonCode, listCaret } from './liveedit.js'
 
 /** The note as the file has it, in a real text editor — plain (`원문`) or with
  *  the markdown drawn over it (`라이브`).
@@ -165,7 +165,7 @@ const look = EditorView.theme({
 const CUT_LINE = 12   // the band between two slides: note.css --nt-band
 
 export default function RawArea({ value, onChange, live = false, tex = false, readOnly = false, pickable = false, reviewMarks = null, pickUnit = null, review = null, vimKeys = false, at, fileSrc, onFiles, onOpenNote,
-  pins, onPin, onEdit, onGutter, goto: go, openAt = 0, hold, fold = false, deck = null, numbered = false }) {
+  pins, onPin, onEdit, onCaretLine, onGutter, goto: go, openAt = 0, hold, fold = false, deck = null, numbered = false }) {
   const host = useRef(null)
   const view = useRef(null)
   const cb = useRef(onChange)
@@ -176,6 +176,8 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
   hit.current = onPin
   const typed = useRef(onEdit)
   typed.current = onEdit
+  const caretAt = useRef(onCaretLine)
+  caretAt.current = onCaretLine
   const sized = useRef(onGutter)
   sized.current = onGutter
   // A review round's doings, for the boxes the editor opens (pick.js hooks).
@@ -273,6 +275,8 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
             ...dueKeys,
             tableInput,
             listKeys,
+            // a list's Enter makes one line, not an empty one and an item
+            listEnter,
             // Drawn as a bullet (MD, slides), the marker is no place for the
             // caret; in 원문 it is text like any other.
             ...(live ? [listCaret] : []),
@@ -290,7 +294,17 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
             // up to itself and have it line up. It changes when the document
             // grows a digit, which is seldom.
             const w = u.view.dom.querySelector('.cm-gutters')?.offsetWidth || 0
-            if (w && w !== told.gutter) { told.gutter = w; sized.current?.(w) }
+            if (w && w !== told.gutter) {
+              told.gutter = w
+              sized.current?.(w)
+              // A slide's band is drawn on across the number column from its cut (note.css).
+              u.view.dom.parentElement?.style.setProperty('--nt-gutw', `${w}px`)
+            }
+            // The line the caret is on while typing here (0: not typing here).
+            if (u.selectionSet || u.docChanged || u.focusChanged) {
+              const ln = u.view.hasFocus ? u.state.doc.lineAt(u.state.selection.main.head).number : 0
+              if (ln !== told.caret) { told.caret = ln; caretAt.current?.(ln) }
+            }
             if (!u.docChanged) return
             const next = u.state.doc.toString()
             mine.current = next
@@ -350,7 +364,7 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
     // until the first keystroke. CodeMirror has drawn itself into `host` by
     // this line, so the gutter is there to measure.
     told.gutter = v.dom.querySelector('.cm-gutters')?.offsetWidth || 0
-    if (told.gutter) sized.current?.(told.gutter)
+    if (told.gutter) { sized.current?.(told.gutter); host.current?.style.setProperty('--nt-gutw', `${told.gutter}px`) }
     // The pane's ⌘F (racklist panefind.jsx) finds in the whole document — the
     // DOM holds only the lines on screen. Offsets in the text, so a wrapped
     // line is still the file's line.

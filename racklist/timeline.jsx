@@ -12,15 +12,21 @@ import { tr } from 'lilak-ui/i18n.jsx'
  *      something before 09 or after 18, the band opens as far as that reaches,
  *      slowly, in place — the band keeps its height, the hours shrink. Lines
  *      at 09, 13 and 18 part the morning, the afternoon and the evening.
- *   ¼  what has no time (or runs over several days): bars, in lanes, painted
- *      as the month paints them — the trip light gray, the record's days in its
- *      colour, the talk's day banded. A timed record's trip is a bar here too.
- *   ¼  what is not a record here: another calendar's items, a note's to-dos.
+ *   ½  what has no time (or runs over several days) and what is not a record
+ *      here, in one band: the bars on top, in lanes, painted as the month
+ *      paints them — the trip light gray, the record's days in its colour, the
+ *      talk's day banded (a timed record's trip is a bar here too) — and under
+ *      each day's bars that day's items from another calendar and a note's
+ *      to-dos, in what room the bars leave.
+ *
+ * Four days fill the width. A name here leaves the time out (`ev.bare`): where
+ * it stands says it.
  *
  * It draws what RackCalendar has worked out (its `events`) and answers a press
  * the way the month does (`barProps`). Dragging moves: a block to another day
  * and time (15 minutes a step), a bar to another day, a talk on its own; a
- * block's lower edge, dragged, moves its end. What is moved is put to
+ * block's lower edge, dragged, moves its end, its upper edge its start. The
+ * wheel pressed goes back to today (`onToday`), as in the month. What is moved is put to
  * `onMove(rec, patch)`; one day of a repeating record is not. A line across
  * today's column says what time it is (in `zone`, as the times are).
  *
@@ -36,6 +42,7 @@ const GUT = 44          // px: the hours down the left
 const HEAD = 24         // px: the days' names
 const LANE = 22         // px: one bar in the band with no time
 const DAY_MIN = 90      // px: a day never narrower than this, whatever the width
+const PER = 4           // days across the width
 
 /** 'HH:MM' → hours (10.5), or null. */
 export const hourOf = (t) => {
@@ -139,13 +146,23 @@ export function laneBars(bars) {
   return out
 }
 
-/** A block's end moved `mins` minutes: never before a quarter past its start,
- *  nor past the day. One with no end had an hour (clockOf). */
-export function stretched(r, clock, mins) {
+/** A block's edge moved `mins` minutes — its end (the lower edge) or, with
+ *  `edge: 'begin'`, its start: the two never nearer than a quarter of an hour,
+ *  neither past the day. One with no end had an hour (clockOf); moving its
+ *  start writes that end down, so the lower edge stays where it was. */
+export function stretched(r, clock, mins, edge = 'end') {
   const start = toMin(r[clock.start])
   if (start == null || !mins) return {}
   const was = toMin(r[clock.end])
-  const end0 = was != null && was > start ? was : Math.min(24 * 60, start + 60)
+  const end0 = Math.min(23 * 60 + 59, was != null && was > start ? was : start + 60)
+  if (edge === 'begin') {
+    // No later than a quarter before the end — and never earlier for it: one begun at 23:50 has no
+    // quarter left, and stays. The end is written down only where there was none: an end already
+    // there is the record's own, the one past midnight too (01:00 after 23:00), and is left alone.
+    const to = Math.max(0, Math.min(Math.max(start, end0 - 15), start + mins))
+    if (to === start) return {}
+    return { [clock.start]: hhmm(to), ...(was == null ? { [clock.end]: hhmm(end0) } : {}) }
+  }
   // The day's end wins over the quarter of an hour: a record begun at 23:50 ends at 23:59, never "24:05".
   const end = Math.min(23 * 60 + 59, Math.max(start + 15, end0 + mins))
   return end === was ? {} : { [clock.end]: hhmm(end) }
@@ -166,7 +183,7 @@ const dayIdx = (days, d) => {
   return i >= 0 && i < days.length ? i : -1
 }
 
-export function RackTimeline({ days, events, cal, zone, today, barProps, picked, editing, aim, onEdge, onAt, onMove, onNew }) {
+export function RackTimeline({ days, events, cal, zone, today, barProps, picked, editing, aim, onEdge, onAt, onMove, onNew, onToday }) {
   const clock = cal.clock
   // What time it is: looked at again each minute.
   const [now, setNow] = useState(() => nowIn(zone))
@@ -185,9 +202,9 @@ export function RackTimeline({ days, events, cal, zone, today, barProps, picked,
     setSize({ w: el.clientWidth, h: el.clientHeight })
     return () => ro.disconnect()
   }, [])
-  const dayW = Math.max(DAY_MIN, (size.w - GUT) / 7)
+  const dayW = Math.max(DAY_MIN, (size.w - GUT) / PER)
   const bandH = Math.max(0, size.h - HEAD)
-  const midH = bandH / 4
+  const lowH = bandH / 2          // the band under the clock: bars, and the items under them
 
   // The three kinds, worked out once per draw of the events.
   const { timed, bars, outside } = useMemo(() => {
@@ -228,7 +245,7 @@ export function RackTimeline({ days, events, cal, zone, today, barProps, picked,
     const seen = timed.filter((t) => t.i >= i0 && t.i <= i1)
     const [lo, hi] = hoursFor(seen)
     setHours((h) => (h[0] === lo && h[1] === hi ? h : [lo, hi]))
-    onAt?.(days[Math.min(days.length - 1, i0 + 3)] || '')
+    onAt?.(days[Math.min(days.length - 1, i0 + 1)] || '')
     // More days before the left edge is reached, or after the right.
     if (el.scrollLeft < el.clientWidth) onEdge?.(-1)
     else if (el.scrollWidth - el.scrollLeft - el.clientWidth < el.clientWidth) onEdge?.(1)
@@ -280,18 +297,18 @@ export function RackTimeline({ days, events, cal, zone, today, barProps, picked,
       if (!g.moved && Math.abs(dx) + Math.abs(dy) < 5) return
       if (!g.moved) { g.moved = true; barProps(g.ev).onMouseLeave?.() }
       const { dayW: w, span, h } = step.current
-      const end = g.what === 'end'                    // the lower edge: the day stays
-      const days = end ? 0 : Math.round(dx / w)
-      const mins = end || g.what === 'clock' || g.what === 'talk' ? Math.round(((dy / h) * span * 60) / 15) * 15 : 0
+      const edge = g.what === 'end' || g.what === 'begin' ? g.what : ''     // an edge: the day stays
+      const days = edge ? 0 : Math.round(dx / w)
+      const mins = edge || g.what === 'clock' || g.what === 'talk' ? Math.round(((dy / h) * span * 60) / 15) * 15 : 0
       g.days = days; g.mins = mins
-      setMv((m) => (m?.key === g.key && m.days === days && m.mins === mins ? m : { key: g.key, days, mins, end }))
+      setMv((m) => (m?.key === g.key && m.days === days && m.mins === mins ? m : { key: g.key, days, mins, edge }))
     }
     const up = () => {
       const g = held.current
       held.current = null
       if (!g?.moved) return
       dragged.current = true
-      const patch = g.what === 'end' ? stretched(g.ev.r, cal.clock, g.mins || 0) : shifted(g.ev.r, movesOf(cal, g.what), g.days || 0, g.mins || 0)
+      const patch = g.what === 'end' || g.what === 'begin' ? stretched(g.ev.r, cal.clock, g.mins || 0, g.what) : shifted(g.ev.r, movesOf(cal, g.what), g.days || 0, g.mins || 0)
       if (Object.keys(patch).length) Promise.resolve(onMove(g.ev.r, patch)).finally(() => setMv(null))
       else setMv(null)
     }
@@ -345,7 +362,9 @@ export function RackTimeline({ days, events, cal, zone, today, barProps, picked,
 
   const [lo, hi] = hours
   const pct = (h) => `${((h - lo) / (hi - lo)) * 100}%`
-  const lanes = Math.max(1, Math.floor((midH - 4) / LANE))
+  // The bars may take the band but for three lines of items; more than that fold into "+n".
+  const lanes = Math.max(1, Math.floor((lowH - 4) / LANE) - 3)
+  const name = (ev) => ev.bare ?? ev.label          // the name without its time
   const left = (i) => GUT + i * dayW
   const litCol = lit && <i className="rl-tl-lit" style={{ left: left(lit.d0), width: (lit.d1 - lit.d0 + 1) * dayW, top: 0, bottom: 0 }} />
   const cls = (ev) => `${picked?.has(ev.base || ev.id) ? ' on' : ''}${editing?.has(ev.base || ev.id) ? ' editing' : ''}`
@@ -358,9 +377,13 @@ export function RackTimeline({ days, events, cal, zone, today, barProps, picked,
   }
   const hidden = new Map()
   for (const x of bars) if (x.lane >= lanes) for (let i = x.a; i <= x.b; i++) hidden.set(i, (hidden.get(i) || 0) + 1)
+  // How many lanes each day's bars take: its items begin under them.
+  const used = new Map()
+  for (const x of bars) for (let i = x.a; i <= x.b; i++) used.set(i, Math.max(used.get(i) || 0, Math.min(lanes, x.lane + 1) + (x.lane >= lanes ? 1 : 0)))
 
   return (
     <div className={`rl-tl${mv ? ' moving' : ''}`} ref={box} onScroll={onScroll}
+      onMouseDown={(e) => { if (e.button === 1 && onToday) { e.preventDefault(); onToday() } }}
       onClickCapture={(e) => { if (dragged.current) { dragged.current = false; e.stopPropagation() } }}>
       <div className="rl-tl-in" style={{ width: GUT + days.length * dayW, '--dayw': `${dayW}px` }}>
         <div className="rl-tl-days" style={{ height: HEAD }}>
@@ -394,15 +417,23 @@ export function RackTimeline({ days, events, cal, zone, today, barProps, picked,
           )}
           {timed.map(({ ev, i, what, start, end, col, cols }) => {
             const key = `${ev.id}:${what}`, o = off(key), d = o ? o.days : 0, m = o ? o.mins / 60 : 0
-            const top = o?.end ? start : start + m, foot = o?.end ? Math.max(start + 0.25, end + m) : end + m
-            const whole = o && !o.end                       // carried: the day's whole width, not its column
+            const top = o?.edge === 'end' ? start : o?.edge === 'begin' ? Math.max(0, Math.min(Math.max(start, end - 0.25), start + m)) : start + m
+            const foot = o?.edge === 'end' ? Math.max(start + 0.25, end + m) : o?.edge === 'begin' ? end : end + m
+            const whole = o && !o.edge                      // carried: the day's whole width, not its column
+            const own = what === 'clock' && !ev.occ && onMove
+            // Tall enough for a grip at each end and something to carry it by between them.
+            const tall = ((end - start) / (hi - lo)) * (bandH / 2) >= 18
             return (
               <div key={key} className={`rl-tl-block ${what}${ev.hatch ? ' hatch' : ''}${o ? ' held' : ''}${cls(ev)}`} title={ev.label}
                 style={{ '--c': ev.color, left: left(i + d) + 2 + (whole ? 0 : (col * (dayW - 4)) / cols), width: whole ? dayW - 6 : (dayW - 4) / cols - 2,
                   top: pct(top), height: `calc(${pct(foot)} - ${pct(top)})` }}
                 {...props(ev, what, key)}>
-                {ev.label}
-                {what === 'clock' && !ev.occ && onMove && (
+                {name(ev)}
+                {own && tall && (
+                  <b className="rl-tl-grip top" title={tr('rk_move_start')}
+                    onMouseDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); grab(e, ev, 'begin', key) }} />
+                )}
+                {own && (
                   <b className="rl-tl-grip" title={tr('rk_move_end')}
                     onMouseDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); grab(e, ev, 'end', key) }} />
                 )}
@@ -410,11 +441,21 @@ export function RackTimeline({ days, events, cal, zone, today, barProps, picked,
             )
           })}
         </div>
-        {/* ¼: no time of day. */}
-        <div className="rl-tl-band" style={{ height: midH }}>
+        {/* ½: no time of day — the bars, and under each day's bars what is not a record here. */}
+        <div className="rl-tl-band" style={{ height: lowH }}>
           <div className="rl-tl-gut" />
           <div className="rl-tl-cols">{days.map((d, i) => <i key={d} className={d === today ? 'today' : ''} style={{ left: left(i), width: dayW }} />)}</div>
           {litCol}
+          {days.map((d, i) => outside.has(i) && (
+            <div key={d} className="rl-tl-cell" style={{ left: left(i), width: dayW, top: (used.get(i) || 0) * LANE + 2 }}>
+              {outside.get(i).map((ev) => (
+                <div key={ev.id} className={`rl-tl-item${typeof ev.ext?.done === 'boolean' ? ' todo' : ''}${ev.ext?.done ? ' done' : ''}${ev.ext?.urgent && !ev.ext.done ? ' urgent' : ''}`} style={{ '--c': ev.color }} {...props(ev)}>
+                  {typeof ev.ext?.done === 'boolean' && <i className={`rl-cal-box${ev.ext.done ? '' : ' open'}`} title={tr('rk_todo_tick')}>{ev.ext.done ? '☑' : ''}</i>}
+                  {ev.label}
+                </div>
+              ))}
+            </div>
+          ))}
           {bars.filter((x) => x.lane < lanes).map(({ ev, p, a, b, lane }) => {
             const key = `${ev.id}:${p.key}`, o = off(key)
             return (
@@ -423,25 +464,11 @@ export function RackTimeline({ days, events, cal, zone, today, barProps, picked,
                 <span className="rl-cal-fill">
                   {Array.from({ length: b - a + 1 }, (_, k) => { const d = days[a + k]; return <i key={d} className={`lv${levelOf(ev, d)}${missOf(ev, d) ? ' miss' : ''}`} /> })}
                 </span>
-                <span className="rl-tl-name">{ev.online && <i className="rl-cal-online" />}{ev.label}</span>
+                <span className="rl-tl-name">{ev.online && <i className="rl-cal-online" />}{name(ev)}</span>
               </div>
             )
           })}
-          {[...hidden].map(([i, n]) => <span key={i} className="rl-tl-more" style={{ left: left(i), width: dayW }}>{tr('rk_tl_more', n)}</span>)}
-        </div>
-        {/* ¼: what is not a record here — another calendar's, a note's to-dos. */}
-        <div className="rl-tl-band rl-tl-out" style={{ height: bandH / 4 }}>
-          <div className="rl-tl-gut" />
-          {days.map((d, i) => (
-            <div key={d} className={`rl-tl-cell${d === today ? ' today' : ''}`} style={{ left: left(i), width: dayW }}>
-              {(outside.get(i) || []).map((ev) => (
-                <div key={ev.id} className={`rl-tl-item${typeof ev.ext?.done === 'boolean' ? ' todo' : ''}${ev.ext?.done ? ' done' : ''}${ev.ext?.urgent && !ev.ext.done ? ' urgent' : ''}`} style={{ '--c': ev.color }} {...props(ev)}>
-                  {typeof ev.ext?.done === 'boolean' && <i className={`rl-cal-box${ev.ext.done ? '' : ' open'}`} title={tr('rk_todo_tick')}>{ev.ext.done ? '☑' : ''}</i>}
-                  {ev.label}
-                </div>
-              ))}
-            </div>
-          ))}
+          {[...hidden].map(([i, n]) => <span key={i} className="rl-tl-more" style={{ left: left(i), width: dayW, top: 2 + lanes * LANE }}>{tr('rk_tl_more', n)}</span>)}
         </div>
       </div>
     </div>

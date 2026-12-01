@@ -2,6 +2,7 @@ import './strings.js'
 import { Children } from 'react'
 // The same renderer elog writes its logs with: GFM (so `- [ ]` is a checkbox)
 // and one newline means one line break, because a note is typed, not typeset.
+import { flowSvg } from './diagram.js'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
@@ -74,7 +75,8 @@ function Img({ node, alt, title, ...rest }) {
   }
   const img = <img alt={text} {...rest} style={w ? { width: `${w}px` } : undefined} />
   // A title is the one thing markdown lets a picture carry: the slides' caption.
-  return title ? <span className="nt-fig-wrap">{img}<span className="nt-fig-cap">{title}</span></span> : img
+  // On a slide its number stands ABOVE it, one line tall: the line the editor's chip is on.
+  return title ? <span className="nt-fig-wrap">{img}<span className="nt-fig-cap"><span>{title}</span></span></span> : img
 }
 /** A link out of the note opens a tab of its own: this page is inside the
  *  portal's frame, and a site that refuses to be framed would otherwise just
@@ -84,10 +86,19 @@ function Link({ node, ...rest }) {
   return <a {...rest} target="_blank" rel="noreferrer" />
 }
 const HIGHLIGHT = '#nt-highlight'
+/** A ```flow block is a diagram (diagram.js), drawn where the code would be. */
+function Pre({ node, children, ...rest }) {
+  const code = node?.children?.find((c) => c.tagName === 'code')
+  if (code?.properties?.className?.includes('language-flow')) {
+    const text = (code.children || []).map((c) => c.value || '').join('')
+    return <div className="nt-flow-box" data-line={rest['data-line']} dangerouslySetInnerHTML={{ __html: flowSvg(text) }} />
+  }
+  return <pre {...rest}>{children}</pre>
+}
 const RENDER = {
   p: tagged('p'), li: tagged('li'), td: tagged('td'), blockquote: tagged('blockquote'),
   h1: tagged('h1'), h2: tagged('h2'), h3: tagged('h3'), h4: tagged('h4'), h5: tagged('h5'), h6: tagged('h6'),
-  img: Img, a: Link,
+  img: Img, a: Link, pre: Pre,
 }
 /** `==말==` written as a link to nowhere (Link, above), because a link is the
  *  inline thing markdown already reads the insides of: `==**굵게**==` stays
@@ -113,6 +124,32 @@ const rehypeDisplay = () => (tree) => {
   }
   walk(tree)
 }
+/** On a slide an empty line between two blocks is a line of space, as it is in
+ *  the editor: markdown reads it only as "the list ends here" and leaves the
+ *  block's own small margin. The room is put in here — a spacer between the
+ *  two (an item of a list wears it as a class, a list holds nothing but
+ *  items), sized in note.css so the two stand one line apart. */
+const rehypeBlanks = () => (tree) => {
+  const walk = (n) => {
+    const kids = n.children || []
+    let prev = null
+    for (let i = 0; i < kids.length; i += 1) {
+      const c = kids[i]
+      if (c.type !== 'element' || !c.position) continue
+      if (prev && c.position.start.line - prev.position.end.line >= 2) {
+        if (c.tagName === 'li') (c.properties ||= {}).className = [...(c.properties.className || []), 'nt-blank-li']
+        else {
+          const cls = /^h[1-6]$/.test(prev.tagName) ? ['nt-blank', 'nt-blank-h'] : ['nt-blank']
+          kids.splice(i, 0, { type: 'element', tagName: 'div', properties: { className: cls }, children: [] })
+          i += 1
+        }
+      }
+      prev = c
+      if (['ul', 'ol', 'li', 'blockquote'].includes(c.tagName)) walk(c)
+    }
+  }
+  walk(tree)
+}
 /** Each element says which line of the file it came from (`data-line`), so a
  *  slide can be cut where the renderer says the page ends (slides.jsx). A `$$`
  *  block is swapped whole for what KaTeX draws, so the line goes on a box
@@ -124,7 +161,15 @@ const rehypeLines = () => (tree) => {
       if (c.tagName === 'pre' && c.children.some((x) => isMath(x, 'math-display'))) {
         n.children[i] = { type: 'element', tagName: 'div', properties: {}, position: c.position, children: [c] }
         n.children[i].properties.dataLine = c.position.start.line
-      } else walk(c)
+      } else {
+        // A ``` block on a slide has its fences drawn as the editor draws them:
+        // a thin top edge with the language, a thin foot (note.css).
+        if (c.tagName === 'pre') {
+          const cls = c.children.find((x) => x.tagName === 'code')?.properties?.className || []
+          ;(c.properties ||= {}).dataLang = (cls.find((x) => String(x).startsWith('language-')) || '').slice(9)
+        }
+        walk(c)
+      }
     })
   }
   walk(tree)
@@ -145,7 +190,7 @@ export function Rendered({ children, lines = false, figures }) {
   }).replace(/\)[ \t]+(?=!\[)/g, ')')   // pictures side by side: the gap is the CSS's, as in the editor
   return (
     <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath, remarkSoftBreaks]}
-      rehypePlugins={lines ? [rehypeDisplay, rehypeLines, rehypeKatex] : [rehypeDisplay, rehypeKatex]} components={RENDER}>
+      rehypePlugins={[rehypeDisplay, ...(figures != null ? [rehypeBlanks] : []), ...(lines ? [rehypeLines] : []), rehypeKatex]} components={RENDER}>
       {md}
     </ReactMarkdown>
   )

@@ -19,7 +19,7 @@ import {
   useReferences, useAuthors, save, addReference, referenceDoc, bibText, isFlowTag, withFlowTag, FULL,
 } from 'racklist'
 import { isManager, linkProject, portalUser, remoteDocOf } from 'racklist/portal.js'
-import { numberHeadings, TAG_RE, TAG_COMMENT, URGENT_RE, outsideCode, replaceOutsideCode, untagged, setTagChoices, setProjChoices, setCiteChoices, setAuthorChoices, setJobChoices, authorShow } from './marks.js'
+import { numberHeadings, tagLine, TAG_RE, TAG_COMMENT, URGENT_RE, outsideCode, replaceOutsideCode, untagged, setTagChoices, setProjChoices, setCiteChoices, setAuthorChoices, setJobChoices, authorShow } from './marks.js'
 import SourceArea from './SourceArea.jsx'
 import CodeArea, { LANGS } from './CodeArea.jsx'
 import { reviewMarks, OrigPane, whereOf, locateRange } from './tools/rounds.jsx'
@@ -69,6 +69,16 @@ const tagsOf = (n) => (n.tags || []).filter(Boolean)
 const peopleOf = (n) => [...new Set((n.authors || []).map((w) => authorShow(w) || w).filter(Boolean))]
 /** The body as it renders: with its heading numbers, if the note has them on. */
 const headed = (n) => (n.fields?.numbered ? numberHeadings(n.body) : n.body)
+/** The text with the empty line `ln` (1-based) given a word, as it will be once typed on. */
+const typingOn = (body, ln) => {
+  if (!ln) return body
+  const ls = body.split('\n')
+  if (ls[ln - 1] == null || ls[ln - 1].trim()) return body
+  // Among the tags that open the note: the title slide's, not a slide's line.
+  if (ls.slice(0, ln - 1).every((t) => !t.trim() || tagLine(t))) return body
+  ls[ln - 1] = 'x'
+  return ls.join('\n')
+}
 /** `format: tex` in the front matter — the note is a LaTeX document. */
 const texNote = (n) => String(n?.fields?.format || '').toLowerCase() === 'tex'
 /** The tags a body carries — and the body is the only place one lives.
@@ -322,7 +332,11 @@ const NOTE_DEF = {
       // The date the NOTE gives itself, which is about the note rather than
       // about the file — so it stands with what the note says, not with when
       // it was touched.
-      { k: 'date', label: 'date', get: (n) => n.date || '', col: { w: 106, min: 84 }, tone: 'dim' },
+      // Sorted by the day and, within a day, by when the file last changed:
+      // the list's own order is by date, and of one day's notes the one written
+      // last was anywhere among them (`version` is 19 digits, so it sorts as text).
+      { k: 'date', label: 'date', get: (n) => n.date || '', sort: (_v, _c, n) => `${n.date || ''} ${String(n.version || '').padStart(19, '0')}`,
+        col: { w: 106, min: 84 }, tone: 'dim' },
       { k: 'todo', label: tr("nt_todo"), get: (n) => (n.todo ? `${n.todo}` : n.done ? '✓' : ''), col: { w: 52, min: 40 } },
       { k: 'words', label: 'words', get: (n) => (n.words ? `${n.words}` : ''), col: { w: 58, min: 40, drop: 1040 } },
       // While searching, the line the BODY matched on is more use than the first line.
@@ -1094,6 +1108,8 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
   // built again every time the pane moves and the bookmarks are not.
   const [pins, setPins] = useState(() => pinned(id))
   const [last, setLast] = useState(() => lastEdit(id))
+  // The line the caret is on while the slides are typed in (0: elsewhere).
+  const [caretLn, setCaretLn] = useState(0)
   // Where a bookmark button is sending the editor: the line, and a nonce so
   // that pressing the same one twice goes there twice.
   const [go, setGo] = useState(null)
@@ -1876,7 +1892,10 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
       {/* Reading, the sheet carries the title and the date itself. */}
       {/* One line: the title, its tags, and the fold — a button with a word on
           it, big enough to hit — which opens the date and the file's name below. */}
-      {isDeck ? <DeckMeasure body={headed(f)} h={deckH} onPages={setPages} /> : null}
+      {/* Cut as they will be once the empty line being typed on has words in
+          it, as the editor draws them (marks.js blankHeights): Enter after
+          Enter fills the slide and goes on to the next, the slide never grows. */}
+      {isDeck ? <DeckMeasure body={typingOn(headed(f), caretLn)} h={deckH} onPages={setPages} /> : null}
       {showing != null ? <SlideShow title={f.title} cover={coverOf(f.fields)} body={headed(f)} pages={pages} h={deckH} start={showing} onClose={() => setShowing(null)} /> : null}
       <div className="nt-work">
         <div className="nt-main" style={zoom ? { '--nt-zoom': `${zoom}px` } : undefined}>
@@ -2031,6 +2050,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
             onPin={(ln) => (isDeck ? toSlide(slideOf(ln)) : marking ? setPins(togglePin(id, ln))
               : setGo({ line: ln, n: Date.now() }))}
             onEdit={(ln) => { sawEdit(id, ln); setLast(ln) }}
+            onCaretLine={isDeck ? setCaretLn : undefined}
             fileSrc={(name) => fileSrc(name, tex ? id : '')} onOpenNote={onOpenNote}
             onFiles={(file) => (
               // A zip dropped on an empty tex note is a manuscript arriving,

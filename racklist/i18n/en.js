@@ -1,5 +1,10 @@
 export default {
   rk_box_title: "Tool",
+  rk_mcp_more: (a0) => `${a0} other connection${a0 === 1 ? '' : 's'}`,
+  rk_mcp_write: "write",
+  rk_mcp_read: "read",
+  rk_mcp_none: "No MCP token reaches this project.",
+  rk_mcp_hint: "Tell an agent to find this project through this MCP connection",
   rk_box_basic: "basic",
   rk_tool_hint: "Open the tools — revert, the star",
   rk_box_fold: "Fold the tools",

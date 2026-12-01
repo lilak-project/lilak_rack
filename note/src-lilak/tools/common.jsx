@@ -1,7 +1,7 @@
 import Select from 'lilak-ui/components/Select.jsx'
 import '../strings.js'
 import { useState } from 'react'
-import { RackField, PathLine } from 'racklist'
+import { RackField, PathLine, McpRoute } from 'racklist'
 import { press } from 'racklist'
 import { tr } from 'lilak-ui/i18n.jsx'
 
@@ -20,6 +20,8 @@ function Body({ note, setNote, go, keep, where, read, slide, print, say, ask, ta
   const { pins, last, marks } = keep
   return (
     <div className="rl-rec nt-common">
+      {/* Which MCP connection reaches this project (racklist McpRoute). */}
+      <McpRoute />
       {/* Where this note is, whole, to hand an agent (get_note takes it). */}
       <PathLine kind="notes" id={note.id} />
       {/* 읽기 전용: nothing it says can be changed, by anyone, until unlocked —

@@ -78,6 +78,21 @@ describe('moving on the timeline', () => {
     expect(stretched({ startTime: '23:50', endTime: '23:59' }, clock, 60)).toEqual({})
     expect(stretched({ startTime: '23:00', endTime: '23:30' }, clock, 600)).toEqual({ endTime: '23:59' })
   })
+  it('moves a block\'s start by its upper edge: not past its end, the end written down where there was none', () => {
+    expect(stretched(r, clock, -60, 'begin')).toEqual({ startTime: '09:00' })
+    expect(stretched(r, clock, 600, 'begin')).toEqual({ startTime: '11:15' })                 // 11:30 less a quarter
+    expect(stretched({ startTime: '10:00', endTime: '' }, clock, -30, 'begin')).toEqual({ startTime: '09:30', endTime: '11:00' })
+    expect(stretched({ startTime: '00:10', endTime: '01:00' }, clock, -60, 'begin')).toEqual({ startTime: '00:00' })
+    expect(stretched(r, clock, 0, 'begin')).toEqual({})
+  })
+  it('does not pull a start back to make room: one begun at 23:50 with no end stays when dragged later', () => {
+    expect(stretched({ startTime: '23:50', endTime: '' }, clock, 15, 'begin')).toEqual({})
+    expect(stretched({ startTime: '23:50', endTime: '' }, clock, -15, 'begin')).toEqual({ startTime: '23:35', endTime: '23:59' })
+  })
+  it('leaves an end past midnight as it is when the start moves', () => {
+    expect(stretched({ startTime: '23:00', endTime: '01:00' }, clock, -60, 'begin')).toEqual({ startTime: '22:00' })
+    expect(stretched({ startTime: '23:00', endTime: '01:00' }, clock, 30, 'begin')).toEqual({ startTime: '23:30' })
+  })
   it('reads now as a clock in the zone does', () => {
     const at = new Date('2026-11-29T16:30:00Z')
     expect(nowIn('Asia/Seoul', at)).toEqual({ day: '2026-11-30', hour: 1.5 })

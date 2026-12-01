@@ -3,7 +3,9 @@ import { EditorSelection, EditorState, Prec, StateEffect, StateField } from '@co
 import { autocompletion, completionStatus, CompletionContext, pickedCompletion, startCompletion } from '@codemirror/autocomplete'
 import { keymap } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
+import { insertNewlineContinueMarkup } from '@codemirror/lang-markdown'
 import { authorsFor, choicesFor, citesFor, jobsFor, projectsFor, projText } from './marks.js'
+import { nextCell } from './tabled.js'
 
 /** In code — a fence, an indented block, a `chip`: there what is typed is what
  *  is meant, and none of the rules below turn it into something else
@@ -825,9 +827,22 @@ export const tableInput = EditorView.inputHandler.of((view, from, to, text) => {
   const row = `|${'   |'.repeat(cols)}`
   const rule = `|${' --- |'.repeat(cols)}`
   const text2 = `${row}\n${rule}\n${row}`
+  const at = line.from + m[1].length
+  // Where tables are drawn (MD, slides) the new one is drawn at once and its
+  // first cell opened: the caret waits on the line after it, made if there is
+  // none. In 원문 the caret goes into the first cell's text, as it always did.
+  if (view.dom.closest('.nt-live, .nt-slide')) {
+    const last = to >= view.state.doc.length
+    nextCell.at = { first: line.number, r: 0, c: 0 }
+    view.dispatch({
+      changes: { from: at, to, insert: text2 + (last ? '\n' : '') },
+      selection: { anchor: at + text2.length + 1 },
+    })
+    return true
+  }
   view.dispatch({
-    changes: { from: line.from + m[1].length, to, insert: text2 },
-    selection: { anchor: line.from + m[1].length + 2 },
+    changes: { from: at, to, insert: text2 },
+    selection: { anchor: at + 2 },
   })
   return true
 })
@@ -914,3 +929,32 @@ export const tableKeys = keymap.of([
     },
   },
 ])
+
+/** Enter in a list makes ONE line: the next item. The markdown keymap puts an
+ *  empty line above it as well wherever the list's first two items have one
+ *  between them (it reads the whole list as spaced out), which pushed
+ *  everything under the caret two lines for one key. Its change is taken as it
+ *  is, less that empty line. */
+// Above markdown's own Enter (`markdown()` adds it at Prec.high), after listKeys.
+export const listEnter = Prec.highest(keymap.of([{
+  key: 'Enter',
+  run: ({ state, dispatch }) => insertNewlineContinueMarkup({
+    state,
+    dispatch: (tr) => {
+      const changes = [], cuts = []
+      tr.changes.iterChanges((fromA, toA, fromB, _toB, text) => {
+        const insert = text.toString()
+        const blank = /^\n[ \t>]*(?=\n[ \t>]*\S)/.exec(insert)?.[0].length || 0
+        if (blank) cuts.push({ at: fromB, len: blank })
+        changes.push({ from: fromA, to: toA, insert: insert.slice(blank) })
+      })
+      if (!cuts.length) return dispatch(tr)
+      const moved = (pos) => pos - cuts.reduce((n, c) => n + (c.at < pos ? c.len : 0), 0)
+      dispatch(state.update({
+        changes,
+        selection: EditorSelection.create(tr.selection.ranges.map((r) => EditorSelection.cursor(moved(r.head))), tr.selection.mainIndex),
+        scrollIntoView: true, userEvent: 'input',
+      }))
+    },
+  }),
+}]))
