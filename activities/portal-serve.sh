@@ -32,4 +32,4 @@ fi
 [ -f "$DIST/index.html" ] || DIST="$ROOT_DIR/dist"   # no build of its own yet: serve the live one
 cd "$ROOT_DIR/backend"
 ACADEMIC_ACTIVITIES_DATA_DIR="${PORTAL_PROJECT_DATA:-$ROOT_DIR/data}" ACADEMIC_ACTIVITIES_DIST_DIR="$DIST" \
-  exec "$STACK/service_manager/.venv/bin/python" -m uvicorn main:app --host 127.0.0.1 --port "$PORT"
+  exec "${PORTAL_PYTHON:-$STACK/service_manager/.venv/bin/python}" -m uvicorn main:app --host 127.0.0.1 --port "$PORT"
