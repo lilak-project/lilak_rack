@@ -106,7 +106,7 @@ function Body({ note, edit, files, seeFiles, say, go, tex }) {
   // would be `undefined[0]`, and the whole page goes to the error screen for
   // the sake of a button that should simply have done nothing.
   const step = GAL[Math.min(Math.max(z, 0), GAL.length - 1)]
-  const src = (x) => fileSrc(x.name, note.tex ? note.id : '')
+  const src = (x) => fileSrc(x.name, note.id)
   const all = Array.isArray(files) ? files : []
   // A markdown note's folder is the vault's: only what this note embeds is
   // its own. A tex note's folder IS its own, all of it.

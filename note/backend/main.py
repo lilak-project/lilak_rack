@@ -18,6 +18,7 @@ current note, rather than overwriting someone's paragraph.
 import array
 import difflib
 import io
+import json
 import os
 import re
 import secrets
@@ -34,7 +35,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from collections import OrderedDict
 from typing import Any, Optional
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import yaml
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
@@ -387,14 +388,23 @@ def _ticket(note_id: str) -> str:
     return t
 
 
+def _same(name: str) -> str:
+    """A file name as compared, not as written: `my%20pic.png`, `my pic.png`, a
+    decomposed `한` and a composed one, `A.PNG` and `a.png` (one file on a Mac)
+    are the same file to the question "is it used"."""
+    return unicodedata.normalize("NFC", unquote(name.strip())).casefold()
+
+
+def _names_in(text: str) -> set:
+    return {n.strip() for n in re.findall(r"!\[\[([^\]\n|]+)", text) + re.findall(r"!\[[^\]\n]*\]\(([^)\s]+)\)", text)}
+
+
 def _note_files(note_id: str) -> set:
     """The files this note shows: what a print ticket may read, and no more —
     it used to open the whole files folder, every other note's pictures and
     recordings with it."""
     p = _path(note_id)
-    text = _read(p)["body"] if p.is_file() else ""
-    names = re.findall(r"!\[\[([^\]\n|]+)", text) + re.findall(r"!\[[^\]\n]*\]\(([^)\s]+)\)", text)
-    return {n.strip() for n in names}
+    return _names_in(_read(p)["body"] if p.is_file() else "")
 
 
 def _ticket_for(t: str) -> Optional[str]:
@@ -1122,6 +1132,14 @@ def delete_note(note_id: str, me: dict = Depends(signed_in)) -> dict:
                                    "text": p.read_text(encoding="utf-8")},
                 me.get("email") or me.get("username") or "")
         p.unlink()
+        # Its folder waits beside it, hidden (a dot), until it is brought back.
+        d = _files(note_id)
+        if d.is_dir():
+            gone = NOTES / ".bin" / note_id
+            if gone.exists():
+                shutil.rmtree(gone)
+            gone.parent.mkdir(parents=True, exist_ok=True)
+            d.rename(gone)
     return {"ok": True, "id": note_id}
 
 
@@ -1134,6 +1152,9 @@ def _restore(key: str, rid: str, entry: dict, me: dict) -> dict:
     if p.exists():
         raise HTTPException(409, "같은 이름의 노트가 이미 있습니다.")
     p.write_text(entry.get("text") or "", encoding="utf-8")
+    gone, d = NOTES / ".bin" / rid, _files(rid)
+    if gone.is_dir() and not d.exists():
+        gone.rename(d)
     return {"ok": True, "id": rid}
 
 
@@ -1288,22 +1309,24 @@ def search(q: str = "", _: dict = Depends(signed_in)) -> dict:
 
 
 def _files(note: str = "") -> Path:
-    """Where a note's files live.
+    """Where a note's files live: `notes/<note>/`, beside `notes/<note>.md`
+    (2026-12-02 — each note keeps what it shows, and goes with it).
 
-    A markdown note shares the project's files folder: that folder is a vault,
-    `![[a.png]]` names one file in it, and two notes showing the same picture
-    should be showing the same file.
-
-    A tex note gets a folder of its own (`files/<note>/`), with the shape a
-    manuscript has — `img/`, `section/`, `style/`, the `.bib` at the top — and
-    the compile copies the whole tree around `main.tex`. Its own, because two
-    papers that each have an `img/fig1.pdf` must not be one file.
+    A tex note's folder has the shape a manuscript has — `img/`, `section/`,
+    `style/`, the `.bib` at the top — and the compile copies the whole tree
+    around `main.tex`. `files/` is what came before: one folder every markdown
+    note shared, still read (`get_file`) for what has not been moved.
     """
     if not note:
         return FILES
     if "/" in note or "\\" in note or note.startswith("."):
         raise HTTPException(400, "잘못된 노트 이름입니다.")
-    return FILES / note
+    return NOTES / note
+
+
+def _is_tex(note: str) -> bool:
+    p = _path(note)
+    return p.is_file() and str(_split(p.read_text(encoding="utf-8"))[0].get("format", "")).lower() == "tex"
 
 
 @app.get("/api/files")
@@ -1330,6 +1353,76 @@ def list_files(note: str = "", _: dict = Depends(signed_in)) -> dict:
     return {"files": out}
 
 
+def _unused() -> list:
+    """Files no note shows: a picture put in and taken out again leaves its
+    file behind. In a note's folder, one its own text does not name (nor
+    another note's, as `note/name`); in the old shared `files/`, one no note
+    names. A tex note's folder is a manuscript, read by the compile, not by
+    `![[…]]` — it is left alone. The portal's tidy asks about these."""
+    named, tex, mine_of = set(), set(), {}
+    for p in NOTES.glob("*.md"):
+        mine_of[p.stem] = {_same(n) for n in _note_files(p.stem)}
+        named |= mine_of[p.stem]
+        if _is_tex(p.stem):
+            tex.add(p.stem)
+    # A note in the trash still owns what it shows: it may be brought back.
+    for f in (BIN.dir / "notes").glob("*.json"):
+        try:
+            e = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        rid = str((e.get("record") or {}).get("id") or "")
+        got = {_same(n) for n in _names_in(e.get("text") or "")}
+        named |= got
+        mine_of[rid] = mine_of.get(rid, set()) | got
+    out = []
+    for d in sorted(NOTES.iterdir()):
+        if not d.is_dir() or d.name.startswith(".") or d.name in tex:
+            continue
+        mine = mine_of.get(d.name, set())
+        for f in sorted(d.rglob("*")):
+            rel = f.relative_to(d).as_posix()
+            if f.is_file() and not f.name.startswith(".") and _same(rel) not in mine and _same(f"{d.name}/{rel}") not in named:
+                out.append({"note": d.name, "name": rel, "bytes": f.stat().st_size})
+    if FILES.is_dir():
+        for f in sorted(FILES.iterdir()):
+            if f.is_file() and not f.name.startswith(".") and _same(f.name) not in named:
+                out.append({"note": "", "name": f.name, "bytes": f.stat().st_size})
+    return out
+
+
+@app.get("/api/files/unused")
+def unused_files(_: dict = Depends(signed_in)) -> dict:
+    return {"files": _unused()}
+
+
+class Unused(BaseModel):
+    files: list   # [{note, name}] — as /api/files/unused gave them
+
+
+@app.post("/api/files/unused/delete")
+def drop_unused(body: Unused, _: dict = Depends(signed_in)) -> dict:
+    """Delete what is STILL unused of what was asked: a file a note has named
+    since the question was put is kept. Gone to `.bin/files/<date>/` beside
+    the notes, not erased — a person can still fish one out.
+    ponytail: nothing empties `.bin/.files`; prune by date if it grows."""
+    still = {(u["note"], u["name"]) for u in _unused()}
+    bin_ = NOTES / ".bin" / ".files" / date.today().isoformat()     # dotted: no note id can be it
+    gone = []
+    for x in body.files:
+        key = (str(x.get("note") or ""), str(x.get("name") or ""))
+        if key not in still:
+            continue
+        src = (_files(key[0]) if key[0] else FILES) / key[1]
+        if ".." in key[1].split("/") or not src.is_file():
+            continue
+        dst = bin_ / (key[0] or "_files") / key[1]
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        src.rename(dst)
+        gone.append({"note": key[0], "name": key[1]})
+    return {"deleted": gone}
+
+
 @app.get("/api/file/{name:path}")
 def get_file(name: str, note: str = "", me: dict = Depends(reader)):
     """A file a note embeds — `![[name.png]]` in a markdown note, which is
@@ -1344,12 +1437,25 @@ def get_file(name: str, note: str = "", me: dict = Depends(reader)):
         raise HTTPException(400, "잘못된 파일 이름입니다.")
     if me.get("ticket") and name not in _note_files(me["ticket"]):
         raise HTTPException(404, "그 파일이 없습니다.")
-    root = FILES.resolve()
-    for base in ([_files(note), FILES] if note else [FILES]):
-        p = (base / name).resolve()
-        if p.is_relative_to(root) and p.is_file():
-            return serve_file(p)          # nothing it holds runs at the portal's address
+    for p in _file_at(name, note):
+        return serve_file(p)          # nothing it holds runs at the portal's address
     raise HTTPException(404, "그 파일이 없습니다.")
+
+
+def _file_at(name: str, note: str = ""):
+    """Where `name` is, first found: the note's own folder; `other/a.png` in
+    note `other`'s folder (a picture line copied from it); then the old shared
+    `files/` (and a tex note's old `files/<note>/`). Only a file inside a note's
+    folder or `files/` — never a note itself, nor out by a symlink."""
+    head, _, rest = name.partition("/")
+    tries = ([_files(note) / name] if note else []) \
+        + ([NOTES / head / rest] if rest and not head.startswith(".") else []) \
+        + ([FILES / note / name] if note else []) + [FILES / name]
+    notes, files = NOTES.resolve(), FILES.resolve()
+    for t in tries:
+        p = t.resolve()
+        if p.is_file() and ((p.is_relative_to(notes) and p.parent != notes) or p.is_relative_to(files)):
+            yield p
 
 
 def _pdf_at(note_id: str) -> str:
@@ -1485,10 +1591,11 @@ async def put_file(f: UploadFile = File(...), note: str = "", replace: bool = Fa
     name = _slug(Path(f.filename or "file").name) or "file"
     # `\includegraphics{img/drop test.png}` is a fight nobody wins. A vault
     # keeps the name it was given; a manuscript gets one LaTeX can write.
-    if note:
+    tex = bool(note) and _is_tex(note)
+    if tex:
         name = re.sub(r"\s+", "-", name)
     stem, ext = os.path.splitext(name)
-    sub = TEX_DIRS.get(ext.lower(), "") if note else ""
+    sub = TEX_DIRS.get(ext.lower(), "") if tex else ""
     folder = _files(note) / sub
     folder.mkdir(parents=True, exist_ok=True)
     n = 1
@@ -1622,33 +1729,38 @@ def record_ready(_: dict = Depends(signed_in)) -> dict:
 REC_MAX = 512 << 20
 
 
-def _rec(name: str) -> Path:
+def _rec(name: str, note: str = "") -> Path:
+    """A recording: in its note's folder, or (an older one) in `files/`."""
     if not REC_NAME.match(name):
         raise HTTPException(400, "녹음 파일이 아닙니다.")
-    p = FILES / name
+    p = _files(note) / name if note else FILES / name
+    if note and not p.is_file():
+        p = FILES / name
     if not p.is_file():
         raise HTTPException(404, "그 녹음이 없습니다.")
     return p
 
 
 @app.post("/api/record/begin")
-def record_begin(ext: str = ".webm", _: dict = Depends(signed_in)) -> dict:
+def record_begin(ext: str = ".webm", note: str = "", _: dict = Depends(signed_in)) -> dict:
     """A name for a recording about to begin, its file made (empty) so the
-    name is taken. The page writes it into the note before a word is said."""
+    name is taken — in the note's own folder. The page writes it into the note
+    before a word is said."""
     ext = ext if ext in REC_KINDS else ".webm"
-    FILES.mkdir(parents=True, exist_ok=True)
+    folder = _files(note)
+    folder.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     name, n = f"rec-{stamp}{ext}", 1
-    while (FILES / name).exists():
+    while (folder / name).exists():
         name, n = f"rec-{stamp}-{n}{ext}", n + 1
-    (FILES / name).touch()
+    (folder / name).touch()
     return {"name": name}
 
 
 @app.post("/api/record/chunk/{name}")
-async def record_chunk(name: str, request: Request, _: dict = Depends(signed_in)) -> dict:
+async def record_chunk(name: str, request: Request, note: str = "", _: dict = Depends(signed_in)) -> dict:
     """The next seconds of it, in order, on the end of the file."""
-    p = _rec(name)
+    p = _rec(name, note)
     raw = await request.body()
     if p.stat().st_size + len(raw) > REC_MAX:
         raise HTTPException(413, "녹음이 너무 깁니다.")
@@ -1658,11 +1770,11 @@ async def record_chunk(name: str, request: Request, _: dict = Depends(signed_in)
 
 
 @app.post("/api/record/finish/{name}")
-def record_finish(name: str, _: dict = Depends(signed_in)) -> dict:
+def record_finish(name: str, note: str = "", _: dict = Depends(signed_in)) -> dict:
     """The recording, ended. A browser's recording does not say how long it is
     (it did not know until it stopped), so a player cannot seek in it: copied
     once through ffmpeg, it does."""
-    p = _rec(name)
+    p = _rec(name, note)
     ffmpeg = _tool("ffmpeg")
     if ffmpeg and p.stat().st_size:
         fixed = p.with_name(f".fix-{p.name}")
@@ -1702,9 +1814,11 @@ def record_live(f: UploadFile = File(...), lang: str = Form("auto"), prompt: str
 
 
 @app.delete("/api/record/{name}")
-def drop_record(name: str, _: dict = Depends(signed_in)) -> dict:
+def drop_record(name: str, note: str = "", _: dict = Depends(signed_in)) -> dict:
     if not REC_NAME.match(name):
         raise HTTPException(400, "녹음 파일이 아닙니다.")
+    if note:
+        (_files(note) / name).unlink(missing_ok=True)
     (FILES / name).unlink(missing_ok=True)
     return {"ok": True}
 

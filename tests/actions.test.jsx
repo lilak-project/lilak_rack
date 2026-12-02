@@ -31,6 +31,8 @@ describe('the record head', () => {
     expect(head({ onClose: () => {}, tool: { on: true, onPress: () => {} } })).toMatch(/rl-btn on"[^>]*>tool/)
     // nothing to put in a toolbox: no tool button
     expect(head({ onClose: () => {} })).not.toMatch(/>tool</)
+    // tool, close and delete sit in one group, so they wrap together
+    expect(auto).toMatch(/class="rl-acts-end"><button[^>]*>tool<\/button><button[^>]*>close<\/button><button[^>]*>delete<\/button><\/span>/)
     const draft = head({ draft: true, onCancel: () => {} })
     expect(draft.indexOf('rl-sp')).toBeLessThan(draft.indexOf('>cancel<'))
   })

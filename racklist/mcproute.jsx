@@ -37,7 +37,7 @@ export function McpRoute({ svc = PORTAL_SERVICE.name, proj = PORTAL_PROJECT, fie
     <div className="rl-mcp">
       <div className="rl-mcp-line">
         <input ref={box} className="rl-agentline" readOnly value={line} title={`${line}\n${got.url || ''}`} onFocus={(e) => e.target.select()} />
-        <button type="button" className="rl-btn rl-swap" onClick={copy}>{tr(done ? 'rk_copied' : 'rk_copy')}</button>
+        <button type="button" className="rl-btn rl-swap rl-copy" title={tr(done ? 'rk_copied' : 'rk_copy')} onClick={copy}>{done ? '✓' : tr('rk_copy')}</button>
       </div>
       {rest.length > 0 && (
         <details className="rl-mcp-more">

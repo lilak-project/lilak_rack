@@ -45,9 +45,10 @@ assert [m.group(1) for m in TAG_RE.finditer(_no_code("#a\n```\n#b\n#c"))] == ["a
 assert [m.group(1) for m in TAG_RE.finditer(_no_code("  ```\n#in\n  ```\n#out"))] == ["out"]
 
 
-# A markdown note shares the vault's one folder; a tex note gets its own.
+# Each note keeps its files beside it, `notes/<note>/`; `files/` is the old shared one.
+from backend.main import NOTES as _NN   # noqa: E402
 assert _files() == FILES
-assert _files("2026-10-31-paper") == FILES / "2026-10-31-paper"
+assert _files("2026-10-31-paper") == _NN / "2026-10-31-paper"
 
 for bad in ("..", "../..", "a/b", "a\\b", ".hidden", "../../etc"):
     try:
@@ -129,8 +130,8 @@ from backend.main import NOTES as _N, list_files   # noqa: E402
 _N.mkdir(parents=True, exist_ok=True)
 FILES.mkdir(parents=True, exist_ok=True)
 (_N / "a-paper.md").write_text("---\ntitle: p\n---\n", encoding="utf-8")
-(FILES / "a-paper" / "img").mkdir(parents=True, exist_ok=True)
-(FILES / "a-paper" / "img" / "fig1.png").write_bytes(b"x")
+(_N / "a-paper" / "img").mkdir(parents=True, exist_ok=True)
+(_N / "a-paper" / "img" / "fig1.png").write_bytes(b"x")
 (FILES / "shared.png").write_bytes(b"y")
 _shared = [f["name"] for f in list_files("", {})["files"]]
 assert "shared.png" in _shared, _shared
@@ -138,6 +139,77 @@ assert not any(n.startswith("a-paper/") for n in _shared), _shared
 # The paper's own folder still shows the paper's own files.
 assert [f["name"] for f in list_files("a-paper", {})["files"]] == ["img/fig1.png"]
 (_N / "a-paper.md").unlink()
+
+# ── per-note folders: found, copied lines, unused, delete and restore ─────
+from backend.main import _file_at, _unused, drop_unused, Unused   # noqa: E402
+(_N / "ha.md").write_text("---\ntitle: ha\n---\n![[a.png|440]]\n", encoding="utf-8")
+(_N / "ho.md").write_text("---\ntitle: ho\n---\n![[ha/b.png]]\n![[old.png]]\n", encoding="utf-8")
+(_N / "ha").mkdir(exist_ok=True)
+for _x in ("a.png", "b.png", "c.png"):
+    (_N / "ha" / _x).write_bytes(b"p")
+(FILES / "old.png").write_bytes(b"o")
+(FILES / "stray.png").write_bytes(b"s")
+assert next(_file_at("a.png", "ha")) == (_N / "ha" / "a.png").resolve()
+assert next(_file_at("ha/b.png", "ho")) == (_N / "ha" / "b.png").resolve()     # a line copied from ha
+assert next(_file_at("old.png", "ho")) == (FILES / "old.png").resolve()        # not moved yet
+assert not list(_file_at("../ha.md", "ho")) and not list(_file_at("x/../../ha.md"))
+_un = {(u["note"], u["name"]) for u in _unused()}
+assert ("ha", "c.png") in _un and ("", "stray.png") in _un, _un
+assert ("ha", "a.png") not in _un and ("ha", "b.png") not in _un and ("", "old.png") not in _un, _un
+assert drop_unused(Unused(files=[{"note": "ha", "name": "c.png"}, {"note": "ha", "name": "a.png"}]), {})["deleted"] \
+    == [{"note": "ha", "name": "c.png"}]                                          # a.png is used: kept
+assert not (_N / "ha" / "c.png").exists() and (_N / "ha" / "a.png").exists()
+delete_note("ha", {"email": "kim@x"})
+assert not (_N / "ha").exists() and (_N / ".bin" / "ha" / "a.png").exists()
+_restore("notes", "ha", {"text": "x"}, {})
+assert (_N / "ha" / "a.png").exists()
+for _x in ("ha.md", "ho.md"):
+    (_N / _x).unlink()
+from backend.main import record_begin, _rec, drop_record   # noqa: E402
+_rn = record_begin(".webm", "ha", {})["name"]
+assert (_N / "ha" / _rn).is_file() and _rec(_rn, "ha") == _N / "ha" / _rn
+drop_record(_rn, "ha", {})
+assert not (_N / "ha" / _rn).exists()
+# A1: a note called "files" in the trash does not take the unused-file keep with it.
+(_N / "keep.md").write_text("---\ntitle: k\n---\nx\n", encoding="utf-8")
+(_N / "keep").mkdir(exist_ok=True)
+(_N / "keep" / "z.png").write_bytes(b"z")
+drop_unused(Unused(files=[{"note": "keep", "name": "z.png"}]), {})
+(_N / "files.md").write_text("---\ntitle: f\n---\nx\n", encoding="utf-8")
+(_N / "files").mkdir(exist_ok=True)
+delete_note("files", {"email": "kim@x"})
+assert any((_N / ".bin" / ".files").rglob("z.png")), "the keep went with the note"
+BIN.drop("notes", "files")
+(_N / "keep.md").unlink()
+# A2: one file however its name is spelled.
+import unicodedata as _ud   # noqa: E402
+(_N / "sp.md").write_text("---\ntitle: s\n---\n![](my%20pic.png) ![[A.PNG]] ![[" + _ud.normalize("NFD", "한글.png") + "]]\n", encoding="utf-8")
+(_N / "sp").mkdir(exist_ok=True)
+for _x in ("my pic.png", "a.png", _ud.normalize("NFC", "한글.png")):
+    (_N / "sp" / _x).write_bytes(b"s")
+assert not [u for u in _unused() if u["note"] == "sp"], _unused()
+(_N / "sp.md").unlink()
+# A3: a note in the trash still owns its pictures.
+(_N / "tr.md").write_text("---\ntitle: t\n---\n![[t.png]]\n", encoding="utf-8")
+(FILES / "t.png").write_bytes(b"t")
+delete_note("tr", {"email": "kim@x"})
+assert ("", "t.png") not in {(u["note"], u["name"]) for u in _unused()}
+BIN.drop("notes", "tr")
+assert ("", "t.png") in {(u["note"], u["name"]) for u in _unused()}
+# A4: split-files.py moves what a note shows and leaves what none does.
+import subprocess as _sp   # noqa: E402
+_pj = Path(tempfile.mkdtemp(prefix="split-")) / "data" / "note" / "projects" / "p"
+(_pj / "notes").mkdir(parents=True)
+(_pj / "files" / "orphan-tex").mkdir(parents=True)
+(_pj / "notes" / "n.md").write_text("![](my%20pic.png)\n", encoding="utf-8")
+(_pj / "files" / "my pic.png").write_bytes(b"m")
+(_pj / "files" / "stray.png").write_bytes(b"s")
+(_pj / "files" / "orphan-tex" / "a.tex").write_text("x")
+_sp.run([sys.executable, str(Path(__file__).resolve().parents[1] / "scripts" / "split-files.py"), "--apply", str(_pj)],
+        check=True, capture_output=True)
+assert (_pj / "notes" / "n" / "my pic.png").is_file()
+assert (_pj / "files" / "stray.png").is_file() and (_pj / "files" / "orphan-tex" / "a.tex").is_file()
+print("note folders ok")
 
 # Two "+new" at once: both notes are made, under different names, and both
 # saves land (each writer its own .tmp).

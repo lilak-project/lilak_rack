@@ -1,7 +1,7 @@
 import '../strings.js'
 import { useEffect, useState } from 'react'
 import Select from 'lilak-ui/components/Select.jsx'
-import { api, fileSrc } from '../api.js'
+import { api, fileSrc, noteQ } from '../api.js'
 import { LANGS, askReady, keepFile, setKeepFile, setLang, start, stop, useRecording } from '../recorder.js'
 import { press } from 'racklist'
 import { tr } from 'lilak-ui/i18n.jsx'
@@ -52,7 +52,7 @@ function Body({ note, setNote, say }) {
 
   async function drop(name) {
     setSure('')
-    const res = await api(`/record/${encodeURIComponent(name)}`, { method: 'DELETE' }).catch(() => null)
+    const res = await api(`/record/${encodeURIComponent(name)}${noteQ(note.id)}`, { method: 'DELETE' }).catch(() => null)
     if (!res?.ok) { say(tr('nt_rec_del_failed')); return }
     // The line it stood on goes with it; the words written from it stay.
     const at = new RegExp(`^[ \\t]*!\\[\\[${escape(name)}\\]\\][ \\t]*\\n?|!\\[\\[${escape(name)}\\]\\]`, 'm')
@@ -89,7 +89,7 @@ function Body({ note, setNote, say }) {
       {mine.map((name) => (
         <div key={name} className="nt-rec-item">
           <span className="rl-mono rl-hint">{name}</span>
-          <audio controls preload="none" src={fileSrc(name)} />
+          <audio controls preload="none" src={fileSrc(name, note.id)} />
           {sure === name
             ? <button type="button" className="rl-btn rl-danger" {...press(() => drop(name))}>{tr('nt_rec_del_sure')}</button>
             : <button type="button" className="rl-btn" {...press(() => setSure(name))}>{tr('nt_rec_del')}</button>}

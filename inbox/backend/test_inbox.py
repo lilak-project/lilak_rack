@@ -443,6 +443,31 @@ class Kinds(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         self.assertIn(("POST", "/pp/authors/authors/api/records/delete", {"key": "authors", "id": "a1"}), self.calls)
 
+    def test_unused_files_go_to_the_notes_bin_only_while_still_unused(self):
+        moved = []
+
+        def fake(auth, method, path, body=None):
+            self.calls.append((method, path, body))
+            return {"deleted": list(moved)}
+        ap.call = fake
+        with main.DOC.lock:
+            d = main.DOC.read()
+            main.DOC.write({**d, "inbox": d["inbox"] + [
+                {"id": "fd", "target": "file_delete", "status": "waiting", "title": "n1 · 쓰지 않는 파일 2개",
+                 "noteId": "n1", "destProj": "note", "files": [{"name": "a.png", "bytes": 2048}, {"name": "b.png", "bytes": 10}]}]},
+                replaces=d)
+        card = next(x for x in self.c.get("/api/pending").json()["items"] if x["id"] == "fd")
+        self.assertEqual((card["actions"], card["goes"]), (["trash", "hold", "discard"], "note/note"))
+        sec = self.c.get("/api/inbox/fd").json()["sections"][0]
+        self.assertEqual((sec["k"], sec["text"]), ("moves", "a.png  (2.0 KB)\nb.png  (10 B)"))
+        self.assertEqual(self.c.post("/api/inbox/fd/decide", json={"action": "trash"}).status_code, 502)   # all named since
+        moved.append({"note": "n1", "name": "a.png"})
+        r = self.c.post("/api/inbox/fd/decide", json={"action": "trash"})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIn(("POST", "/pp/note/note/api/files/unused/delete",
+                       {"files": [{"note": "n1", "name": "a.png"}, {"note": "n1", "name": "b.png"}]}), self.calls)
+        self.assertEqual(self.status("fd")["made"]["label"], ".bin 으로 1개")
+
     def test_tags_are_added_to_the_picked_items_keeping_what_they_had(self):
         d = self.c.get("/api/inbox/tg").json()["sections"][0]
         self.assertEqual((d["k"], d["pick"], [r["add"] for r in d["rows"]]), ("items", True, [["stark", "ELARK"], ["ELARK"]]))

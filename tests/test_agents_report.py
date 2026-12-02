@@ -142,12 +142,13 @@ def app_records():
         "spawnedFrom": {"sessionId": "local_p1"}, "postTurnSummary": {"status_category": "review_ready"},
         "postTurnSummaryFor": "old", "lastAssistantUuid": "new"}))
     (root / "local_x1.json").write_text(json.dumps({"sessionId": "local_x1", "cliSessionId": "gone-0001", "isArchived": True}))
-    found = {a["app"]: a for a in apps.read(root.parent.parent, now=datetime.fromtimestamp(1795900000, timezone.utc))}
+    now = datetime.fromtimestamp(1795900000, timezone.utc)   # one clock for the read and the fold: the real one prunes these
+    found = {a["app"]: a for a in apps.read(root.parent.parent, now=now)}
     assert set(found) == {"local_p1", "local_k1"}, found                    # archived left out
     assert "SECRET" not in json.dumps(found, ensure_ascii=False)
     assert found["local_p1"]["talks"] == {"local_k1": 2} and found["local_p1"]["cat"] == "blocked"
     assert found["local_k1"]["cat"] == "" and found["local_k1"]["parent"] == "local_p1"   # stale summary dropped
-    agents.fold_apps(list(found.values()))
+    agents.fold_apps(list(found.values()), now=now)
     rec = lambda sid: next(r for r in agents.DOC.read()["sessions"] if r["id"] == sid)  # noqa: E731
     q, k = rec("sess-q-00002"), rec("new-cli-0001")
     assert q["app"] == "local_p1" and q["title"] == "부모" and q["needs"] == "A로 갈지 정하기" and q["seen"] is False

@@ -119,17 +119,21 @@ export function RackActions({
       {hint && <span className="rl-hint">{hint}</span>}
       <span className="rl-sp" />
       {onClose ? after : null}
-      {toolBtn}
-      {onClose ? close() : onCancel ? <button type="button" className="rl-btn" onClick={onCancel}>cancel</button> : null}
-      {onDelete && (sure ? (
-        <>
-          {deleteWarn && <span className="rl-warn">{deleteWarn}</span>}
-          <button type="button" className="rl-btn rl-danger" onClick={onDelete}>{tr("rk_really_delete")}</button>
-          <button type="button" className="rl-btn" onClick={() => setSure(false)}>{tr("rk_cancel")}</button>
-        </>
-      ) : (
-        <button type="button" className="rl-btn rl-danger" onClick={() => setSure(true)}>delete</button>
-      ))}
+      {/* tool · the way out · delete: one group that never comes apart — when the
+          bar is too narrow it goes down to a line of its own whole, kept right. */}
+      <span className="rl-acts-end">
+        {toolBtn}
+        {onClose ? close() : onCancel ? <button type="button" className="rl-btn" onClick={onCancel}>cancel</button> : null}
+        {onDelete && (sure ? (
+          <>
+            {deleteWarn && <span className="rl-warn">{deleteWarn}</span>}
+            <button type="button" className="rl-btn rl-danger" onClick={onDelete}>{tr("rk_really_delete")}</button>
+            <button type="button" className="rl-btn" onClick={() => setSure(false)}>{tr("rk_cancel")}</button>
+          </>
+        ) : (
+          <button type="button" className="rl-btn rl-danger" onClick={() => setSure(true)}>delete</button>
+        ))}
+      </span>
       {own && boxOpen && (
         <RackToolbox anchor={anchor} kit={BASIC} at={BASIC[0]} onPick={() => {}} onShut={() => setBoxOpen(false)} onPush={push}
           ctx={{ onRevert: onRevert && (() => onRevert()), revertTitle, box }} />

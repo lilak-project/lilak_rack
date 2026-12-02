@@ -1,7 +1,7 @@
 import Select from 'lilak-ui/components/Select.jsx'
 import '../strings.js'
 import { useState } from 'react'
-import { RackField, PathLine, McpRoute } from 'racklist'
+import { RackField, PathLine, McpRoute, RackStar } from 'racklist'
 import { press } from 'racklist'
 import { tr } from 'lilak-ui/i18n.jsx'
 
@@ -38,8 +38,11 @@ function Body({ note, setNote, go, keep, where, read, slide, print, say, ask, ta
       </RackField>
       {/* ★ and revert: out of the bar, here (every rack's, 2026-11-30). */}
       <RackField label="★">
-        <button type="button" className={`rl-btn${star.on ? ' on' : ''}`} aria-pressed={star.on} disabled={lock.on}
-          title={tr(star.on ? "nt_star_off" : "nt_star_on")} {...press(() => star.set(!star.on))}>{star.on ? '★' : '☆'}</button>
+        {/* the yellow star every rack service and toolbox wears */}
+        <div className="rl-box-line">
+          <RackStar on={star.on} onToggle={() => { if (!lock.on) star.set(!star.on) }} />
+          <span className="rl-hint">{tr(star.on ? 'rk_fav_remove' : 'rk_fav_add')}</span>
+        </div>
       </RackField>
       <RackField label={tr("nt_revert")}>
         <button type="button" className="rl-btn" disabled={!back.can} {...press(back.run)}>revert</button>

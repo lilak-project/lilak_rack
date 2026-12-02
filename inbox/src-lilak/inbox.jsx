@@ -88,9 +88,10 @@ export function makes(r, projects) {
   return { title: String(r.title || '').trim(),
     text: `${all}\n\n${String(r.body || '').trim()}\n${from ? `\n출처: ${from}\n` : ''}` }
 }
-const isDelete = (r) => r.target === 'note_delete' || r.target === 'record_delete'
+const isDelete = (r) => r.target === 'note_delete' || r.target === 'record_delete' || r.target === 'file_delete'
 const missing = (r, out) => (r.target === 'note_delete' ? (r.noteId ? '' : tr('ib_need_note_id'))
   : r.target === 'record_delete' ? (r.svc && r.key && r.recordId ? '' : tr('ib_need_record'))
+  : r.target === 'file_delete' ? ((r.files || []).length ? '' : tr('ib_need_files'))
   : r.target === 'tags' ? (tagItems(r).length ? '' : tr('ib_need_tags'))
   : r.target === 'job'
   ? (!out.job.recipe || !out.job.project || !jobParams(r) ? tr('ib_need_job') : '')
@@ -112,6 +113,8 @@ export function MakesField({ rec: r }) {
         ? `${tr('ib_trash')}: ${r.title || r.noteId}\n${String(r.excerpt || '').trim() || '—'}`
         : r.target === 'record_delete'
         ? `${tr('ib_trash')}: ${r.svc}/${r.destProj || ''} · ${r.key}\n${JSON.stringify(r.snapshot || {}, null, 1)}`
+        : r.target === 'file_delete'
+        ? `${tr('ib_file_bin')}: ${r.destProj || ''} · ${r.noteId || 'files/'}\n${(r.files || []).map((f) => `${f.name}  (${f.bytes} B)`).join('\n')}`
         : tagItems(r).map((it) => `${it.title || it.id}  (${it.service}/${it.project || ''})  ${it.add.map((a) => `#${String(a).replace(/^#/, '')}`).join(' ')}`).join('\n')}</div>
     )
   }

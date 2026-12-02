@@ -220,6 +220,13 @@ function markupAt(view, dom, want) {
 /** How much smaller than the page a slide is drawn in this pane (SourceArea
  *  `--nt-k`), 1 everywhere else. A written width means the page's pixels. */
 const zoomOf = (view) => parseFloat(view.dom.parentElement?.style.getPropertyValue('--nt-k')) || 1
+/** Half the column, less the gap between two: what `1/2` writes, and what a
+ *  picture pasted or dropped in starts at. */
+export const halfWidth = (view) => {
+  const c = view.contentDOM, cs = getComputedStyle(c)
+  const col = (c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / zoomOf(view)
+  return Math.max(40, Math.floor((col - 20) / 2))
+}
 
 /** The width (page px) a picture can have and still stand on its slide with
  *  everything above it there — back to the title (`#` line) or the slide's
@@ -334,14 +341,33 @@ class FenceLabel extends WidgetType {
 }
 
 class HeadNo extends WidgetType {
-  constructor(no) { super(); this.no = no }
-  eq(other) { return other.no === this.no }
+  // `typed`: the caret is on the line — the number keeps its room, unseen, and
+  // the `#`s are drawn in it instead (note.css nt-cm-hmark), so the words of
+  // the heading stay where they were.
+  constructor(no, typed = false) { super(); this.no = no; this.typed = typed }
+  eq(other) { return other.no === this.no && other.typed === this.typed }
   toDOM() {
     const el = document.createElement('span')
-    el.className = 'nt-cm-headno'
+    el.className = `nt-cm-headno${this.typed ? ' nt-cm-headno-typed' : ''}`
     el.textContent = this.no
     return el
   }
+}
+
+/** A locked note's picture: its number alone, where the bar would be — the
+ *  show writes it there too, and a locked note is often one being presented. */
+class FigNum extends WidgetType {
+  constructor(n) { super(); this.n = n }
+  eq(other) { return other.n === this.n }
+  toDOM() {
+    const bar = document.createElement('span')
+    bar.className = 'nt-fig-bar nt-fig-only'
+    const el = bar.appendChild(document.createElement('span'))
+    el.className = 'nt-fig-c nt-fig-n'
+    el.textContent = tr('nt_fig_n', this.n)
+    return bar
+  }
+  ignoreEvent() { return true }
 }
 
 class Bar extends WidgetType {
@@ -429,11 +455,7 @@ class Bar extends WidgetType {
     button('nt-fig-fit', tr('nt_img_auto'), tr('nt_img_auto_hint'), () => write(slideFit(view, bar, this.markup)))
     // Half the column, less the gap between two: two such pictures written on
     // one line stand side by side (PictureRow, and the renderer the same).
-    button('nt-fig-half', '1/2', tr('nt_img_half_hint'), () => {
-      const c = view.contentDOM, cs = getComputedStyle(c)
-      const col = (c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / zoomOf(view)
-      write(Math.max(40, Math.floor((col - 20) / 2)))
-    })
+    button('nt-fig-half', '1/2', tr('nt_img_half_hint'), () => write(halfWidth(view)))
     // Pressed anywhere else on it: the caret to its right.
     bar.addEventListener('mousedown', (e) => { e.preventDefault(); caretAfter(view, bar, this.markup) })
     return bar
@@ -520,8 +542,33 @@ class PictureRow extends WidgetType {
     const row = document.createElement('div')
     row.className = 'nt-embed-row'
     for (const p of this.pics) row.appendChild(p.toDOM(view))
+    // Each picture's bar (on the line above, in the same order) starts where
+    // its picture does — not where the bar before it happened to end. Kept so
+    // as the pictures load, are resized, or a bar opens wider on hover.
+    const align = () => {
+      const line = row.previousElementSibling
+      if (!row.isConnected || !line?.classList.contains('cm-line')) return
+      const bars = [...line.querySelectorAll('.nt-fig-bar')]
+      const boxes = [...row.children]
+      if (bars.length !== boxes.length) return
+      bars.forEach((b) => { b.style.marginLeft = '' })
+      bars.forEach((b, i) => {
+        const want = boxes[i].getBoundingClientRect().left - b.getBoundingClientRect().left
+        // only on the bar's own row: a picture wrapped to the next row has no bar beside it to line up
+        if (want > 0.5 && Math.abs(boxes[i].getBoundingClientRect().top - boxes[0].getBoundingClientRect().top) < 2) b.style.marginLeft = `${want}px`
+      })
+    }
+    const seen = new ResizeObserver(() => requestAnimationFrame(align))
+    requestAnimationFrame(() => {
+      align()
+      seen.observe(row)
+      for (const b of row.children) seen.observe(b)
+      row.previousElementSibling?.querySelectorAll('.nt-fig-bar').forEach((b) => seen.observe(b))
+    })
+    row.nt_unseen = () => seen.disconnect()
     return row
   }
+  destroy(dom) { dom.nt_unseen?.() }
   ignoreEvent() { return true }
 }
 
@@ -916,8 +963,17 @@ function build(view, fileSrc, numbered) {
           if (!/^#{1,6}[ \t]/.test(line.text)) return
           marks.push(Decoration.line({ class: `nt-cm-h${name.slice(-1)}` }).range(line.from))
           if (nos?.has(line.number)) {
-            marks.push(Decoration.widget({ widget: new HeadNo(nos.get(line.number)), side: -1 })
-              .range(line.from + /^#{1,6}[ \t]+/.exec(line.text)[0].length))
+            const lead = /^#{1,6}[ \t]+/.exec(line.text)[0].length
+            const typed = shown(line.from)
+            if (typed) {
+              marks.push(Decoration.line({ class: 'nt-cm-hnumd' }).range(line.from))
+              // the #s only: the space after them stays where it is with the caret
+              // away too (MD hides the #s and keeps the space; a slide hides both)
+              const hashes = /^#{1,6}/.exec(line.text)[0].length
+              marks.push(Decoration.mark({ class: 'nt-cm-hmark' }).range(line.from, line.from + (slide ? lead : hashes)))
+            }
+            marks.push(Decoration.widget({ widget: new HeadNo(nos.get(line.number), typed), side: -1 })
+              .range(line.from + lead))
           }
           return
         }
@@ -1026,7 +1082,7 @@ function build(view, fileSrc, numbered) {
       const n = figAt.get(start)
       // Locked (the note's lock, a review round, expand's lock): no bar — its
       // buttons only change the text — and the markup is not shown either.
-      const widget = n ? (view.state.readOnly ? null : new Bar(m[0], n)) : m[1] ? new FileLink(m[1], fileSrc) : null
+      const widget = n ? (view.state.readOnly ? new FigNum(n) : new Bar(m[0], n)) : m[1] ? new FileLink(m[1], fileSrc) : null
       if ((widget || n) && oneLine(start, start + m[0].length)) bars.push(Decoration.replace(widget ? { widget } : {}).range(start, start + m[0].length))
     }
     for (const m of text.matchAll(MATH)) {
@@ -1120,7 +1176,7 @@ function build(view, fileSrc, numbered) {
           // the line by a guessed width instead (`text-indent: -2ch`) cannot
           // be right: `- ` in a proportional face is not two zeroes wide.
           marks.push(Decoration.line({
-            class: li.depth > 1 ? 'nt-cm-sub nt-cm-deep' : li.depth > 0 ? 'nt-cm-sub' : 'nt-cm-li',
+            class: `${li.depth > 1 ? 'nt-cm-sub nt-cm-deep' : li.depth > 0 ? 'nt-cm-sub' : 'nt-cm-li'}${/\d/.test(line.text[li.at]) ? ' nt-cm-num' : ''}`,
             attributes: { style: `--nt-d:${li.depth};padding-left:calc(${li.pad}px + ${li.wide}ch)` },
           }).range(line.from))
           // On a slide the marker is the one the show draws; a todo's is its box.
@@ -1129,7 +1185,7 @@ function build(view, fileSrc, numbered) {
           // (• ◦ ▪ ▫, #26); a box or a number stays as it is.
           const glyph = !slide && !t && /[-*+]/.test(line.text[li.at]) ? ` nt-cm-g${li.depth % 4}` : ''
           marks.push(Decoration.mark({
-            class: `nt-cm-mark${dot ? ` nt-cm-b${t ? 'x' : Math.min(li.depth, 2)}` : glyph}`,
+            class: `nt-cm-mark${dot ? ` nt-cm-b${t ? 'x' : Math.min(li.depth, 2)}` : glyph}${/\d/.test(line.text[li.at]) ? ' nt-cm-nummark' : ''}`,
             attributes: { style: `left:${li.pad}px` },
           }).range(line.from + li.at, line.from + li.at + li.wide))
           // Something of the line for the caret to stand on where the words

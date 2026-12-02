@@ -910,6 +910,8 @@ button.rl-auth { cursor: pointer; }
   border-bottom: 1px solid var(--rk-edge);
   background: var(--rk-gut);
 }
+/* The bar's right end (actions.jsx): tool, close or cancel, delete — wraps as one, right-aligned. */
+.rl-acts-end { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; margin-left: auto; }
 
 /* Rows whose first cell is a name of its own width — a tag, a group — do not
    line up by themselves: every row starts where its own chip ends. Here the
@@ -1453,6 +1455,10 @@ body.rl-moving, body.rl-moving * { cursor: grabbing !important; }
 .rl-mcp { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
 .rl-mcp-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .rl-mcp-line .rl-agentline { flex: 1; min-width: 0; }
+/* Copy beside an address: narrow — the word, a little room each side, and a
+   tick when it has copied (the sentence is its title), so it never changes width. */
+.rl-btn.rl-swap.rl-copy { width: 3.4em; flex: none; padding: 0 2px; }
+.rl-mcp-line { flex: 1; }
 .rl-mcp-more { color: var(--rk-mute); font-size: var(--fs-small); }
 .rl-mcp-more summary { cursor: pointer; }
 /* The default toolbox's tab: one line a thing, its button and what it does. */

@@ -712,6 +712,12 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .nt-cm-h2 { font-size: 1.22em; }
 .nt-cm-h3 { font-size: 1.07em; }
 .nt-cm-headno { margin-right: .75em; }
+/* A numbered heading being typed on: its `#`s laid over the number's place
+   (out of the flow, as a list's marker is), the number there but not seen —
+   so the words after it do not move when the caret comes. */
+.cm-line.nt-cm-hnumd { position: relative; }
+.nt-cm-hmark { position: absolute; white-space: pre; }
+.nt-cm-headno-typed { color: transparent; }
 .nt-cm-strong { font-weight: 700; color: var(--rk-ink); }
 .nt-cm-em { font-style: italic; }
 .nt-cm-del { text-decoration: line-through; color: var(--rk-mute); }
@@ -757,7 +763,8 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .cm-line.nt-cm-fence { text-align: right; padding: 0 .7em 0 0; }
 /* The foot as tall as the line number beside it, or the two numbers overlap. */
 .cm-line.nt-cm-fence-foot { padding-top: 0; }
-.nt-cm-fence-lang { font-family: var(--rk-mono); font-size: .87em; color: var(--rk-mute); letter-spacing: .02em; }
+.nt-cm-fence-lang { font-family: var(--rk-mono); font-size: .87em; color: var(--rk-mute); letter-spacing: .02em;
+  line-height: 1; }   /* its own font's taller line made the row .7px taller than the typed ``` (the block jumped) */
 .nt-raw.nt-slide .nt-cm-fence-lang { font-size: 1em; }   /* the slide's fence line is the .8em itself */
 /* The caret in the block: the ``` written out in the same row, so nothing moves. */
 .cm-line.nt-cm-fence.nt-cm-fence-typed { text-align: left; color: var(--rk-mute); }
@@ -767,7 +774,8 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .nt-cm-rule, .nt-cm-rule span { color: transparent; }
 /* drawn inside the line (not a border under it), so the line is as tall with
    the caret on it — when it is `---` again — as without */
-.nt-cm-rule { box-shadow: inset 0 -1px 0 var(--rk-edge); }
+/* (through the middle of its line, as a rule is drawn on a page) */
+.nt-cm-rule { background: linear-gradient(var(--rk-edge), var(--rk-edge)) center / 100% 1px no-repeat; }
 /* On a slide `---` is the line between two slides and takes no room. While it
    is typed on it is shown, over what is under it, and still takes none. */
 .nt-raw.nt-slide .cm-line.nt-deck-rule-here { height: 0; overflow: visible; position: relative; z-index: 2; }
@@ -875,7 +883,7 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 :is(.nt-cm-table, .nt-deck table) :where(th, td) {
   border: 1px solid var(--rk-mute); padding: 3px 8px; vertical-align: middle;
   /* a row with nothing in it yet is still a row: a line of text and its padding */
-  height: calc(1lh + 7px);
+  height: calc(1lh + .3em);    /* em, not px: the slide editor is the show scaled by --nt-k */
 }
 :is(.nt-cm-table, .nt-deck table) th { background: var(--rk-gut); font-weight: 600; }
 .nt-cm-table :where(th, td) { cursor: text; }
@@ -1002,6 +1010,9 @@ body.nt-paper #root { height: auto; min-height: 100%; }
   font-size: .86em; line-height: calc(1.35em - 2px); color: var(--rk-dim);
   overflow: hidden;
 }
+/* Locked: the number alone, written as the show writes it — no box, no buttons. */
+.nt-fig-bar.nt-fig-only { border-color: transparent; background: none; }
+.nt-fig-only .nt-fig-n { padding-left: 0; font-weight: 400; color: var(--nt-deck-dim, var(--rk-dim)); cursor: default; }
 .nt-fig-c { display: block; padding: 0 8px; white-space: nowrap; }
 .nt-fig-c + .nt-fig-c { border-left: 1px solid var(--rk-line); }
 .nt-fig-n, .nt-fig-do.nt-fig-n { color: var(--rk-ink); font-weight: 600; }
@@ -1040,7 +1051,10 @@ body.nt-paper #root { height: auto; min-height: 100%; }
    scales the whole page to the screen, and the numbers here are in the file
    because a picture's written width (`|600`) has to mean the same thing on it. */
 .nt-slide, .nt-deck {
-  --nt-deck-fs: 24px;
+  /* Body type smaller than it was (24px, now 18; headings kept at their 20px-type sizes, below), its lines closer (1.35, not
+     1.45), and each written line .1em of room above and below (--nt-ln-pad):
+     a wrapped line sits closer than the next line of the file does. */
+  --nt-deck-fs: 18px; --nt-deck-lh: 1.35; --nt-ln-pad: .1em;
   /* The page's own colours: a slide is paper in bright and a dark slide in
      dark (below) — but paper again wherever it is printed (.nt-print). */
   --nt-deck-bg: #fff; --nt-deck-ink: #111; --nt-deck-head: #000; --nt-deck-dim: #64748b;
@@ -1054,25 +1068,35 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .nt-deck {
   box-sizing: border-box; width: 1000px; padding: 40px 50px;
   background: var(--nt-deck-bg); color: var(--nt-deck-ink);
-  font-family: var(--rk-sans); font-size: var(--nt-deck-fs); line-height: 1.45;
+  font-family: var(--rk-sans); font-size: var(--nt-deck-fs); line-height: var(--nt-deck-lh);
 }
+.nt-deck .nt-ln { display: block; padding: var(--nt-ln-pad) 0; }
 .nt-deck-page { position: absolute; left: 50%; top: 50%; height: var(--nt-deck-h); overflow: hidden; }
 .nt-deck-no { position: absolute; right: 20px; bottom: 12px; font-size: .6em; color: var(--nt-deck-dim); }
 .nt-deck-flow { position: fixed; left: -20000px; top: 0; visibility: hidden; }
 .nt-deck > :first-child { margin-top: 0; }
-.nt-deck h1, .nt-deck h2, .nt-deck h3, .nt-deck h4, .nt-deck h5, .nt-deck h6 { margin: .5em 0 .3em; font-weight: 600; color: var(--nt-deck-head); }
-.nt-deck h1 { font-size: 1.45em; }
-.nt-deck h2 { font-size: 1.22em; }
-.nt-deck h3 { font-size: 1.07em; }
-.nt-deck h4, .nt-deck h5, .nt-deck h6 { font-size: 1em; }
+.nt-deck h1, .nt-deck h2, .nt-deck h3, .nt-deck h4, .nt-deck h5, .nt-deck h6 { margin: .5em 0 .6em; font-weight: 600; color: var(--nt-deck-head); }
+/* Headings stay the size they were when the body was 20px (29, 24.4, 21.4,
+   20px) while the body is 18px: the words got smaller, the titles did not.
+   The editor's slide headings say the same (below); the pairs of headings'
+   spacing is worked out from these sizes. */
+.nt-deck h1, .nt-raw.nt-slide .nt-cm-h1 { font-size: 1.611em; }
+.nt-deck h2, .nt-raw.nt-slide .nt-cm-h2 { font-size: 1.356em; }
+.nt-deck h3, .nt-raw.nt-slide .nt-cm-h3 { font-size: 1.189em; }
+.nt-deck :is(h4, h5, h6), .nt-raw.nt-slide :is(.nt-cm-h4, .nt-cm-h5, .nt-cm-h6) { font-size: 1.111em; }
 .nt-deck p, .nt-deck ul, .nt-deck ol, .nt-deck blockquote, .nt-deck pre, .nt-deck table { margin: 0 0 .5em; }
 .nt-deck ul, .nt-deck ol { padding-left: 1.4em; }
+.nt-deck ol { padding-left: 1.9em; }
+/* The number ends where the item begins, and the words start half an em
+   after it (the item's own padding) — the room MD gives a number. */
+.nt-deck ol > li::marker { content: counter(list-item) '.'; }
+.nt-deck ol > li { padding-left: .5em; }
 /* An empty line between two blocks (reading.jsx rehypeBlanks): with the half
    em the block above already leaves, one line. A heading keeps its own margin,
    so under one the spacer is the whole line. */
-.nt-deck .nt-blank { height: calc(1lh - .5em); }
-.nt-deck .nt-blank.nt-blank-h { height: 1lh; }
-.nt-deck li.nt-blank-li { padding-top: calc(1lh - .5em); }
+.nt-deck .nt-blank { height: calc(1lh + 2 * var(--nt-ln-pad) - .5em); }
+.nt-deck .nt-blank.nt-blank-h { height: calc(1lh + 2 * var(--nt-ln-pad)); }
+.nt-deck li.nt-blank-li { padding-top: calc(1lh + 2 * var(--nt-ln-pad) - .5em); }
 .nt-deck img { display: inline-block; vertical-align: top; max-width: 100%; max-height: calc(var(--nt-deck-h) - 80px - 1.5em); width: auto; height: auto; object-fit: contain; }
 /* A picture's number, under it. Only a slide numbers them out loud. */
 .nt-fig-cap { display: none; }
@@ -1127,94 +1151,97 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 }
 /* Line for line the heights `.nt-deck` gives, or the white under a slide, worked
    out from the renderer, makes each slide a different height. */
-.nt-raw.nt-slide .cm-content { line-height: 1.45; }
-.nt-raw.nt-slide .cm-line { padding: 0; }
-.nt-raw.nt-slide .cm-line:is(.nt-cm-h1, .nt-cm-h2, .nt-cm-h3, .nt-cm-h4, .nt-cm-h5, .nt-cm-h6) { padding: .5em 0 .3em; }
+.nt-raw.nt-slide .cm-content { line-height: var(--nt-deck-lh); }
+.nt-raw.nt-slide .cm-line { padding: var(--nt-ln-pad) 0; }
+/* lines the show draws as blocks of their own, or as nothing: no line room */
+.nt-raw.nt-slide .cm-line:is(.nt-deck-figline, .nt-deck-gap, .nt-deck-none, .nt-deck-idle, .nt-cm-fence, .nt-cm-code) { padding-top: 0; padding-bottom: 0; }
+.nt-raw.nt-slide .cm-line:is(.nt-cm-h1, .nt-cm-h2, .nt-cm-h3, .nt-cm-h4, .nt-cm-h5, .nt-cm-h6) { padding: .5em 0 .6em; }
 /* A heading straight under a heading: the renderer lets the two margins
    between them collapse into the larger one, and the editor's lines add them
    up — a slide of `# a` then `## b` came out a line's padding taller here, and
    the white under it (deckFit) was redone on every scroll. So the space over
-   the second is what is left of its own .5em once the first's .3em is in:
-   max(0, .5 - .3 * size(first) / size(second)) em, the sizes being 1.45,
-   1.22, 1.07 and 1 (`.nt-deck h1`…). */
+   the second is what is left of its own .5em once the first's .6em is in:
+   max(0, .5 - .6 * size(first) / size(second)) em, the sizes being 1.611,
+   1.356, 1.189 and 1.111 (`.nt-deck h1`…). */
 .nt-raw.nt-slide .cm-line.nt-cm-h1 + .cm-line.nt-cm-h1,
-.nt-raw.nt-slide .cm-line.nt-cm-h1 + .cm-line.nt-deck-none + .cm-line.nt-cm-h1 { padding-top: 0.2em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h1 + .cm-line.nt-deck-none + .cm-line.nt-cm-h1 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h1 + .cm-line.nt-cm-h2,
-.nt-raw.nt-slide .cm-line.nt-cm-h1 + .cm-line.nt-deck-none + .cm-line.nt-cm-h2 { padding-top: 0.143em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h1 + .cm-line.nt-deck-none + .cm-line.nt-cm-h2 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h1 + .cm-line.nt-cm-h3,
-.nt-raw.nt-slide .cm-line.nt-cm-h1 + .cm-line.nt-deck-none + .cm-line.nt-cm-h3 { padding-top: 0.093em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h1 + .cm-line.nt-deck-none + .cm-line.nt-cm-h3 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h1 + .cm-line.nt-cm-h4,
-.nt-raw.nt-slide .cm-line.nt-cm-h1 + .cm-line.nt-deck-none + .cm-line.nt-cm-h4 { padding-top: 0.065em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h1 + .cm-line.nt-deck-none + .cm-line.nt-cm-h4 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h1 + .cm-line.nt-cm-h5,
-.nt-raw.nt-slide .cm-line.nt-cm-h1 + .cm-line.nt-deck-none + .cm-line.nt-cm-h5 { padding-top: 0.065em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h1 + .cm-line.nt-deck-none + .cm-line.nt-cm-h5 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h1 + .cm-line.nt-cm-h6,
-.nt-raw.nt-slide .cm-line.nt-cm-h1 + .cm-line.nt-deck-none + .cm-line.nt-cm-h6 { padding-top: 0.065em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h1 + .cm-line.nt-deck-none + .cm-line.nt-cm-h6 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h2 + .cm-line.nt-cm-h1,
-.nt-raw.nt-slide .cm-line.nt-cm-h2 + .cm-line.nt-deck-none + .cm-line.nt-cm-h1 { padding-top: 0.248em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h2 + .cm-line.nt-deck-none + .cm-line.nt-cm-h1 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h2 + .cm-line.nt-cm-h2,
-.nt-raw.nt-slide .cm-line.nt-cm-h2 + .cm-line.nt-deck-none + .cm-line.nt-cm-h2 { padding-top: 0.2em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h2 + .cm-line.nt-deck-none + .cm-line.nt-cm-h2 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h2 + .cm-line.nt-cm-h3,
-.nt-raw.nt-slide .cm-line.nt-cm-h2 + .cm-line.nt-deck-none + .cm-line.nt-cm-h3 { padding-top: 0.158em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h2 + .cm-line.nt-deck-none + .cm-line.nt-cm-h3 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h2 + .cm-line.nt-cm-h4,
-.nt-raw.nt-slide .cm-line.nt-cm-h2 + .cm-line.nt-deck-none + .cm-line.nt-cm-h4 { padding-top: 0.134em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h2 + .cm-line.nt-deck-none + .cm-line.nt-cm-h4 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h2 + .cm-line.nt-cm-h5,
-.nt-raw.nt-slide .cm-line.nt-cm-h2 + .cm-line.nt-deck-none + .cm-line.nt-cm-h5 { padding-top: 0.134em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h2 + .cm-line.nt-deck-none + .cm-line.nt-cm-h5 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h2 + .cm-line.nt-cm-h6,
-.nt-raw.nt-slide .cm-line.nt-cm-h2 + .cm-line.nt-deck-none + .cm-line.nt-cm-h6 { padding-top: 0.134em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h2 + .cm-line.nt-deck-none + .cm-line.nt-cm-h6 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h3 + .cm-line.nt-cm-h1,
-.nt-raw.nt-slide .cm-line.nt-cm-h3 + .cm-line.nt-deck-none + .cm-line.nt-cm-h1 { padding-top: 0.279em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h3 + .cm-line.nt-deck-none + .cm-line.nt-cm-h1 { padding-top: 0.057em; }
 .nt-raw.nt-slide .cm-line.nt-cm-h3 + .cm-line.nt-cm-h2,
-.nt-raw.nt-slide .cm-line.nt-cm-h3 + .cm-line.nt-deck-none + .cm-line.nt-cm-h2 { padding-top: 0.237em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h3 + .cm-line.nt-deck-none + .cm-line.nt-cm-h2 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h3 + .cm-line.nt-cm-h3,
-.nt-raw.nt-slide .cm-line.nt-cm-h3 + .cm-line.nt-deck-none + .cm-line.nt-cm-h3 { padding-top: 0.2em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h3 + .cm-line.nt-deck-none + .cm-line.nt-cm-h3 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h3 + .cm-line.nt-cm-h4,
-.nt-raw.nt-slide .cm-line.nt-cm-h3 + .cm-line.nt-deck-none + .cm-line.nt-cm-h4 { padding-top: 0.179em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h3 + .cm-line.nt-deck-none + .cm-line.nt-cm-h4 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h3 + .cm-line.nt-cm-h5,
-.nt-raw.nt-slide .cm-line.nt-cm-h3 + .cm-line.nt-deck-none + .cm-line.nt-cm-h5 { padding-top: 0.179em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h3 + .cm-line.nt-deck-none + .cm-line.nt-cm-h5 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h3 + .cm-line.nt-cm-h6,
-.nt-raw.nt-slide .cm-line.nt-cm-h3 + .cm-line.nt-deck-none + .cm-line.nt-cm-h6 { padding-top: 0.179em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h3 + .cm-line.nt-deck-none + .cm-line.nt-cm-h6 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h4 + .cm-line.nt-cm-h1,
-.nt-raw.nt-slide .cm-line.nt-cm-h4 + .cm-line.nt-deck-none + .cm-line.nt-cm-h1 { padding-top: 0.293em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h4 + .cm-line.nt-deck-none + .cm-line.nt-cm-h1 { padding-top: 0.086em; }
 .nt-raw.nt-slide .cm-line.nt-cm-h4 + .cm-line.nt-cm-h2,
-.nt-raw.nt-slide .cm-line.nt-cm-h4 + .cm-line.nt-deck-none + .cm-line.nt-cm-h2 { padding-top: 0.254em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h4 + .cm-line.nt-deck-none + .cm-line.nt-cm-h2 { padding-top: 0.008em; }
 .nt-raw.nt-slide .cm-line.nt-cm-h4 + .cm-line.nt-cm-h3,
-.nt-raw.nt-slide .cm-line.nt-cm-h4 + .cm-line.nt-deck-none + .cm-line.nt-cm-h3 { padding-top: 0.22em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h4 + .cm-line.nt-deck-none + .cm-line.nt-cm-h3 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h4 + .cm-line.nt-cm-h4,
-.nt-raw.nt-slide .cm-line.nt-cm-h4 + .cm-line.nt-deck-none + .cm-line.nt-cm-h4 { padding-top: 0.2em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h4 + .cm-line.nt-deck-none + .cm-line.nt-cm-h4 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h4 + .cm-line.nt-cm-h5,
-.nt-raw.nt-slide .cm-line.nt-cm-h4 + .cm-line.nt-deck-none + .cm-line.nt-cm-h5 { padding-top: 0.2em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h4 + .cm-line.nt-deck-none + .cm-line.nt-cm-h5 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h4 + .cm-line.nt-cm-h6,
-.nt-raw.nt-slide .cm-line.nt-cm-h4 + .cm-line.nt-deck-none + .cm-line.nt-cm-h6 { padding-top: 0.2em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h4 + .cm-line.nt-deck-none + .cm-line.nt-cm-h6 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h5 + .cm-line.nt-cm-h1,
-.nt-raw.nt-slide .cm-line.nt-cm-h5 + .cm-line.nt-deck-none + .cm-line.nt-cm-h1 { padding-top: 0.293em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h5 + .cm-line.nt-deck-none + .cm-line.nt-cm-h1 { padding-top: 0.086em; }
 .nt-raw.nt-slide .cm-line.nt-cm-h5 + .cm-line.nt-cm-h2,
-.nt-raw.nt-slide .cm-line.nt-cm-h5 + .cm-line.nt-deck-none + .cm-line.nt-cm-h2 { padding-top: 0.254em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h5 + .cm-line.nt-deck-none + .cm-line.nt-cm-h2 { padding-top: 0.008em; }
 .nt-raw.nt-slide .cm-line.nt-cm-h5 + .cm-line.nt-cm-h3,
-.nt-raw.nt-slide .cm-line.nt-cm-h5 + .cm-line.nt-deck-none + .cm-line.nt-cm-h3 { padding-top: 0.22em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h5 + .cm-line.nt-deck-none + .cm-line.nt-cm-h3 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h5 + .cm-line.nt-cm-h4,
-.nt-raw.nt-slide .cm-line.nt-cm-h5 + .cm-line.nt-deck-none + .cm-line.nt-cm-h4 { padding-top: 0.2em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h5 + .cm-line.nt-deck-none + .cm-line.nt-cm-h4 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h5 + .cm-line.nt-cm-h5,
-.nt-raw.nt-slide .cm-line.nt-cm-h5 + .cm-line.nt-deck-none + .cm-line.nt-cm-h5 { padding-top: 0.2em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h5 + .cm-line.nt-deck-none + .cm-line.nt-cm-h5 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h5 + .cm-line.nt-cm-h6,
-.nt-raw.nt-slide .cm-line.nt-cm-h5 + .cm-line.nt-deck-none + .cm-line.nt-cm-h6 { padding-top: 0.2em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h5 + .cm-line.nt-deck-none + .cm-line.nt-cm-h6 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h6 + .cm-line.nt-cm-h1,
-.nt-raw.nt-slide .cm-line.nt-cm-h6 + .cm-line.nt-deck-none + .cm-line.nt-cm-h1 { padding-top: 0.293em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h6 + .cm-line.nt-deck-none + .cm-line.nt-cm-h1 { padding-top: 0.086em; }
 .nt-raw.nt-slide .cm-line.nt-cm-h6 + .cm-line.nt-cm-h2,
-.nt-raw.nt-slide .cm-line.nt-cm-h6 + .cm-line.nt-deck-none + .cm-line.nt-cm-h2 { padding-top: 0.254em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h6 + .cm-line.nt-deck-none + .cm-line.nt-cm-h2 { padding-top: 0.008em; }
 .nt-raw.nt-slide .cm-line.nt-cm-h6 + .cm-line.nt-cm-h3,
-.nt-raw.nt-slide .cm-line.nt-cm-h6 + .cm-line.nt-deck-none + .cm-line.nt-cm-h3 { padding-top: 0.22em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h6 + .cm-line.nt-deck-none + .cm-line.nt-cm-h3 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h6 + .cm-line.nt-cm-h4,
-.nt-raw.nt-slide .cm-line.nt-cm-h6 + .cm-line.nt-deck-none + .cm-line.nt-cm-h4 { padding-top: 0.2em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h6 + .cm-line.nt-deck-none + .cm-line.nt-cm-h4 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h6 + .cm-line.nt-cm-h5,
-.nt-raw.nt-slide .cm-line.nt-cm-h6 + .cm-line.nt-deck-none + .cm-line.nt-cm-h5 { padding-top: 0.2em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h6 + .cm-line.nt-deck-none + .cm-line.nt-cm-h5 { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-cm-h6 + .cm-line.nt-cm-h6,
-.nt-raw.nt-slide .cm-line.nt-cm-h6 + .cm-line.nt-deck-none + .cm-line.nt-cm-h6 { padding-top: 0.2em; }
+.nt-raw.nt-slide .cm-line.nt-cm-h6 + .cm-line.nt-deck-none + .cm-line.nt-cm-h6 { padding-top: 0; }
 /* A list straight under a paragraph or a picture, no blank line between: the
    renderer gives the paragraph its .5em under it all the same (the list is a
    block of its own), and the editor had nothing there. */
 .nt-raw.nt-slide :is(.nt-embed-row, .nt-embed-box) + .cm-line.nt-cm-li:not(.nt-deck-top),
-.nt-raw.nt-slide .cm-line:not([class*="nt-cm-"]):not([class*="nt-deck-"]) + .cm-line.nt-cm-li:not(.nt-deck-top) { padding-top: .5em; }
-.nt-raw.nt-slide .cm-line.nt-deck-top { padding-top: 0; }
+.nt-raw.nt-slide .cm-line:not([class*="nt-cm-"]):not([class*="nt-deck-"]) + .cm-line.nt-cm-li:not(.nt-deck-top) { padding-top: calc(.5em + var(--nt-ln-pad)); }
+.nt-raw.nt-slide .cm-line.nt-deck-top:is(.nt-cm-h1, .nt-cm-h2, .nt-cm-h3, .nt-cm-h4, .nt-cm-h5, .nt-cm-h6) { padding-top: 0; }
+.nt-raw.nt-slide .cm-line.nt-deck-top:not(.nt-cm-h1, .nt-cm-h2, .nt-cm-h3, .nt-cm-h4, .nt-cm-h5, .nt-cm-h6, .nt-deck-figline) { padding-top: var(--nt-ln-pad); }
 .nt-raw.nt-slide .cm-line.nt-deck-gap { height: .5em; line-height: .5em; overflow: hidden; }
 .nt-raw.nt-slide .cm-line.nt-deck-none,
 .nt-raw.nt-slide .cm-editor:not(.cm-focused) .cm-line.nt-deck-idle { height: 0; line-height: 0; overflow: hidden; }
@@ -1239,6 +1266,8 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .nt-raw.nt-slide :is(.nt-cm-h4, .nt-cm-h5, .nt-cm-h6) * { font-weight: inherit; }
 .nt-raw.nt-slide .cm-line.nt-cm-quote { padding-left: .6em; }
 .nt-raw.nt-slide .nt-cm-tablebox { padding: 0; }
+/* the show's cell padding, scaled as the rest of the slide editor is */
+.nt-raw.nt-slide .nt-cm-table :where(th, td) { padding: calc(3px * var(--nt-k, 1)) calc(8px * var(--nt-k, 1)); }
 .nt-raw.nt-slide .nt-cm-math .katex { font-size: 1.21em; }
 .nt-raw.nt-slide .katex-display { margin: 0; }
 .nt-raw.nt-slide .nt-cm-math-flow { padding: 0; }   /* a slide's lines have no side padding */
@@ -1255,7 +1284,11 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .nt-raw.nt-slide .nt-cm-b1::before { content: '◦'; }
 .nt-raw.nt-slide .nt-cm-b2::before { content: '▪'; }
 .nt-raw.nt-slide :is(.nt-embed-box, .nt-embed-row) { margin-left: 0; padding-bottom: 0; }
-.nt-raw.nt-slide .nt-embed-grip { bottom: 1em; }
+/* Pictures on the line straight under a list item stand after the list in the
+   show (reading.jsx rehypeLoosePictures), the list's half em above them. */
+.nt-raw.nt-slide .cm-line:is(.nt-cm-li, .nt-cm-sub) + .cm-line.nt-deck-figline { padding-top: .5em; }
+/* the box ends where the picture's frame does: the handle in its corner */
+.nt-raw.nt-slide .nt-embed-grip { bottom: 0; }
 /* A picture's line on a slide keeps its room, as in the editor's other modes,
    and reads as the show's number ("그림 1", above the picture): the chip's
    first cell alone, plain. Pointed at — the line or the picture — or being
@@ -1273,6 +1306,11 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .nt-raw.nt-slide .nt-cm-deep, .nt-raw.nt-slide .nt-cm-table { font-size: 1em; }
 .nt-raw.nt-slide .cm-line.nt-cm-li, .nt-raw.nt-slide .cm-line.nt-cm-sub { padding-left: calc((var(--nt-d) + 1) * 1.4em) !important; }
 .nt-raw.nt-slide .nt-cm-mark { left: calc(var(--nt-d) * 1.4em + .4em) !important; }
+/* A numbered item: the room MD gives its number — the words 1.9em in, the
+   number set right against them with a space between (as the show's <ol>
+   draws it, note.css .nt-deck ol). */
+.nt-raw.nt-slide .cm-line.nt-cm-num { padding-left: calc(var(--nt-d) * 1.4em + 2.4em) !important; }
+.nt-raw.nt-slide .nt-cm-mark.nt-cm-nummark { left: calc(var(--nt-d) * 1.4em) !important; width: 1.9em; text-align: right; display: inline-block; }
 .nt-raw.nt-slide img.nt-embed {
   width: calc(var(--nt-w, var(--nt-n, 1000)) * var(--nt-k, 1) * 1px) !important;
   max-height: calc((var(--nt-deck-h) - 80px) * var(--nt-k, 1) - 1.5em) !important;

@@ -4,7 +4,8 @@ import { autocompletion, completionStatus, CompletionContext, pickedCompletion, 
 import { keymap } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
 import { insertNewlineContinueMarkup } from '@codemirror/lang-markdown'
-import { authorsFor, choicesFor, citesFor, jobsFor, projectsFor, projText } from './marks.js'
+import { authorsFor, choicesFor, citesFor, isImage, jobsFor, projectsFor, projText } from './marks.js'
+import { halfWidth } from './livemd.js'
 import { nextCell } from './tabled.js'
 
 /** In code — a fence, an indented block, a `chip`: there what is typed is what
@@ -749,6 +750,8 @@ async function stowAt(view, spot, files, upload, tex, raw) {
       const name = await upload(file)
       if (!name) continue
       text = dropped(name, tex)
+      // A picture starts at half the column, as `1/2` would set it.
+      if (!tex && isImage(name) && view.dom.isConnected) text = `![[${name}|${halfWidth(view)}]]\n`
     }
     if (!view.dom.isConnected) return        // the editor was rebuilt meanwhile (a mode change)
     // Its own insert is followed too (mapPos, to the right of it).

@@ -12,8 +12,12 @@ import { tr } from 'lilak-ui/i18n.jsx'
 const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])$/
 const origin = () => (LOOPBACK.test(location.hostname) && PORTAL_SERVICE.host
   ? `${location.protocol}//${PORTAL_SERVICE.host}${location.port ? `:${location.port}` : ''}` : location.origin)
+/** A part of the address with what ends a link in a chat or a note — a space, a quote,
+ *  <>, #, ?, % and their kind — written as %XX, so pasted anywhere the whole line is one
+ *  link. Hangul and the rest stay as they read; a browser and MCP's path decode it back. */
+export const pathPart = (s) => String(s).replace(/[\s"'<>`{}|\\^#?%[\]]/g, (c) => encodeURIComponent(c) === c ? `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}` : encodeURIComponent(c))
 export const recordPath = (kind, id) =>
-  `${origin()}${PORTAL_BASE.replace(/\/$/, '')}/${kind ? `${kind}/` : ''}${id}${PORTAL_SERVICE.version ? `?v=${PORTAL_SERVICE.version}` : ''}`
+  `${origin()}${PORTAL_BASE.replace(/\/$/, '')}/${kind ? `${pathPart(kind)}/` : ''}${pathPart(id)}${PORTAL_SERVICE.version ? `?v=${PORTAL_SERVICE.version}` : ''}`
 
 /** The top line of every record's edit tab: that path, copied whole. */
 export function PathLine({ kind, id }) {
@@ -28,8 +32,11 @@ export function PathLine({ kind, id }) {
   }
   return (
     <RackField label={<span title="Record address (lilak record address)">{tr("rk_record_address")}</span>}>
-      <input ref={box} className="rl-agentline" readOnly value={line} title={line} onFocus={(e) => e.target.select()} />
-      <button type="button" className="rl-btn rl-swap" onClick={copy}>{tr(done ? "rk_copied" : "rk_copy")}</button>
+      {/* one line, the box and its button, as the MCP line above it (mcproute) */}
+      <div className="rl-mcp-line">
+        <input ref={box} className="rl-agentline" readOnly value={line} title={line} onFocus={(e) => e.target.select()} />
+        <button type="button" className="rl-btn rl-swap rl-copy" title={tr(done ? "rk_copied" : "rk_copy")} onClick={copy}>{done ? '✓' : tr("rk_copy")}</button>
+      </div>
     </RackField>
   )
 }

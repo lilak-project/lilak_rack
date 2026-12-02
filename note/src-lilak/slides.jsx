@@ -43,6 +43,13 @@ export function blocksOf(root) {
     const line = Number(el.dataset.line)
     const kids = [...el.childNodes]
     const inner = kids.filter(nested)
+    // Each written line in a box of its own (reading.jsx rehypeLineBoxes): a line each.
+    const boxes = kids.filter((n) => n.nodeType === 1 && n.classList.contains('nt-ln'))
+    if (boxes.length) {
+      boxes.forEach((b, k) => push(line + k, b.getBoundingClientRect()))
+      for (const list of inner) for (const li of list.children) item(li)
+      return
+    }
     if (!inner.length && !el.querySelector(':scope > br')) { push(line, el.getBoundingClientRect()); return }
     let k = 0, first = null, last = null
     const flush = () => {
@@ -324,9 +331,10 @@ function spaceLines(state, pages) {
     marks.push(SPACE[kind].range(doc.line(n).from))
   }
   for (const n of starts) if (n <= doc.lines) marks.push(SPACE.top.range(doc.line(n).from))
-  // The picture's line takes no room — unless the caret is on it, to be typed on.
-  const here = state.readOnly ? -1 : doc.lineAt(state.selection.main.head).number
-  lines.forEach((t, i) => { if (figureLine(t) && i + 1 !== here) marks.push(SPACE.fig.range(doc.line(i + 1).from)) })
+  // A picture's line is the number's line (the chip): the same with the caret
+  // on it as without — the caret on it took the class away, gave it a text
+  // line's room, and moved the picture under it a few pixels down.
+  lines.forEach((t, i) => { if (figureLine(t)) marks.push(SPACE.fig.range(doc.line(i + 1).from)) })
   return Decoration.set(marks, true)
 }
 

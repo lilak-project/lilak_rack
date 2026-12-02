@@ -15,7 +15,7 @@ const isAct = (r) => r.target === 'activity'
 const isNote = (r) => r.target === 'note'
 const isJob = (r) => r.target === 'job'
 const fromMail = () => true                       // the mail's own facts: shown, not edited
-const isDel = (r) => r.target === 'note_delete' || r.target === 'record_delete'
+const isDel = (r) => r.target === 'note_delete' || r.target === 'record_delete' || r.target === 'file_delete'
 const isTags = (r) => r.target === 'tags'
 const what = (r) => (isTags(r) ? r.title || tr('ib_tags_n', (r.items || []).length) : isNote(r) || isDel(r) ? r.title : r.name) || ''
 
@@ -32,7 +32,7 @@ export default {
     fields: [
       { k: 'target', label: tr('ib_kind'), type: 'select', col: 56, disabled: fromMail,
         options: [['activity', tr('ib_activity')], ['note', tr('ib_note')], ['job', tr('ib_job')],
-          ['note_delete', tr('ib_note_delete')], ['record_delete', tr('ib_record_delete')], ['tags', tr('ib_tags')]] },
+          ['note_delete', tr('ib_note_delete')], ['record_delete', tr('ib_record_delete')], ['file_delete', tr('ib_file_delete')], ['tags', tr('ib_tags')]] },
       { k: 'what', label: tr('ib_title_col'), col: 280, get: what,
         cell: (r) => <>{r.attachments?.length ? '📎 ' : ''}{what(r) || (r.match?.id ? <MatchName r={r} /> : '·')}</> },
       { k: 'status', label: tr('ib_status'), type: 'select', col: 80, disabled: fromMail, sort: (v) => (v === 'waiting' ? 0 : 1),

@@ -13,6 +13,8 @@ that one project and a few minutes (lilak_portal_auth.delegate), never the perso
                note is still as the candidate showed it (its body = `excerpt`)
   record_delete  records/delete {key, id: recordId} in `svc` (the record's own service; its trash)
                — only if the record is still its `snapshot`
+  file_delete  POST note/api/files/unused/delete {files: [{note: noteId, name}]} — the note service moves
+               to notes/.bin/files/<date>/ only those still unused then (nothing is erased)
   tags      each of `items` [{service, project, id, title, add}]: a rack record's `tags` grow
             (records/update), a note's first-line tag line grows (or one is put first);
             the person may leave items out (`pick`, their indices)
@@ -28,7 +30,8 @@ import urllib.request
 from datetime import date
 from pathlib import Path
 
-SVC = {"activity": "activities", "note": "note", "job": "jobboard", "note_delete": "note"}
+SVC = {"activity": "activities", "note": "note", "job": "jobboard", "note_delete": "note", "file_delete": "note"}
+DELETES = ("note_delete", "record_delete", "file_delete")
 TAG_LINE = re.compile(r"\s*(#[^\s#]+\s*)+")
 ACTIVITY = ("name", "kind", "start", "startTime", "end", "endTime", "place", "link", "comment")
 # an update may also touch the trip/talk side of an existing activity
@@ -250,6 +253,8 @@ def blocked(c: dict) -> str:
         return "" if c.get("noteId") else "지울 노트가 없습니다"
     if t == "record_delete":
         return "" if c.get("svc") and c.get("key") and c.get("recordId") else "지울 기록이 없습니다"
+    if t == "file_delete":
+        return "" if c.get("files") else "옮길 파일이 없습니다"
     if t == "tags":
         return "" if any(it["add"] for it in tag_items(c)) else "붙일 태그가 없습니다"
     if t == "job":
@@ -300,6 +305,15 @@ def trash(c: dict, auth: str) -> dict:
     """A note or a record into its bin — only if it is still what the candidate showed (a note's
     body then, `excerpt`; a record whole, `snapshot`)."""
     svc, proj = where(c)
+    if c.get("target") == "file_delete":
+        # Moved, not erased, and only what no note names by now: the note service checks again.
+        note = str(c.get("noteId") or "")
+        got = call(auth, "POST", f"/pp/note/{proj}/api/files/unused/delete",
+                   {"files": [{"note": note, "name": str(f.get("name") or "")} for f in c.get("files") or []]})
+        n = len(got.get("deleted") or [])
+        if not n:
+            raise Refused("그사이 모두 노트에서 쓰이게 되었거나 없어져 옮기지 않았습니다.")
+        return {"svc": svc, "proj": proj, "id": note, "label": f".bin 으로 {n}개"}
     if c.get("target") == "record_delete":
         key, rid = str(c["key"]), str(c["recordId"])
         now = next((r for r in call(auth, "GET", f"/pp/{svc}/{proj}/api/data").get(key) or []
@@ -357,7 +371,7 @@ def approve(c: dict, auth: str, pick=None) -> dict:
     why = blocked(c)
     if why:
         raise Refused(why)
-    if c.get("target") in ("note_delete", "record_delete"):
+    if c.get("target") in DELETES:
         return trash(c, auth)
     if c.get("target") == "tags":
         return add_tags(c, auth, pick)
@@ -390,7 +404,7 @@ def approve(c: dict, auth: str, pick=None) -> dict:
 def title(c: dict) -> str:
     if c.get("target") == "tags":
         return str(c.get("title") or f"태그 {len(tag_items(c))}건")
-    return str((c.get("title") if c.get("target") in ("note", "note_delete", "record_delete") else c.get("name")) or c.get("matchName")
+    return str((c.get("title") if c.get("target") in ("note",) + DELETES else c.get("name")) or c.get("matchName")
                or c.get("subject") or "")
 
 
@@ -406,7 +420,7 @@ def actions(c: dict) -> list:
     hold = ["hold"] if (c.get("sendsAs") or {}).get("holdable", True) is not False else []
     if c.get("mode") == "checked":
         return ["check", *(hold if c.get("sender") else [])]
-    if c.get("target") in ("note_delete", "record_delete"):
+    if c.get("target") in DELETES:
         return ["trash", *hold, "discard"]    # a word that says it deletes, not "approve"
     return ["update" if c.get("mode") == "update" else "approve", *hold, "discard"]
 
@@ -440,12 +454,20 @@ def card(c: dict) -> dict:
     return out
 
 
+def _size(n) -> str:
+    n = int(n or 0)
+    return f"{n} B" if n < 1024 else f"{n / 1024:.1f} KB" if n < 1 << 20 else f"{n / (1 << 20):.1f} MB"
+
+
 def detail(c: dict, auth: str, mail: str) -> list:
     """What opening a candidate shows, as sections: {k, text} (mono text) or {k, rows: [[field, old, new]]}."""
     out = []
     try:
         if c.get("target") == "note_delete":
             out.append({"k": "deletes", "title": str(c.get("title") or ""), "text": str(c.get("excerpt") or "").strip() or "—"})
+        elif c.get("target") == "file_delete":
+            out.append({"k": "moves", "title": f"{where(c)[1]} · {c.get('noteId') or 'files/'}",
+                        "text": "\n".join(f"{f.get('name')}  ({_size(f.get('bytes'))})" for f in c.get("files") or [])})
         elif c.get("target") == "record_delete":
             out.append({"k": "deletes", "title": f"{c.get('svc')}/{where(c)[1]} · {c.get('key')}",
                         "text": json.dumps(c.get("snapshot") or {}, ensure_ascii=False, indent=1)})

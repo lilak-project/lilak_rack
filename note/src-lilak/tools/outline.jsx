@@ -85,7 +85,7 @@ export function refMap(body) {
 
 function Body({ note, go, edit }) {
   const rows = headings(note.body, note.tex)
-  const nos = note.fields?.numbered && !note.tex ? headingNumbers(note.body) : null
+  const nos = note.fields?.numbered !== false && !note.tex ? headingNumbers(note.body) : null
   // The shallowest heading in THIS note is the left edge: a document whose
   // every heading is `\subsection` is not indented four steps for it.
   const top = rows.length ? Math.min(...rows.map((r) => r.depth)) : 1

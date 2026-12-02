@@ -241,7 +241,7 @@ export function ruleLines(body) {
   const out = []
   String(body || '').split('\n').forEach((l, i) => {
     if (/^ {0,3}(```|~~~)/.test(l)) fenced = !fenced
-    else if (!fenced && /^ {0,3}-{3,}\s*$/.test(l)) out.push(i + 1)
+    else if (!fenced && /^[ \t]*-{3,}[ \t]*$/.test(l)) out.push(i + 1)       // indented too: a `---` under a list item still ends the slide
   })
   return out
 }
@@ -277,6 +277,13 @@ export function numberHeadings(body) {
     .map((l, i) => (nos.has(i + 1) ? l.replace(/^ {0,3}#{1,3}[ \t]+/, (h) => `${h}${nos.get(i + 1)}\u2002 `) : l))
     .join('\n')
 }
+
+/** A picture line leaving note `id` (copied, cut): `![[a.png]]` becomes
+ *  `![[id/a.png]]`, so pasted into another note it still finds the file in
+ *  `id`'s folder. Coming back into `id` itself it is shortened again
+ *  (`homeFiles`). A name with a `/` already says where it is. */
+export const ownFiles = (text, id) => (id ? String(text).replace(/!\[\[([^\]\n|/]+)(?=[\]|])/g, (_, n) => `![[${id}/${n}`) : text)
+export const homeFiles = (text, id) => (id ? String(text).split(`![[${id}/`).join('![[') : text)
 
 /** The text of each of those slides. */
 /** A line of nothing but tags, which is about the note and not in it. */
@@ -344,10 +351,14 @@ export function extraBlanks(lines) {
     let j = i
     while (j < lines.length && !lines[j].trim()) j += 1
     const before = lines[i - 1]
-    if (j < lines.length && !rules.has(i) && !rules.has(j + 1) && !tagLine(before)
+    // A run at the very end of the note is space too — Enter after Enter at the
+    // end makes lines, and a slide of them is a slide — all but the last line,
+    // which is only the file's closing newline.
+    const tail = j >= lines.length
+    if (!rules.has(i) && (tail || !rules.has(j + 1)) && !tagLine(before)
       && !fences.some(([a, b]) => i + 1 > a && i + 1 < b)) {
-      const all = blockPlain(lines, i - 1, -1) && blockPlain(lines, j, 1)
-      for (let k = all ? i : i + 1; k < j; k += 1) out.add(k + 1)
+      const all = blockPlain(lines, i - 1, -1) && (tail || blockPlain(lines, j, 1))
+      for (let k = all ? i : i + 1; k < (tail ? lines.length - 1 : j); k += 1) out.add(k + 1)
     }
     i = j
   }
@@ -402,7 +413,11 @@ function heightsOf(lines, caret, starts, cover) {
     const prev = i ? lines[i - 1].trim() : ''
     let m = n + 1
     while (m <= lines.length && !lines[m - 1].trim()) m += 1
-    const end = m > lines.length || starts.has(m) || rules.has(m)
+    // The end of the note is an end only past the last line of space the show
+    // is given there (extraBlanks): the lines before it are lines.
+    let shownAfter = false
+    if (m > lines.length) for (let k = n; k <= lines.length && !shownAfter; k += 1) shownAfter = extra.has(k)
+    const end = (m > lines.length && !shownAfter) || starts.has(m) || rules.has(m)
     // A line of space between paragraphs is a line — but not at the foot of a
     // slide, where the text after it is the next slide's and the show draws nothing.
     if (extra.has(n) && !end) return

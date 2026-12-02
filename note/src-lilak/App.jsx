@@ -25,7 +25,7 @@ import CodeArea, { LANGS } from './CodeArea.jsx'
 import { reviewMarks, OrigPane, whereOf, locateRange } from './tools/rounds.jsx'
 import { defineNoteEx, bufferAt, noteVim, focusOnVim, vimSays } from './vimex.js'
 import { wrapSel } from './liveedit.js'
-import { Rendered } from './reading.jsx'
+import { Rendered, NoteFiles } from './reading.jsx'
 import { DeckMeasure, SlidePrint, SlideShow, coverOf, enterFull, gapBefore, slideH } from './slides.jsx'
 import { rebase, retext } from './merge3.js'
 import { toolsFor } from './tools/index.js'
@@ -68,7 +68,10 @@ const tagsOf = (n) => (n.tags || []).filter(Boolean)
  *  them, and a `@word` naming nobody is left as it was written. */
 const peopleOf = (n) => [...new Set((n.authors || []).map((w) => authorShow(w) || w).filter(Boolean))]
 /** The body as it renders: with its heading numbers, if the note has them on. */
-const headed = (n) => (n.fields?.numbered ? numberHeadings(n.body) : n.body)
+/** Headings are numbered unless the note says not (`numbered: false`): on by
+ *  default, and a note turned off keeps that in its front matter. */
+export const isNumbered = (n) => n?.fields?.numbered !== false
+const headed = (n) => (isNumbered(n) ? numberHeadings(n.body) : n.body)
 /** The text with the empty line `ln` (1-based) given a word, as it will be once typed on. */
 const typingOn = (body, ln) => {
   if (!ln) return body
@@ -1785,11 +1788,12 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
     fold: { on: fold, set: setFold },
     read: { on: read, set: setRead },
     numbered: {
-      on: !!f.fields?.numbered,
+      on: isNumbered(f),
       set: (on) => setF((st) => {
         const fields = { ...(st.fields || {}) }
-        if (on) fields.numbered = true
-        else delete fields.numbered
+        // on is the default and needs nothing written
+        if (on) delete fields.numbered
+        else fields.numbered = false
         return { ...st, fields }
       }),
     },
@@ -1895,8 +1899,11 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
       {/* Cut as they will be once the empty line being typed on has words in
           it, as the editor draws them (marks.js blankHeights): Enter after
           Enter fills the slide and goes on to the next, the slide never grows. */}
+      {/* Its pictures are in its own folder (notes/<id>/): every drawing of it says whose it is. */}
+      <NoteFiles.Provider value={id}>
       {isDeck ? <DeckMeasure body={typingOn(headed(f), caretLn)} h={deckH} onPages={setPages} /> : null}
       {showing != null ? <SlideShow title={f.title} cover={coverOf(f.fields)} body={headed(f)} pages={pages} h={deckH} start={showing} onClose={() => setShowing(null)} /> : null}
+      </NoteFiles.Provider>
       <div className="nt-work">
         <div className="nt-main" style={zoom ? { '--nt-zoom': `${zoom}px` } : undefined}>
               <div className="nt-titlerow" ref={titleRow} data-rack-find="" style={gut ? { '--nt-gut': `${gut}px` } : undefined}>
@@ -2010,7 +2017,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
               <article className="nt-sheet">
                 <h1>{f.title}</h1>
                 <p className="nt-meta">{f.date}</p>
-                <Rendered>{headed(f)}</Rendered>
+                <NoteFiles.Provider value={id}><Rendered>{headed(f)}</Rendered></NoteFiles.Provider>
               </article>
             </div>
           ) : (<>
@@ -2018,7 +2025,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
               the text with its line numbers; `MD` paints the markdown over it
               and keeps the marks on the line the caret is in. Either way what
               is saved is what is typed, character for character. */}
-          <SourceArea key={`${view}${tex}${!!f.fields?.numbered}${held}${vimKeys}`} live={view !== 'raw'} tex={tex} readOnly={held} pickable={!!round}
+          <SourceArea key={`${view}${tex}${isNumbered(f)}${held}${vimKeys}`} live={view !== 'raw'} tex={tex} readOnly={held} pickable={!!round}
             reviewMarks={rmarks} pickUnit={round ? pick : null} vimKeys={vimKeys} at={id}
             // What the editor's own boxes do in a round (pick.js): add under
             // what is picked, list what was said on a line, decide it.
@@ -2042,7 +2049,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
                 return !!ok
               },
             } : null}
-            numbered={!!f.fields?.numbered}
+            numbered={isNumbered(f)}
             deck={isDeck ? { pages, title: f.title, h: deckH, cover: coverOf(f.fields) } : null}
             pins={gutter} goto={go} openAt={openAt}
             onGutter={setGut}
@@ -2051,14 +2058,14 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
               : setGo({ line: ln, n: Date.now() }))}
             onEdit={(ln) => { sawEdit(id, ln); setLast(ln) }}
             onCaretLine={isDeck ? setCaretLn : undefined}
-            fileSrc={(name) => fileSrc(name, tex ? id : '')} onOpenNote={onOpenNote}
+            fileSrc={(name) => fileSrc(name, id)} onOpenNote={onOpenNote}
             onFiles={(file) => (
               // A zip dropped on an empty tex note is a manuscript arriving,
               // not an attachment: the same import the button does. Anywhere
               // else it is just a file, stored and linked like any other.
               tex && empty && /\.zip$/i.test(file.name)
                 ? importZip(file).then(() => null)
-                : putFile(file, tex ? id : '')
+                : putFile(file, id)
                   .then((name) => { seeFiles(); return name })
                   .catch((e) => { say(String(e.message || e)); return null }))}
             value={f.body} onChange={(v) => setF((s) => ({ ...s, body: v }))} hold={cm} fold={tex && fold} />
@@ -2119,8 +2126,8 @@ export function PrintView({ ids }) {
         <span>{busy || (deck ? tr("nt_slides_pdf_hint") : tr("nt_print_hint"))}</span>
       </div>
       {notes.map((n) => n.fields?.mode === 'slide' && !texNote(n) ? (
-        <SlidePrint key={n.id} title={n.title} cover={coverOf(n.fields)} body={headed(n)} ratio={n.fields.ratio}
-          only={notes.every((m) => m.fields?.mode === 'slide' && !texNote(m) && slideH(m.fields.ratio) === slideH(n.fields.ratio))} />
+        <NoteFiles.Provider key={n.id} value={n.id}><SlidePrint title={n.title} cover={coverOf(n.fields)} body={headed(n)} ratio={n.fields.ratio}
+          only={notes.every((m) => m.fields?.mode === 'slide' && !texNote(m) && slideH(m.fields.ratio) === slideH(n.fields.ratio))} /></NoteFiles.Provider>
       ) : (
         <article key={n.id} className="nt-sheet">
           <h1>{n.title}</h1>
@@ -2130,7 +2137,7 @@ export function PrintView({ ids }) {
             {n.date}
             {Object.entries(n.fields || {}).map(([k, v]) => ` · ${k}: ${v}`)}
           </p>
-          <Rendered>{headed(n)}</Rendered>
+          <NoteFiles.Provider value={n.id}><Rendered>{headed(n)}</Rendered></NoteFiles.Provider>
         </article>
       ))}
     </div>

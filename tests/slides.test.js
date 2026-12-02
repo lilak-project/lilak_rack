@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Rendered } from '../note/src-lilak/reading.jsx'
-import { cutPages as cut, plainRules, headingNumbers, numberHeadings, pageTexts, ruleLines, blankHeights, tagLine, mathFences, figureList, figureOf, isPicture, commentSpans, blankComments, dropComments, highlightSpans, keepBlanks } from '../note/src-lilak/marks.js'
+import { cutPages as cut, plainRules, headingNumbers, numberHeadings, pageTexts, ruleLines, blankHeights, tagLine, mathFences, figureList, figureOf, isPicture, commentSpans, blankComments, dropComments, highlightSpans, keepBlanks, ownFiles, homeFiles } from '../note/src-lilak/marks.js'
 
 const b = (line, top, bottom, extra = {}) => ({ line, top, bottom, ...extra })
 const INF = Infinity
@@ -46,6 +46,9 @@ describe('cutting a note into slides', () => {
   })
   it('the rules of a note, code blocks aside', () => {
     expect(ruleLines('a\n---\n```\n---\n```\n----')).toEqual([2, 6])
+    // a `---` indented under a list item still ends the slide, and is read as a rule
+    expect(ruleLines('- a\n  - b\n    ---\n# c')).toEqual([3])
+    expect(plainRules('- a\n    ---\nc')).toBe('- a\n***\nc')
   })
   it('`---` under text is a rule, not a heading; in a fence it is code', () => {
     expect(plainRules('a\n---\n```\n---\n```')).toBe('a\n***\n```\n---\n```')
@@ -94,8 +97,15 @@ describe('blankHeights', () => {
     expect(before.get(2)).toBe(after.get(2))
     expect(before.get(3)).toBe(after.get(3))
     expect(before.get(5)).toBe(after.get(5))
-    expect(before.get(4)).toBe('idle')
+    expect(before.get(4)).toBe(after.get(4))       // at the end of the note it is a line of space already
     expect(typing('a\n\nb', 2).size).toBe(0)
+  })
+  it('keeps the empty lines at the end of the note as lines: a slide of them stays a slide', () => {
+    // with the caret elsewhere: all lines but the closing newline's
+    expect(at('a\n\n\n\n', 1)).toEqual([[5, 'none']])
+    // after a list, the first ends the list and is a line as well — when there is space after it
+    expect(at('- a\n\n\n\n', 1)).toEqual([[2, 'line'], [5, 'none']])
+    expect(at('- a\n\n', 1)).toEqual([[2, 'none'], [3, 'none']])
   })
   it('draws nothing for the empty lines at a slide\'s foot, though words follow on the next slide', () => {
     expect(at('a\n\n\n\nb', 0, new Set([5]))).toEqual([[2, 'none'], [3, 'none'], [4, 'none']])
@@ -202,8 +212,10 @@ describe('empty lines on a slide', () => {
     expect(keepBlanks('A\n\nx | y\n--|--')).toBe('A\n\nx | y\n--|--')
     expect(keepBlanks('A\n\n![p](a.png)')).toBe('A\n\n![p](a.png)')
   })
-  it('not at the end, around a ---, after the opening tags or in code', () => {
-    expect(keepBlanks('A\n\n\n')).toBe('A\n\n\n')
+  it('at the end too (all but the closing newline), not around a ---, after the opening tags or in code', () => {
+    expect(keepBlanks('A\n\n\n')).toBe('A\n&nbsp;\n&nbsp;\n')
+    expect(keepBlanks('A\n')).toBe('A\n')
+    expect(keepBlanks('- a\n\n\n\n')).toBe('- a\n\n&nbsp;\n&nbsp;\n')
     expect(keepBlanks('A\n\n\n---\n\n\nB')).toBe('A\n\n\n---\n\n\nB')
     expect(keepBlanks('#t\n\n\nA')).toBe('#t\n\n\nA')
     expect(keepBlanks('```\nx\n\n\ny\n```')).toBe('```\nx\n\n\ny\n```')
@@ -211,5 +223,30 @@ describe('empty lines on a slide', () => {
   it('the show draws them', () => {
     const html = renderToStaticMarkup(createElement(Rendered, null, keepBlanks('A\n\n\n\nB')))
     expect(html).toContain(' ')
+  })
+})
+
+describe('pictures on the line under a list item', () => {
+  const html = (md) => renderToStaticMarkup(createElement(Rendered, { lines: true, figures: 0 }, md))
+  it('stand after the list, not in its last item, as the editor draws them', () => {
+    const h = html('- Prob > 70 %\n![[a.png|440]] ![[b.png|439]]\n\nEND')
+    expect(h).toMatch(/<\/ul>\s*<p[^>]*data-line="2"/)
+    expect(h.match(/<li[\s\S]*?<\/li>/)[0]).not.toContain('<img')
+  })
+  it('split a list they stand in the middle of, the numbers going on', () => {
+    const h = html('1. one\n![[a.png]]\n2. two')
+    expect(h).toMatch(/<\/ol>\s*<p[^>]*>[\s\S]*<img[\s\S]*<\/p>\s*<ol start="2"/)
+  })
+  it('leave a picture written in the item\'s own line where it is', () => {
+    expect(html('- see ![[a.png]] here').match(/<li[\s\S]*?<\/li>/)[0]).toContain('<img')
+  })
+})
+
+describe('picture lines between notes', () => {
+  it('say their note going out, and lose it coming home', () => {
+    const out = ownFiles('a ![[x.png|440]] ![[o/y.png]] ![b](z.png)', 'ha')
+    expect(out).toBe('a ![[ha/x.png|440]] ![[o/y.png]] ![b](z.png)')
+    expect(homeFiles(out, 'ha')).toBe('a ![[x.png|440]] ![[o/y.png]] ![b](z.png)')
+    expect(homeFiles(out, 'ho')).toBe(out)
   })
 })

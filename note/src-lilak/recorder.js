@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { PORTAL_BASE, authHeaders, load, projectKey } from 'racklist'
-import { api } from './api.js'
+import { api, noteQ } from './api.js'
 import { tr } from 'lilak-ui/i18n.jsx'
 
 /** The microphone, for the whole note service — not for one editor.
@@ -258,13 +258,13 @@ export async function start(note, title) {
     const whole = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32000 })
     let name = ''
     try {
-      const b = await api(`/record/begin?ext=${extOf(whole.mimeType)}`, { method: 'POST' })
+      const b = await api(`/record/begin?ext=${extOf(whole.mimeType)}&note=${encodeURIComponent(note)}`, { method: 'POST' })
       if (!b.ok) throw new Error(tr('nt_rec_failed', b.status))
       name = (await b.json()).name
     } catch (e) { r.quit(); rec = null; say(String(e.message || e)); return }
     const parts = []
     whole.ondataavailable = (e) => { if (e.data.size) parts.push(e.data) }
-    const url = `${PORTAL_BASE}/api/record/chunk/${encodeURIComponent(name)}`
+    const url = `${PORTAL_BASE}/api/record/chunk/${encodeURIComponent(name)}${noteQ(note)}`
     r.send = (o) => {
       if (!parts.length) return
       const body = new Blob(parts.splice(0), { type: whole.mimeType })
@@ -276,7 +276,7 @@ export async function start(note, title) {
       await new Promise((ok) => { whole.onstop = ok; whole.stop() })
       r.send()
       await r.files
-      await api(`/record/finish/${encodeURIComponent(name)}`, { method: 'POST' }).catch(() => {})
+      await api(`/record/finish/${encodeURIComponent(name)}${noteQ(note)}`, { method: 'POST' }).catch(() => {})
     }
     whole.start(1000)
     r.anchor = `![[${name}]]\n`

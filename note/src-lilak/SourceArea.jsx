@@ -16,7 +16,7 @@ import { noteVim } from './vimex.js'
 import { placeBack, placeSave } from './scrolled.js'
 import { retext } from './merge3.js'
 import { tail, toggleTail, isTailKey } from './tail.js'
-import { tagLine } from './marks.js'
+import { tagLine, ownFiles, homeFiles } from './marks.js'
 
 /** Where a deck's text begins: past the tag lines and blank lines at its top
  *  (what `blankHeights` folds under the title slide). 0 when it has none. */
@@ -235,6 +235,10 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
           ...(tex || deck ? [] : [blankField]),
           highlightActiveLineGutter(),
           ...(live && !tex ? [livePreview(fileSrc, onOpenNote, numbered), ...liveLook] : []),
+          // A picture line copied out says whose folder its file is in
+          // (`![[note/a.png]]`), and loses it again pasted back home.
+          ...(!tex && at ? [EditorView.clipboardOutputFilter.of((t) => ownFiles(t, at)),
+            EditorView.clipboardInputFilter.of((t) => homeFiles(t, at))] : []),
           // `원문` wraps too: a dictated paragraph is one long line.
           ...(live || tex ? [] : [EditorView.lineWrapping]),
           highlightActiveLine(),

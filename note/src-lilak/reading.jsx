@@ -1,5 +1,5 @@
 import './strings.js'
-import { Children } from 'react'
+import { Children, createContext, useContext } from 'react'
 // The same renderer elog writes its logs with: GFM (so `- [ ]` is a checkbox)
 // and one newline means one line break, because a note is typed, not typeset.
 import { flowSvg } from './diagram.js'
@@ -124,6 +124,90 @@ const rehypeDisplay = () => (tree) => {
   }
   walk(tree)
 }
+/** Pictures written on the line straight under a list item are, to markdown,
+ *  more of that item's words (a "lazy" line): they sat inside the item, a step
+ *  in and narrower — two side by side no longer fitted, and wrapped, and the
+ *  slide grew past its page. The editor draws them as a row of their own under
+ *  the list, at the left edge. So does this: such a line is taken out of the
+ *  item into a paragraph of its own after the list (the list goes on after it
+ *  if it had more items). Positions are kept, so `data-line` still holds. */
+const rehypeLoosePictures = () => (tree) => {
+  const isPic = (n) => n.type === 'element' && n.tagName === 'img'
+  const blank = (n) => n.type === 'text' && !n.value.trim()
+  const walk = (parent) => {
+    const kids = parent.children || []
+    for (let i = 0; i < kids.length; i += 1) {
+      const list = kids[i]
+      if (list.type !== 'element' || !['ul', 'ol'].includes(list.tagName)) { if (kids[i].children) walk(kids[i]); continue }
+      const items = list.children.filter((c) => c.type === 'element' && c.tagName === 'li')
+      for (let k = 0; k < items.length; k += 1) {
+        const li = items[k]
+        const host = li.children.filter((c) => c.type === 'element').length === 1 && li.children.find((c) => c.tagName === 'p') || li
+        const ch = host.children || []
+        // from the end: pictures (and the spaces between them), then the break before them
+        let at = ch.length
+        while (at > 0 && (isPic(ch[at - 1]) || blank(ch[at - 1]))) at -= 1
+        const pics = ch.slice(at)
+        const brk = ch[at - 1]
+        const firstPic = pics.find(isPic)
+        if (!firstPic || at < 2 || !brk || !(brk.tagName === 'br' || (brk.type === 'text' && /\n\s*$/.test(brk.value)))) continue
+        if (!firstPic.position || !li.position || firstPic.position.start.line <= li.position.start.line) continue
+        host.children = ch.slice(0, brk.tagName === 'br' ? at - 1 : at)
+        if (brk.type === 'text') brk.value = brk.value.replace(/\n\s*$/, '')
+        const para = { type: 'element', tagName: 'p', properties: {}, children: pics,
+          position: { start: firstPic.position.start, end: pics[pics.length - 1].position?.end || firstPic.position.end } }
+        const rest = items.slice(k + 1)
+        const out = [para]
+        if (rest.length) {
+          list.children = list.children.slice(0, list.children.indexOf(li) + 1)
+          const start = list.tagName === 'ol' ? Number(list.properties?.start || 1) + k + 1 : undefined
+          out.push({ ...list, properties: { ...list.properties, ...(start ? { start } : {}) }, children: rest,
+            position: { start: rest[0].position?.start, end: list.position?.end } })
+        }
+        kids.splice(i + 1, 0, ...out)
+        break
+      }
+    }
+  }
+  walk(tree)
+}
+
+/** On a slide each line as written — a list item's words, each line of a
+ *  paragraph — is a box of its own (`.nt-ln`), with a little room above and
+ *  below it: the lines a long one wraps into stand closer together than two
+ *  lines of the file do. The editor gives each of its lines the same room. A
+ *  paragraph of pictures or a formula is left as it is (the editor draws those
+ *  as blocks). */
+const rehypeLineBoxes = () => (tree) => {
+  const block = (n) => n.type === 'element' && ['ul', 'ol', 'p', 'div', 'pre', 'blockquote', 'table'].includes(n.tagName)
+  const special = (n) => n.type === 'element' && (n.tagName === 'img'
+    || (n.tagName === 'code' && n.properties?.className?.includes('math-display'))
+    || (n.children || []).some(special))
+  const box = (kids) => ({ type: 'element', tagName: 'span', properties: { className: ['nt-ln'] }, children: kids })
+  const wrap = (host) => {
+    const kids = host.children || []
+    const lead = []
+    let i = 0
+    for (; i < kids.length && !block(kids[i]); i += 1) lead.push(kids[i])
+    // (a line of space is `&nbsp;`, which trim() would take for nothing)
+    if (!lead.some((n) => n.type === 'element' || /[^ \t\r\n]/.test(n.value || ''))) return
+    if (lead.some(special)) return
+    const lines = [[]]
+    for (const n of lead) {
+      if (n.type === 'element' && n.tagName === 'br') lines.push([])
+      else lines[lines.length - 1].push(n)
+    }
+    // each box says its line (rehypeLines reads `position`), so a check can find it
+    const first = host.position?.start.line
+    host.children = [...lines.map((l, k) => ({ ...box(l), ...(first ? { position: { start: { line: first + k }, end: { line: first + k } } } : {}) })), ...kids.slice(i)]
+  }
+  const walk = (n) => {
+    if (n.type === 'element' && (n.tagName === 'p' || n.tagName === 'li')) wrap(n)
+    for (const c of n.children || []) if (c.type === 'element' && c.tagName !== 'span') walk(c)
+  }
+  walk(tree)
+}
+
 /** On a slide an empty line between two blocks is a line of space, as it is in
  *  the editor: markdown reads it only as "the list ends here" and leaves the
  *  block's own small margin. The room is put in here — a spacer between the
@@ -176,7 +260,10 @@ const rehypeLines = () => (tree) => {
 }
 /** `figures`: draw each picture's number under it, counting on from that many
  *  (a slide is handed only its own part of the note). */
+/** Which note is being drawn: its pictures are looked for in its folder. */
+export const NoteFiles = createContext('')
 export function Rendered({ children, lines = false, figures }) {
+  const note = useContext(NoteFiles)
   // Maths is `$x^2$` and `$$…$$`, which KaTeX draws here and the editor leaves
   // as the text it is — the file is the same either way.
   // `![[name]]` is Obsidian's embed, not markdown — here it is turned into the
@@ -186,11 +273,11 @@ export function Rendered({ children, lines = false, figures }) {
   const md = replaceOutsideCode(plainRules(highlighted(withArrows(dropComments(children)))), FIGURE_RE, (all, spec, alt) => {
     const f = figureOf(all)
     const cap = figures != null && f.picture ? ` "${tr('nt_fig_n', n += 1)}"` : ''
-    return `![${spec ?? alt}](${f.url(fileSrc)}${cap})`
+    return `![${spec ?? alt}](${f.url((x) => fileSrc(x, note))}${cap})`
   }).replace(/\)[ \t]+(?=!\[)/g, ')')   // pictures side by side: the gap is the CSS's, as in the editor
   return (
     <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath, remarkSoftBreaks]}
-      rehypePlugins={[rehypeDisplay, ...(figures != null ? [rehypeBlanks] : []), ...(lines ? [rehypeLines] : []), rehypeKatex]} components={RENDER}>
+      rehypePlugins={[rehypeDisplay, rehypeLoosePictures, ...(figures != null ? [rehypeBlanks, rehypeLineBoxes] : []), ...(lines ? [rehypeLines] : []), rehypeKatex]} components={RENDER}>
       {md}
     </ReactMarkdown>
   )
