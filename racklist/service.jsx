@@ -146,7 +146,18 @@ function SoloLock({ on, children }) {
 
 /** One item's editor, alone, the same editor the list opens. Its cancel has no
  *  list to go back to; an item deleted here says so. */
-function RackSolo({ def: declared, id }) {
+/** The document: the rack store's /api/data, or the service's own `def.source` (note,
+ *  lilak_flow, nptool_runner — behind their own APIs). The list and ?solo= read alike. */
+export const loadDoc = (def) => (def.source?.load || fetchDoc)()
+/** One save of `patch` over `doc`. The rack store takes only the keys this edit touched
+ *  (it merges; a paper's save does not carry 2,000 authors); a source of the service's
+ *  own gets the whole document. Answers { doc, conflict? } either way. */
+export function saveDoc(def, doc, patch) {
+  if (def.source?.save) return def.source.save(Object.fromEntries(def.docKeys.map((k) => [k, patch[k] ?? doc[k]])), doc)
+  return putDoc(doc.version, Object.fromEntries(def.docKeys.filter((k) => patch[k] !== undefined).map((k) => [k, patch[k]])))
+}
+
+export function RackSolo({ def: declared, id }) {
   useReloadKey()
   const def = useMemo(() => (declared.docKeys ? declared : defineRack(declared)), [declared])
   const [stored, setDoc] = useState(null)
@@ -158,7 +169,7 @@ function RackSolo({ def: declared, id }) {
   const [gone, setGone] = useState(false)
   const remote = useRemoteDocs(def)
   const [folders, reloadFolders] = useFolders(def)
-  useEffect(() => { fetchDoc().then(setDoc).catch((e) => setNote(String(e.message || e))) }, [])
+  useEffect(() => { loadDoc(def).then(setDoc).catch((e) => setNote(String(e.message || e))) }, [])   // eslint-disable-line react-hooks/exhaustive-deps
   // One channel for this page, closed with it — not a new one left open per save.
   const told = useMemo(() => savedHere(def.key), [def.key])
   useEffect(() => () => told?.close(), [told])
@@ -166,7 +177,7 @@ function RackSolo({ def: declared, id }) {
     if (!doc) return false
     try {
       patch = zv.back(patch)
-      const r = await putDoc(doc.version, Object.fromEntries(def.docKeys.filter((k) => patch[k] !== undefined).map((k) => [k, patch[k]])))
+      const r = await saveDoc(def, doc, patch)
       if (r.conflict) { if (r.doc) setDoc(r.doc); setNote(tr("rk_changed_meanwhile")); return false }
       setDoc(r.doc)
       setNote(said || tr("rk_saved"))
@@ -308,9 +319,8 @@ function RackList({ def: declared, slots = {} }) {
   const merge = useMergeMode(mergeable)
 
   // The document comes from rackstore's /api/data — or from the service's own
-  // `def.source` (note: a file per note, behind its own API).
-  const loadDoc = def.source?.load || fetchDoc
-  const reload = useCallback(() => loadDoc().then(setDoc).catch((e) => setErr(String(e.message || e))), [loadDoc])   // eslint-disable-line react-hooks/exhaustive-deps
+  // `def.source` (loadDoc).
+  const reload = useCallback(() => loadDoc(def).then(setDoc).catch((e) => setErr(String(e.message || e))), [def])
   useEffect(() => {
     if (!PORTAL_PROJECT) { setErr(tr("rk_open_via_portal")); return }
     reload()
@@ -320,7 +330,7 @@ function RackList({ def: declared, slots = {} }) {
     if (!said) return undefined
     // The saver sends the document it got back; a message from before that
     // (a version alone) means read again.
-    said.onmessage = (e) => { if (e.data?.doc) setDoc(e.data.doc); else loadDoc().then(setDoc).catch(() => {}) }
+    said.onmessage = (e) => { if (e.data?.doc) setDoc(e.data.doc); else loadDoc(def).then(setDoc).catch(() => {}) }
     return () => said.close()
   }, [said])
   // Sent here from another service (#open=<id>): open that record once the
@@ -362,12 +372,7 @@ function RackList({ def: declared, slots = {} }) {
     if (!doc) return false
     try {
       patch = zv.back(patch)
-      // Only the keys this edit touched: the store keeps the rest as they are
-      // (merge), and a paper's save no longer carries 2,000 authors with it.
-      // A source of the service's own (note) still gets the whole document.
-      const touched = Object.fromEntries(def.docKeys.filter((k) => patch[k] !== undefined).map((k) => [k, patch[k]]))
-      const body = def.source?.save ? Object.fromEntries(def.docKeys.map((k) => [k, patch[k] ?? doc[k]])) : touched
-      const r = def.source?.save ? await def.source.save(body, doc) : await putDoc(doc.version, body)
+      const r = await saveDoc(def, doc, patch)
       if (r.conflict) {
         if (r.doc) setDoc(r.doc)
         setNote(tr("rk_changed_meanwhile"))
@@ -414,7 +419,7 @@ function RackList({ def: declared, slots = {} }) {
     if (!id && !seed && def.item.create) {
       def.item.create().then(async (made) => {
         if (!made) return
-        setDoc(await loadDoc())
+        setDoc(await loadDoc(def))
         openEdit({ id: `item:${made.id}`, kind: 'item', who: made.id, label: made.label || made.id, fresh: true })
         if (made.tab) openTab(made.tab)   // and a tab of its own the service names (lilak_flow: the new file's flow board)
       }).catch((e) => setNote(String(e.message || e)))

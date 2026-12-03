@@ -11,5 +11,7 @@ describe('record address', () => {
     expect(decodeURIComponent(part)).toBe(id)
     for (const c of ['"', "'", '<', '>', '#', '%', '`', '[', ']', '|', '\t']) expect(decodeURIComponent(pathPart(`a${c}b`))).toBe(`a${c}b`)
     expect(pathPart('plain-id_1.md')).toBe('plain-id_1.md')
+    // a file's id keeps to one part of the path (MCP splits on /)
+    expect(pathPart('nptool_runner:jungwoo/atomx_12C/a.mac')).toBe('nptool_runner:jungwoo%2Fatomx_12C%2Fa.mac')
   })
 })

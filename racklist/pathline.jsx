@@ -14,8 +14,9 @@ const origin = () => (LOOPBACK.test(location.hostname) && PORTAL_SERVICE.host
   ? `${location.protocol}//${PORTAL_SERVICE.host}${location.port ? `:${location.port}` : ''}` : location.origin)
 /** A part of the address with what ends a link in a chat or a note — a space, a quote,
  *  <>, #, ?, % and their kind — written as %XX, so pasted anywhere the whole line is one
- *  link. Hangul and the rest stay as they read; a browser and MCP's path decode it back. */
-export const pathPart = (s) => String(s).replace(/[\s"'<>`{}|\\^#?%[\]]/g, (c) => encodeURIComponent(c) === c ? `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}` : encodeURIComponent(c))
+ *  link; and a / (a file's id: lilak_flow, nptool_runner) so the id stays one part of the
+ *  path MCP splits. Hangul and the rest stay as they read; a browser and MCP decode it back. */
+export const pathPart = (s) => String(s).replace(/[\s"'<>`{}|\\^#?%[\]/]/g, (c) => encodeURIComponent(c) === c ? `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}` : encodeURIComponent(c))
 export const recordPath = (kind, id) =>
   `${origin()}${PORTAL_BASE.replace(/\/$/, '')}/${kind ? `${pathPart(kind)}/` : ''}${pathPart(id)}${PORTAL_SERVICE.version ? `?v=${PORTAL_SERVICE.version}` : ''}`
 
