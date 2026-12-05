@@ -421,7 +421,7 @@ def reader(request: Request, authorization: Optional[str] = Header(default=None)
 
 
 @app.get("/api/ticket/{t}")
-def use_ticket(t: str):
+def use_ticket(t: str, lang: str = ""):
     """Chrome's way in: the ticket becomes a cookie (which pictures carry, as a
     header never is), and on to the print page."""
     note = _ticket_for(t)
@@ -430,13 +430,14 @@ def use_ticket(t: str):
     # When Chrome got here, against when it was started: its own start-up,
     # apart from the page's drawing (slides.log).
     STARTED.setdefault(t, [time.monotonic(), None])[1] = time.monotonic()
-    r = RedirectResponse(f"/?print={quote(note, safe='')}")
+    # `lang`: the asker's language — Chrome's fresh profile has none of its own.
+    r = RedirectResponse(f"/?print={quote(note, safe='')}" + (f"&lang={lang}" if re.fullmatch(r"[a-z]{2,3}", lang) else ""))
     r.set_cookie("note_ticket", t, httponly=True, samesite="strict")
     return r
 
 
 @app.get("/api/slides/{note_id}")
-def slides_pdf(note_id: str, request: Request, _: dict = Depends(signed_in)):
+def slides_pdf(note_id: str, request: Request, lang: str = "", _: dict = Depends(signed_in)):
     if not _path(note_id).is_file():
         raise HTTPException(404, "그 노트가 없습니다.")
     chrome = next((w for w in (shutil.which(c) for c in CHROMES if c) if w), None)
@@ -459,7 +460,7 @@ def slides_pdf(note_id: str, request: Request, _: dict = Depends(signed_in)):
                    "--disable-background-networking", "--disable-component-update",
                    "--disable-sync", "--use-mock-keychain", f"--user-data-dir={tmp}/profile",
                    "--virtual-time-budget=10000", f"--print-to-pdf={out}",
-                   f"http://127.0.0.1:{port}/api/ticket/{t}"]
+                   f"http://127.0.0.1:{port}/api/ticket/{t}" + (f"?lang={lang}" if re.fullmatch(r"[a-z]{2,3}", lang) else "")]
             if hasattr(os, "geteuid") and os.geteuid() == 0:
                 cmd.insert(1, "--no-sandbox")       # root in a container
             # On a Mac, through LaunchServices as an app of its own rather than

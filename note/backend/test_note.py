@@ -209,6 +209,12 @@ _sp.run([sys.executable, str(Path(__file__).resolve().parents[1] / "scripts" / "
         check=True, capture_output=True)
 assert (_pj / "notes" / "n" / "my pic.png").is_file()
 assert (_pj / "files" / "stray.png").is_file() and (_pj / "files" / "orphan-tex" / "a.tex").is_file()
+# The slides PDF is drawn in the asker's language: the ticket carries it on to the page.
+from backend.main import _ticket, use_ticket   # noqa: E402
+(_N / "lg.md").write_text("---\ntitle: l\n---\n", encoding="utf-8")
+assert use_ticket(_ticket("lg"), "en").headers["location"].endswith("&lang=en")
+assert "lang" not in use_ticket(_ticket("lg"), "e<n").headers["location"]
+(_N / "lg.md").unlink()
 print("note folders ok")
 
 # Two "+new" at once: both notes are made, under different names, and both

@@ -61,12 +61,13 @@ const noteTodos = async () => {
 // the bottom up (1 lowest: 기타, 미팅, Talk).
 // 참여 형태; each group allows some of them.
 const ROLES = ['oral', 'poster', 'contribution', 'corresponding author', 'attend', 'online', 'absence', 'chair',
-  'spokesperson', 'co-spokesperson', 'core', 'setup', 'shift', 'software', 'submit']
+  'spokesperson', 'co-spokesperson', 'core', 'setup', 'shift', 'software', 'submit', 'LOC']
 const COMMON = ['kind', 'name', 'start', 'startTime', 'end', 'endTime', 'repeat', 'series', 'seriesDate', 'chain', 'link', 'key', 'folder', 'note', 'comment', 'tags']
 const TALK = ['place', 'online', 'onlineLink', 'role', 'title', 'talkDate', 'talkTime', 'host', 'tripKind', 'tripStart', 'tripEnd']
 const GROUPS = [
   { label: tr('aa_g_academic'), color: '#2f6fde', fields: [...TALK, 'papers', 'submitDate'],
-    roles: ['oral', 'poster', 'contribution', 'corresponding author', 'attend', 'online', 'absence', 'chair', 'setup', 'software'],
+    // `LOC`: on the local organizing committee.
+    roles: ['oral', 'poster', 'contribution', 'corresponding author', 'attend', 'online', 'absence', 'chair', 'LOC', 'setup', 'software'],
     kinds: [['학회', 'Academic'], ['워크샵', 'Academic'], ['학술미팅', 'Academic'], ['연구출장', 'BusinessTrip']] },
   // A meeting of an hour or so; one lasting days, with talks, is a 학술미팅.
   { label: tr('aa_g_meeting'), color: '#e6b000', bottom: 2, framed: true, fields: ['place', 'online', 'onlineLink', 'role'],

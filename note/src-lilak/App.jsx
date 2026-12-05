@@ -39,7 +39,7 @@ import { clearPins, lastEdit, marksOf, pinned, sawEdit, togglePin } from './pins
 import 'katex/dist/katex.min.css'
 import 'racklist/rack.css'
 import './note.css'
-import { tr } from 'lilak-ui/i18n.jsx'
+import { tr, currentLang } from 'lilak-ui/i18n.jsx'
 
 const VIEW_KEY = projectKey('nt', 'view')
 /** Where a file a note embeds is served from. `note` is the tex note whose
@@ -2105,7 +2105,7 @@ export function PrintView({ ids }) {
   const download = async () => {
     setBusy(tr("nt_slides_pdf_busy"))
     try {
-      const r = await api(`/slides/${encodeURIComponent(deck.id)}`)
+      const r = await api(`/slides/${encodeURIComponent(deck.id)}?lang=${currentLang()}`)
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.status)
       // A backend from before this route answers with the app's own page.
       if (!(r.headers.get('content-type') || '').includes('pdf')) throw new Error(tr("nt_slides_pdf_old"))
