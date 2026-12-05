@@ -550,9 +550,19 @@ class Document:
             out[k] = merged
         return out, clash
 
-    def mount(self, app: FastAPI, project: str = "") -> None:
-        """GET/PUT /api/data, GET /api/data/version, GET /api/whoami."""
+    def mount(self, app: FastAPI, project: str = "", guard=None) -> None:
+        """GET/PUT /api/data, GET /api/data/version, GET /api/whoami.
+
+        `guard(me, new, cur)`: asked before every write these routes make (a save,
+        a record added, changed or deleted, a tag renamed, one back from the bin)
+        with the document as it would be and as it is; it raises (403) to refuse.
+        A service whose people have roles of their own (conference) passes one."""
         doc_ = self
+
+        def put(new, me, cur):
+            if guard:
+                guard(me, new, cur)
+            return doc_.write(new, me.get("email") or me.get("username") or "", replaces=cur)
 
         @app.get("/api/data")
         def get_data(_: dict = Depends(signed_in)) -> dict:
@@ -577,7 +587,7 @@ class Document:
                         "detail": "다른 사용자가 같은 항목을 먼저 고쳤습니다. 최신 데이터를 불러옵니다.",
                         "current": cur, "conflicts": clash,
                     })
-                return doc_.write(new, me.get("email") or me.get("username") or "", replaces=cur)
+                return put(new, me, cur)
 
         def restore(k: str, rid: str, entry: dict, me: dict):
             """A record back from the bin, at the top of its list; the document after."""
@@ -588,8 +598,7 @@ class Document:
                 cur = doc_.read()
                 if any(str(r.get("id")) == rid for r in cur.get(k) or []):
                     return cur                    # already back (restored, or synced)
-                return doc_.write({**cur, k: [rec] + list(cur.get(k) or [])},
-                                  me.get("email") or me.get("username") or "", replaces=cur)
+                return put({**cur, k: [rec] + list(cur.get(k) or [])}, me, cur)
         doc_.bin.mount(app, restore)
 
         @app.get("/api/tags")
@@ -632,7 +641,7 @@ class Document:
                 new = copy.deepcopy(cur)
                 new[k] = [r] + list(new.get(k) or [])
                 doc_.to_ids(new)
-                doc_.write(new, me.get("email") or me.get("username") or "", replaces=cur)
+                put(new, me, cur)
             return {"record": next(x for x in doc_.read()[k] if str(x.get("id")) == str(r["id"]))}
 
         @app.post("/api/records/update")
@@ -654,7 +663,7 @@ class Document:
                     raise HTTPException(404, "그 기록이 없습니다.")
                 hit.update(fields, updatedAt=now)
                 doc_.to_ids(new)
-                doc_.write(new, me.get("email") or me.get("username") or "", replaces=cur)
+                put(new, me, cur)
             return {"record": next(x for x in doc_.read()[k] if str(x.get("id")) == rid)}
 
         @app.post("/api/records/delete")
@@ -672,7 +681,7 @@ class Document:
                     raise HTTPException(404, "그 기록이 없습니다.")
                 new = copy.deepcopy(cur)
                 new[k] = [x for x in new.get(k) or [] if not (isinstance(x, dict) and str(x.get("id")) == rid)]
-                doc_.write(new, me.get("email") or me.get("username") or "", replaces=cur)
+                put(new, me, cur)
             return {"ok": True}
 
         @app.post("/api/tags/rename")
@@ -707,7 +716,7 @@ class Document:
                             r["mainTag"] = to
                         n += 1
                 if n:
-                    doc_.write(new, me.get("email") or me.get("username") or "", replaces=cur)
+                    put(new, me, cur)
             return {"changed": n}
 
         @app.get("/api/tagged")
@@ -994,7 +1003,8 @@ def serve_file(p: Path, download: bool = False) -> FileResponse:
                         content_disposition_type="attachment", headers=headers)
 
 
-def mount_uploads(app: FastAPI, root: Path, cap_mb: int = 50, heads: tuple = ()) -> None:
+def mount_uploads(app: FastAPI, root: Path, cap_mb: int = 50, heads: tuple = (), prefix: str = "/api/uploads",
+                  reader=signed_in, writer=signed_in, seen=None) -> None:
     """Files a record carries, kept beside the document rather than inside it.
 
         POST /api/uploads?name=          the request body is the file; answers
@@ -1008,6 +1018,10 @@ def mount_uploads(app: FastAPI, root: Path, cap_mb: int = 50, heads: tuple = ())
     inside the project, where the portal's sync carries it like any other file.
     A body rather than a form keeps python-multipart out of the dependencies.
     `heads`: the first bytes a file must start with (e.g. JPEG, PNG), empty = any file.
+    `prefix`, `reader`, `writer`: where the routes are and who may read and add (FastAPI
+    dependencies answering the caller) — a second store of files only some may see
+    (conference's sensitive bundle) is the same thing at another prefix. `seen(me, uid,
+    name, what)` is told of every read and write, for an access log.
     The body is read in pieces and refused once past the cap, never held whole first.
     ponytail: a file whose record entry is removed stays on disk; sweep
     uploads/ against the document if the folder grows."""
@@ -1022,8 +1036,8 @@ def mount_uploads(app: FastAPI, root: Path, cap_mb: int = 50, heads: tuple = ())
             raise HTTPException(400, "올바르지 않은 경로입니다.")
         return p
 
-    @app.post("/api/uploads")
-    async def upload(request: Request, name: str, me: dict = Depends(signed_in)) -> dict:
+    @app.post(prefix)
+    async def upload(request: Request, name: str, me: dict = Depends(writer)) -> dict:
         import mimetypes
         import uuid
         if int(request.headers.get("content-length") or 0) > cap:
@@ -1048,14 +1062,18 @@ def mount_uploads(app: FastAPI, root: Path, cap_mb: int = 50, heads: tuple = ())
         tmp.write_bytes(body)
         os.replace(tmp, p)
         kind = mimetypes.guess_type(clean)[0] or request.headers.get("content-type") or "application/octet-stream"
+        if seen:
+            seen(me, uid, clean, "upload")
         return {"id": uid, "name": clean, "size": len(body), "type": kind, "at": _now(),
                 "by": me.get("email") or me.get("username") or ""}
 
-    @app.get("/api/uploads/{uid}/{name}")
-    def get_upload(uid: str, name: str, download: int = 0, _: dict = Depends(signed_in)):
+    @app.get(prefix + "/{uid}/{name}")
+    def get_upload(uid: str, name: str, download: int = 0, me: dict = Depends(reader)):
         p = where(uid, name)
         if not p.is_file():
             raise HTTPException(404, "파일이 없습니다.")
+        if seen:
+            seen(me, uid, name, "read")
         return serve_file(p, bool(download))
 
 

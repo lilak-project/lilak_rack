@@ -85,6 +85,7 @@ import { tr } from 'lilak-ui/i18n.jsx'
  *   onSave(rec, prev, doc) => patch    more to change when one is saved
  *   onDelete(rec, doc) => patch        … or deleted (and deleteWarn(rec, doc))
  *   countLabel                 the header of its count column
+ *   lead: true                 its tab stands first in the strip (before the items')
  *   noun                       one of them, in buttons and notes (+ 새 그룹); its label by default
  *   actions(rec, setRec, ctx) => node   buttons of its own on its editor's bar
  *                              (a list's 위치 적용) — ctx has doc, commit, isAdmin, say
@@ -198,13 +199,19 @@ export const withFav = (def, r, on) => {
 }
 const favFirst = (def, list) => [...list.filter((r) => isFav(def, r)), ...list.filter((r) => !isFav(def, r))]
 
-export function itemColumns(def) {
+/** `item.columnSets`: [{ id, label, columns: [field keys] }] — sets of columns the
+ *  menu switches between (a conference's 등록·결제 / 비자·숙소 / 행사). The first is
+ *  the default; with none, `item.columns` or every field that asked for a column. */
+export const columnSetOf = (def, id) => (def.item.columnSets || []).find((c) => c.id === id) || def.item.columnSets?.[0] || null
+
+export function itemColumns(def, setId) {
+  const keys = columnSetOf(def, setId)?.columns || def.item.columns
   return [
     { k: 'chk', w: 26, min: 26, fix: true },
     { k: 'fav', w: 26, min: 26, fix: true },
     { k: 'num', w: 40, min: 30, fix: true, label: '#' },
-    ...(def.item.columns
-      ? def.item.columns.map((k) => def.item.fields.find((f) => f.k === k)).filter(Boolean)
+    ...(keys
+      ? keys.map((k) => def.item.fields.find((f) => f.k === k)).filter(Boolean)
       : def.item.fields.filter((f) => f.col)).map(colOf),
   ]
 }

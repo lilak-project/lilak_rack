@@ -39,12 +39,20 @@ import { projectKey } from './portal.js'
  */
 const byId = (r) => r.id      // a constant, so the selection is not rebuilt every render
 
+/** The list and an editor side by side from this window width up (def.splitMin overrides):
+ *  760 leaves each about 380 px, the least a list's name column and an editor's fields
+ *  still read in (was 1180 until 2026-12-05). */
+export const SPLIT_MIN = 760
+
 export function useRackList(cfg) {
   const {
     key, fixed, sorters: sortersIn = {}, cols = {}, scopeOf, search, remember,
     idOf = byId,
     sort: sort0 = null, clsSort: clsSort0 = { k: 'name', dir: 1 },
     firstTab = fixed?.[0]?.id,
+    // The narrowest the window may be with the list and an editor side by side; below
+    // it an open editor has the width to itself. A service may set it (def.splitMin).
+    splitMin = SPLIT_MIN,
   } = cfg
 
   const [view, saveView] = useViewState(projectKey(key, 'view'))
@@ -138,7 +146,7 @@ export function useRackList(cfg) {
   // The editor takes half when there is room for it and the list; below that it
   // has the width to itself while it is open, and so do editors on both sides.
   const showEdit = panes.showing
-  const showList = !showEdit || (vw >= 1180 && panes.cols.length < 2 && !panes.full)
+  const showList = !showEdit || (vw >= splitMin && panes.cols.length < 2 && !panes.full)
 
   return {
     // what was stored, for the state a service keeps of its own

@@ -682,7 +682,16 @@ body.rl-resizing .rl-hit:hover { background: transparent; }
 .rl-tok:hover:not(:disabled) { border-style: solid; border-color: var(--rk-cite-t); color: var(--rk-cite-t); }
 .rl-tok:disabled { color: var(--rk-mute); cursor: default; }
 /* The preset you are on fills, like the portal's own switches. */
-.rl-btn.on { background: var(--rk-cite); border-color: var(--rk-cite-t); color: var(--rk-cite-t); }
+/* Pressed in (.on, aria-pressed): a deeper fill and a shadow along the top edge, as a key that
+   stays down; hovering it keeps it down. Pressing any button sinks it a pixel for that moment.
+   Neither changes a button's size, so nothing beside it moves. */
+/* (the menu's group heads and the pane buttons keep their own pressed look) */
+:is(.rl-btn.on, .rl-btn[aria-pressed="true"]):not(.rl-more, .rl-pane-btn),
+:is(.rl-btn.on, .rl-btn[aria-pressed="true"]):not(.rl-more, .rl-pane-btn):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--rk-cite-t) 18%, var(--rk-cite)); border-color: var(--rk-cite-t); color: var(--rk-cite-t);
+  box-shadow: inset 0 2px 3px color-mix(in srgb, var(--rk-cite-t) 30%, transparent);
+}
+.rl-btn:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 2px 3px color-mix(in srgb, var(--rk-ink) 22%, transparent); }
 
 /* A tab you opened, against the ones that are always there: tinted in the
    service's own colour (its nameplate's) — or, for a page of another service

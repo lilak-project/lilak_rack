@@ -219,7 +219,9 @@ registerType('select', {
     const gone = str(value) && !flatOptions(field.options).some((o) => (Array.isArray(o) ? o[0] : o) === str(value))
     return (
       <>
-        <Select className="rl-in" value={str(value)} onChange={(e) => onChange(e.target.value)}>
+        {/* `selectWidth`: one width whatever is chosen, so a row of them does not shift (conference's field types) */}
+        <Select className="rl-in" value={str(value)} onChange={(e) => onChange(e.target.value)}
+          style={field.selectWidth ? { width: field.selectWidth } : undefined}>
           {!field.required && <option value="">—</option>}
           {(field.options || []).map((o) => (o?.group
             ? <optgroup key={o.group} label={o.group}>{o.options.map(option)}</optgroup>

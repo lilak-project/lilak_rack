@@ -334,6 +334,7 @@ export default {
   rk_open_each_hint: "Each one you picked in an editor tab of its own",
   rk_tab_prev: "The tab before",
   rk_tab_next: "The tab after",
+  rk_menu_columns: "Columns",
   rk_menu_service: "Service",
   rk_reload: "Reload",
   rk_close_tabs: "Close all tabs",

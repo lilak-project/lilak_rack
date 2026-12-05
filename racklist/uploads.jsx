@@ -43,13 +43,14 @@ const list = (v) => (Array.isArray(v) ? v.filter((f) => f && f.id) : [])
 const size = (n) => (!n ? '' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`)
 const isPicture = (f) => String(f.type || '').startsWith('image/')
 
-/** Where a stored file is read from (download: as a file rather than shown). */
-export const uploadUrl = (f, download) =>
-  `${PORTAL_BASE}/api/uploads/${f.id}/${encodeURIComponent(f.name)}${download ? '?download=1' : ''}`
+/** Where a stored file is read from (download: as a file rather than shown). `prefix`: a
+ *  store of files of the service's own at another route (conference's sensitive bundle). */
+export const uploadUrl = (f, download, prefix = '/api/uploads') =>
+  `${PORTAL_BASE}${prefix}/${f.id}/${encodeURIComponent(f.name)}${download ? '?download=1' : ''}`
 
 /** One file to the service; answers what a record keeps of it. */
-export async function uploadFile(file) {
-  const r = await fetch(`${PORTAL_BASE}/api/uploads?name=${encodeURIComponent(file.name)}`, {
+export async function uploadFile(file, prefix = '/api/uploads') {
+  const r = await fetch(`${PORTAL_BASE}${prefix}?name=${encodeURIComponent(file.name)}`, {
     method: 'POST', body: file,
     headers: { 'Content-Type': file.type || 'application/octet-stream', ...authHeaders() },
   })
@@ -58,7 +59,8 @@ export async function uploadFile(file) {
   return got
 }
 
-function Uploads({ value, onChange, ctx }) {
+function Uploads({ value, onChange, ctx, field }) {
+  const prefix = field?.prefix
   const pick = useRef(null)
   const [busy, setBusy] = useState(false)
   const files = list(value)
@@ -68,7 +70,7 @@ function Uploads({ value, onChange, ctx }) {
     setBusy(true)
     const added = []
     for (const f of got) {
-      try { added.push(await uploadFile(f)) } catch (err) { ctx?.say?.(tr('up_failed', f.name, err.message)) }
+      try { added.push(await uploadFile(f, prefix)) } catch (err) { ctx?.say?.(tr('up_failed', f.name, err.message)) }
     }
     setBusy(false)
     if (added.length) onChange([...files, ...added])
@@ -78,8 +80,8 @@ function Uploads({ value, onChange, ctx }) {
       {files.length === 0 && <span className="rl-hint">{tr('up_none')}</span>}
       {files.map((f) => (
         <div key={f.id} className="rl-up-row">
-          {isPicture(f) ? <img className="rl-up-thumb" src={uploadUrl(f)} alt="" loading="lazy" /> : <span className="rl-up-kind">{(f.name.split('.').pop() || '').slice(0, 4)}</span>}
-          <a className="rl-up-name" href={uploadUrl(f)} target="_blank" rel="noreferrer">{f.name}</a>
+          {isPicture(f) ? <img className="rl-up-thumb" src={uploadUrl(f, false, prefix)} alt="" loading="lazy" /> : <span className="rl-up-kind">{(f.name.split('.').pop() || '').slice(0, 4)}</span>}
+          <a className="rl-up-name" href={uploadUrl(f, false, prefix)} target="_blank" rel="noreferrer">{f.name}</a>
           <span className="rl-hint">{size(f.size)}</span>
           <button type="button" className="rl-x" title={tr('up_remove')}
             onClick={() => onChange(files.filter((x) => x.id !== f.id))}>×</button>

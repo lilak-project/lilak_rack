@@ -4,14 +4,16 @@ import { tr } from 'lilak-ui/i18n.jsx'
 import { RackToolbox } from './toolbox.jsx'
 import { press } from './press.js'
 import { McpRoute } from './mcproute.jsx'
+import { PathLine } from './pathline.jsx'
 
 /** The default toolbox's one tab: what is done to the record as a whole but not
  *  often — back to how it opened, the star — out of the bar (2026-11-30). */
-function Basic({ onRevert, revertTitle, box }) {
+function Basic({ onRevert, revertTitle, box, path }) {
   return (
     <div className="rl-box-basic">
-      {/* which MCP connection an agent uses for this project */}
-      <McpRoute field={false} />
+      {/* the record's address and which MCP connection reaches it: what an agent is handed */}
+      {path && <PathLine kind={path.kind} id={path.id} />}
+      <McpRoute />
       {box}
       {onRevert && (
         <div className="rl-box-line">
@@ -36,8 +38,9 @@ const BASIC = [{ id: 'basic', label: 'rk_box_basic', Body: Basic }]
  * The left is each service's own; the right is the same everywhere: tool,
  * the way out, delete. Revert and the star are not in the bar but in the
  * toolbox the tool button opens — the record's own default one (`onRevert`,
- * `box`), or, where an editor has a toolbox of its own (note, lilak flow), that
- * one (`tool`: { on, onPress, dot, title }), which then holds them.
+ * `box`, and the record address `path` beside the MCP line), or, where an editor has a
+ * toolbox of its own (note, lilak flow), that one (`tool`: { on, onPress, dot, title }),
+ * which then holds them.
  *
  * An editor that saves as you type passes `onClose`, not `onSave`: there is
  * nothing to press, and closing keeps what is there. The one whose saving is a
@@ -67,6 +70,8 @@ export function RackActions({
   // A toolbox of the editor's own behind the tool button (see above); `box`:
   // more for the default one, after revert (the star).
   tool, box,
+  // { kind, id }: the record's address, shown in the default toolbox (not in the record's body)
+  path,
   // What rides right before close: not something done to this record but
   // something done to the TAB — note's flow walks the tab to another note, and
   // that belongs beside the button that empties it, not among the record's own.
@@ -77,7 +82,7 @@ export function RackActions({
   const [boxOpen, setBoxOpen] = useState(false)
   const acts = useRef(null)
   const anchor = useRef({ get current() { return acts.current?.parentElement || null } }).current
-  const own = !tool && (onRevert || box)
+  const own = !tool && (onRevert || box || path)
   // No room beside the editor (a full-width tab): the toolbox stands inside it, and the editor
   // steps aside by its width, so the bar's right end (tool, close) is not under it.
   const push = useRef((p) => {
@@ -87,14 +92,14 @@ export function RackActions({
     el.style.paddingRight = p && p.side !== 'left' ? `${p.px}px` : ''
   }).current
   const toolBtn = tool
-    ? (<button type="button" className={`rl-btn${tool.on ? ' on' : ''}`} aria-expanded={!!tool.on} title={tool.title || tr('rk_tool_hint')}
+    ? (<button type="button" data-keep className={`rl-btn${tool.on ? ' on' : ''}`} aria-expanded={!!tool.on} title={tool.title || tr('rk_tool_hint')}
         {...press(tool.onPress)}>tool{tool.dot ? <i className="rl-dot">●</i> : null}</button>)
     : own
-      ? (<button type="button" className={`rl-btn${boxOpen ? ' on' : ''}`} aria-expanded={boxOpen} title={tr('rk_tool_hint')}
+      ? (<button type="button" data-keep className={`rl-btn${boxOpen ? ' on' : ''}`} aria-expanded={boxOpen} title={tr('rk_tool_hint')}
           {...press(() => setBoxOpen(!boxOpen))}>tool</button>)
       : null
   const close = () => (<>
-    <button type="button" className={`rl-btn${pending ? ' rl-pending' : ''}`} disabled={closeDisabled}
+    <button type="button" data-keep className={`rl-btn${pending ? ' rl-pending' : ''}`} disabled={closeDisabled}
       title={pending ? tr("rk_saving_soon") : tr("rk_close_saves")} onClick={onClose}>{pending ? 'save' : 'close'}</button>
   </>)
   if (draft) {
@@ -136,7 +141,7 @@ export function RackActions({
       </span>
       {own && boxOpen && (
         <RackToolbox anchor={anchor} kit={BASIC} at={BASIC[0]} onPick={() => {}} onShut={() => setBoxOpen(false)} onPush={push}
-          ctx={{ onRevert: onRevert && (() => onRevert()), revertTitle, box }} />
+          ctx={{ onRevert: onRevert && (() => onRevert()), revertTitle, box, path }} />
       )}
     </div>
   )

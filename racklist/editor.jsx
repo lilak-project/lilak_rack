@@ -6,7 +6,6 @@ import { typeOf } from './types.jsx'
 import { ctxFor, labelOf, wornBy, valueOf, favField, isFav, withFav } from './schema.js'
 import { useRackKeys } from './hooks.js'
 import { newId, openInService, PORTAL_SERVICE } from './portal.js'
-import { PathLine } from './pathline.jsx'
 import { useProjects, projectWears } from './tags.js'
 import { tr } from 'lilak-ui/i18n.jsx'
 import { chainKey, flowFor, flowSteps, withFlow } from './chain.js'
@@ -373,6 +372,8 @@ export function RackItemEditor({
         // The service's own toolbox behind the tool button (item.tool, a hook: { on, onPress, dot, title });
         // it is then given revert and the star to hold. Without one, the default toolbox holds them.
         tool={ownTool}
+        // the record's address: in the toolbox (its own, or the default one), not above the fields
+        path={!draft && f.id ? { kind: key, id: f.id } : undefined}
         box={isItem && !draft && favField(def) ? (
           // ☆ / ★ (#39): the favorite tag on the record, saved with it as anything typed is.
           <div className="rl-box-line">
@@ -382,7 +383,6 @@ export function RackItemEditor({
         ) : null}
         extra={<>{actions?.(f, setF)}{nav}</>} />
       <div className="rl-rec">
-        {!draft && <PathLine kind={key} id={f.id} />}
         {segments(shown).map((seg) => {
           // One labelled line per field — or per group of fields that say one
           // thing between them (성 · 이름), each widget then named by its own label.

@@ -21,6 +21,9 @@ describe('solo editor', () => {
     expect(load).toHaveBeenCalled()
     expect(box.textContent).not.toMatch(/rk_open_target_missing|찾을 수 없|not found/i)
     expect([...box.querySelectorAll('input:not([readonly])')].map((i) => i.value)).toContain('nptool run')
+    // the record address is in the toolbox (tool), not above the fields
+    expect(box.querySelector('.rl-rec .rl-agentline')).toBe(null)
+    expect(box.querySelector('.rl-acts').textContent).toContain('tool')
     const r = await saveDoc(def, { version: 1, runs: [rec, { id: 'run2' }] }, { runs: [{ ...rec, title: 'x' }, { id: 'run2' }] })
     expect(save).toHaveBeenCalledTimes(1)
     expect(save.mock.calls[0][0].runs.map((x) => x.id)).toEqual(['run1', 'run2'])

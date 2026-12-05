@@ -334,6 +334,7 @@ export default {
   rk_open_each_hint: "고른 것을 하나씩 제 편집탭으로 엽니다",
   rk_tab_prev: "앞 탭",
   rk_tab_next: "뒤 탭",
+  rk_menu_columns: "열",
   rk_menu_service: "서비스",
   rk_reload: "새로고침",
   rk_close_tabs: "탭 모두 닫기",

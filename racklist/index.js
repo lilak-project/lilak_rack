@@ -12,7 +12,7 @@ export { bibText, bibEntry, bibAuthors, bibOrder, nameParts, jAbbrev, journalRec
 export { RackFrame } from './frame.jsx'
 export { openBrowse, RackBrowse } from './browse.jsx'
 export { RackFolder, RackFilePane, RackSettings, useFolders, fileSrc, fileUrl, scanFiles, onDesktop, copyText } from './files.jsx'
-export { registerType, typeOf, remoteDoc, forgetRemote, useRefOptions } from './types.jsx'
+export { registerType, typeOf, remoteDoc, forgetRemote, useRefOptions, NoteEdit } from './types.jsx'
 export {
   defineRack, FAV, isFav, withFav, caseFree, itemColumns, classColumns, itemSorters, itemCells, itemSearch, itemTokens,
   classRows, fixedTabs, itemTabId, itemScope, labelOf, useRemoteDocs, valueOf,

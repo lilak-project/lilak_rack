@@ -19,7 +19,7 @@ import { chainKey, flowFor, withFlow, isFlowTag } from './chain.js'
 import { zoneView, useZone } from './zone.js'
 import { useMergeMode, RackMergeButtons, RackMerge, RackMoveTags } from './merge.jsx'
 import { RackBulkEditor } from './bulk.jsx'
-import { useRackList } from './list.js'
+import { useRackList, SPLIT_MIN } from './list.js'
 import { ctrlTaken, useRackKeys, useToggleKey } from './hooks.js'
 import { useCmdKeys } from './cmdkeys.js'
 import { typeOf, NoteEdit, syncNoteFlows, FlowChip } from './types.jsx'
@@ -27,7 +27,7 @@ import { useFolders, RackFolder, RackFilePane, RackSettings, hasRoots } from './
 import { RackBrowse, browseAsked } from './browse.jsx'
 import { asSorts, bumpSort, bySome, byKeys } from './sort.js'
 import {
-  defineRack, isFav, withFav, caseFree, itemColumns, classColumns, itemSorters, itemCells, itemSearch, itemTokens,
+  defineRack, isFav, withFav, caseFree, itemColumns, columnSetOf, classColumns, itemSorters, itemCells, itemSearch, itemTokens,
   classRows, wornBy, wears, isRef, fixedTabs, itemTabId, itemScope, labelOf, useRemoteDocs, valueOf,
   EMPTY_CELL as D,
 } from './schema.js'
@@ -81,15 +81,17 @@ import { RackTagged, RackTaggedTab, TAGGED_COLS, TAGGED_SORTERS, useTaggedRows }
  */
 
 /** An item editor's own buttons: "show in calendar" (the calendar at the record's first
- *  day), then each note field's 노트 만들기 / 노트 열기. */
+ *  day), then each note field's 노트 만들기 / 노트 열기, then the service's own
+ *  (`item.buttons(rec, setF, ctx)` — conference's sensitive tab). */
 const itemButtons = (def, ctx, doc) => {
   const notes = def.item.fields.filter((fl) => fl.type === 'note')
   const show = def.calendar && ctx.showDate
-  if (!show && !notes.length) return undefined
+  if (!show && !notes.length && !def.item.buttons) return undefined
   return (f, setF) => {
     const d = show && f[def.calendar.start || 'start']
     return (
       <>
+        {def.item.buttons?.(f, setF, ctx)}
         {d && <button type="button" className="rl-btn" onClick={() => show(d)}>{tr("rk_show_in_calendar")}</button>}
         {notes.map((fl) => <NoteEdit key={fl.k} bare field={fl} value={f[fl.k]} rec={f} ctx={{ ...ctx, def, doc, field: fl }}
           onChange={(v) => setF((s) => ({ ...s, [fl.k]: v }))} />)}
@@ -115,6 +117,7 @@ const menuWidth = () => (typeof window === 'undefined' ? 0 : 10 + Math.max(120, 
 // The width the calendar keeps beside an editor; narrower, the editor goes full width.
 // 690: its menu (130px) and seven days of about 75px — the densest it is still read at.
 const CAL_MIN = 690
+const EDIT_MIN = 360   // an editor narrower than this is no use beside the month
 const BARE = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('bare')
 // A save anywhere on this page's service and project (a solo editor in another
 // service's pane, the list itself) tells every open list of it to read again.
@@ -132,7 +135,8 @@ function SoloLock({ on, children }) {
     const el = box.current
     if (!on || !el) return undefined
     const lock = () => el.querySelectorAll('input, textarea, select, button').forEach((x) => {
-      if (x.matches('.rl-lnk')) return
+      // links still open what they name; tool and close still work (data-keep)
+      if (x.matches('.rl-lnk, [data-keep]')) return
       if ((x.tagName === 'INPUT' && !/^(checkbox|radio|file|button|submit)$/.test(x.type)) || x.tagName === 'TEXTAREA') x.readOnly = true
       else x.disabled = true
     })
@@ -227,20 +231,26 @@ function RackList({ def: declared, slots = {} }) {
   const [folders, reloadFolders] = useFolders(def)
   const folderField = useMemo(() => def.item.fields.find((f) => f.type === 'folder'), [def])
   const IS_ADMIN = useMemo(() => isManager(), [])
+  // slots.locked: this person only reads here (a service's own roles, conference): every
+  // editor read only, no +new and no delete. The server refuses the writes anyway.
+  const LOCKED = !!slots.locked
   const ME = useMemo(() => portalUser()?.email || '', [])
   const FIRST = (slots.tabs || []).find((t) => t.lead)?.id || itemTabId(def)
 
   const FIXED = useMemo(() => {
     const [all, ...classTabs] = fixedTabs(def)
     const slot = (t) => ({ id: t.id, kind: 'slot', label: t.label })
+    // A class that says `lead: true` stands first of all (conference's tasks).
+    const leadCls = classTabs.filter((t) => def.classes.find((c) => c.k === t.of)?.lead)
     return [
+      ...leadCls,
       ...(slots.tabs || []).filter((t) => t.lead).map(slot),
       // `item.listTab: false`: no every-item tab (a service whose own tab lists them, lilak_flow's folders).
       ...(def.item.listTab === false ? [] : [all]),
       // A month of the items, when they have dates (def.calendar) — the items
       // again, so beside them.
       ...(def.calendar ? [{ id: 'calendar', kind: 'calendar', label: tr("rk_tab_calendar") }] : []),
-      ...classTabs,
+      ...classTabs.filter((t) => !leadCls.includes(t)),
       ...(slots.tabs || []).filter((t) => !t.lead).map(slot),
       // What was deleted, and the way back — a manager's, as deleting is.
       // Where the service may read the disk is a manager's to say.
@@ -271,7 +281,10 @@ function RackList({ def: declared, slots = {} }) {
   const search = useMemo(() => itemSearch(def, doc, extra), [def, doc, extra])
   const tokens = useMemo(() => itemTokens(def, doc, extra), [def, doc, extra])
   const allClassCols = useMemo(() => def.classes.flatMap((c) => classColumns(def, c)), [def])
-  const colSets = useMemo(() => ({ '': itemColumns(def), 'c:': allClassCols }), [def, allClassCols])
+  // Which of the item's column sets the table shows (item.columnSets), kept per project.
+  const [colSet, setColSetNow] = useState(() => load(projectKey(def.key, 'colset'), def.item.columnSets?.[0]?.id || ''))
+  const setColSet = (id) => { setColSetNow(id); save(projectKey(def.key, 'colset'), id) }
+  const colSets = useMemo(() => ({ '': itemColumns(def, colSet), 'c:': allClassCols }), [def, allClassCols, colSet])
   const tone = useMemo(() => Object.fromEntries([...def.item.fields, ...def.classes.flatMap((c) => c.fields)]
     .filter((f) => f.tone).map((f) => [f.k, f.tone])), [def])
 
@@ -282,7 +295,7 @@ function RackList({ def: declared, slots = {} }) {
   const menuState = useRackMenu(BARE ? undefined : projectKey(def.key, 'menu'))
   const menuGroups = useMenuGroups(BARE ? undefined : projectKey(def.key, 'menu-groups'))
   const L = useRackList({ idOf, spare: !BARE && menuState.open ? menuWidth() : 0,
-    key: BARE ? `${def.key}.bare` : def.key, fixed: FIXED, firstTab: FIRST, scopeOf, search,
+    key: BARE ? `${def.key}.bare` : def.key, fixed: FIXED, firstTab: FIRST, scopeOf, search, splitMin: def.splitMin ?? SPLIT_MIN,
     sorters: sortersFor, cols: colSets, clsSort: def.classSort || { k: 'count', dir: -1 },
   })
   const { tab, tabs, openTab, closeTab, rows, scope, filter, panes, split, findRef, drag } = L
@@ -537,7 +550,7 @@ function RackList({ def: declared, slots = {} }) {
   const showDate = useCallback((d, tags) => {
     if (!d) return
     panes.setFull(false)
-    if (L.vw < 1180 || panes.cols.length > 1) panes.closeAll()     // as useRackList's showList
+    if (L.vw < (def.splitMin ?? SPLIT_MIN) || panes.cols.length > 1) panes.closeAll()     // as useRackList's showList
     openTab({ id: 'calendar', kind: 'calendar', label: tr("rk_tab_calendar") })
     setCalAt({ d: String(d).slice(0, 10), n: Date.now(), ...(tags ? { tags } : {}) })
   }, [openTab, panes, L.vw])
@@ -711,8 +724,10 @@ function RackList({ def: declared, slots = {} }) {
   const calSide = tab?.kind === 'calendar' && showEdit && showList && !panes.full && (docked === 'left' || docked === 'right') && calRoom > 0
   const calNeed = Math.ceil(CAL_MIN / calRoom * 1000) / 10          // the calendar's least share, %
   // The timeline is not squeezed by an editor beside it: it keeps the whole
-  // width and its place, and the editor lies over that side of it.
-  const calCover = calSide && calMode === 'timeline' && !(panes.cols.includes(LEFT) && panes.cols.some((c) => c !== LEFT))
+  // width and its place, and the editor lies over that side of it. So does the
+  // month where the calendar and a readable editor (EDIT_MIN) cannot both fit.
+  const calCover = calSide && (calMode === 'timeline' || calRoom < CAL_MIN + EDIT_MIN)
+    && !(panes.cols.includes(LEFT) && panes.cols.some((c) => c !== LEFT))
   const calLimit = !calSide || calCover ? null : docked === 'left' ? { max: 100 - calNeed } : { min: calNeed }
   split.setLimit(calLimit)
   // The button shows while the drag presses against the edge, and goes 3s after the last press.
@@ -864,7 +879,7 @@ function RackList({ def: declared, slots = {} }) {
     if (etab.kind === 'many') {
       return (
         <RackBulkEditor def={def} doc={doc} ids={etab.ids || []} ctx={ctx} onSave={commit}
-          canDelete={IS_ADMIN} onCancel={() => panes.close(etab.id)}
+          canDelete={IS_ADMIN && !LOCKED} onCancel={() => panes.close(etab.id)}
           onDeleted={() => { panes.close(etab.id); clearPicked() }} />
       )
     }
@@ -876,7 +891,7 @@ function RackList({ def: declared, slots = {} }) {
       const rec = etab.who ? items.find((r) => idOf(r) === etab.who) : null
       return (
         <RackItemEditor key={`${etab.mount || etab.id}:${zone}`} def={def} doc={doc} rec={rec} seed={etab.seed} ctx={ctx} onSave={commit}
-          canDelete={IS_ADMIN} onCancel={() => panes.close(etab.id)} guard={(fn) => panes.guard(etab.id, fn)}
+          canDelete={IS_ADMIN && !LOCKED} onCancel={() => panes.close(etab.id)} guard={(fn) => panes.guard(etab.id, fn)}
           onClone={(seed) => openItem(null, null, seed)} occ={etab.occ}
           onStep={(id, occ) => {
             const r = items.find((x) => idOf(x) === id)
@@ -1125,7 +1140,7 @@ function RackList({ def: declared, slots = {} }) {
   // title bar, right of the menu, until the column opens and takes it; a bare
   // page has no bar, so always in its menu.
   // `item.canAdd(doc)` false: no +new for items here (a service setting says so).
-  const newButton = !cls?.stored && def.item.canAdd && !def.item.canAdd(doc) ? null : (
+  const newButton = LOCKED || (!cls?.stored && def.item.canAdd && !def.item.canAdd(doc)) ? null : (
     <button type="button" className="rl-btn rl-new" title={tr("rk_add_new_x", cls?.stored ? cls.noun : def.item.noun)}
       onClick={() => (cls?.stored ? openClass(cls, null) : openItem(null))}>+new</button>
   )
@@ -1141,6 +1156,15 @@ function RackList({ def: declared, slots = {} }) {
             onClick={toggleSettings}>{tr("rk_tab_settings")}</button>
         )}
       </MenuRow>
+      {/* The table's column sets (item.columnSets): one pressed. */}
+      {def.item.columnSets?.length > 1 && (
+        <MenuRow title={tr("rk_menu_columns")}>
+          {def.item.columnSets.map((c) => (
+            <button key={c.id} type="button" className={`rl-btn${columnSetOf(def, colSet)?.id === c.id ? ' on' : ''}`}
+              aria-pressed={columnSetOf(def, colSet)?.id === c.id} onClick={() => setColSet(c.id)}>{c.label}</button>
+          ))}
+        </MenuRow>
+      )}
       {BARE ? (
         <MenuRow>
           {panes.tabs.length > 0 && (
@@ -1348,7 +1372,7 @@ function RackList({ def: declared, slots = {} }) {
       <div key={c} className="rl-pane rl-epane" data-col={c} onMouseDown={() => { if (c !== FULL) panes.setCol(c) }} style={showEdit ? style : { display: 'none' }}>
         <RackPaneStrip panes={panes} col={c} name={tabName} />
         {pfind?.col === String(c) && <PaneFind again={pfind.n} onClose={() => setPfind(null)} />}
-        {etab && editorFor(etab)}
+        {etab && <SoloLock on={LOCKED}>{editorFor(etab)}</SoloLock>}
       </div>
     )
   }
