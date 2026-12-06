@@ -19,7 +19,7 @@
     "import_export": true,
     "tags": true
   },
-  "icon": "number-one",
+  "icon": "archive",
   "color": "#0f766e",
   "label": "projects",
   "open": "panel",
