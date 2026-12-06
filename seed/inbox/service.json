@@ -31,7 +31,7 @@
       "parameters"
     ]
   },
-  "icon": "tray",
+  "icon": "envelope",
   "color": "#b45309",
   "label": "inbox",
   "open": "panel",
