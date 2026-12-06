@@ -1,0 +1,1168 @@
+[
+ {
+  "id": "registration",
+  "name": "Registration / 등록",
+  "statuses": [
+   {
+    "key": "none",
+    "label": "미등록"
+   },
+   {
+    "key": "registered",
+    "label": "등록됨"
+   },
+   {
+    "key": "checked",
+    "label": "확인 완료",
+    "done": true
+   },
+   {
+    "key": "cancelled",
+    "label": "취소",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "date",
+    "label": "등록일",
+    "type": "date"
+   },
+   {
+    "k": "kind",
+    "label": "등록 종류",
+    "type": "select",
+    "options": "early regular, early student, late regular, late student, accompanying, exempt"
+   },
+   {
+    "k": "position",
+    "label": "직위",
+    "type": "select",
+    "options": "faculty·staff, postdoc, student"
+   },
+   {
+    "k": "indico",
+    "label": "Indico 등록 id",
+    "type": "text"
+   }
+  ],
+  "due": "2027-09-06",
+  "note": "조기 등록 2027-07-29, 마감 2027-09-06.",
+  "order": 1,
+  "type": "participant"
+ },
+ {
+  "id": "payment",
+  "name": "Payment record / 결제 기록",
+  "statuses": [
+   {
+    "key": "unbilled",
+    "label": "청구 전"
+   },
+   {
+    "key": "billed",
+    "label": "청구함"
+   },
+   {
+    "key": "partial",
+    "label": "일부"
+   },
+   {
+    "key": "paid",
+    "label": "완납",
+    "done": true
+   },
+   {
+    "key": "waived",
+    "label": "면제",
+    "done": true
+   },
+   {
+    "key": "refunded",
+    "label": "환불"
+   }
+  ],
+  "fields": [
+   {
+    "k": "amount",
+    "label": "금액",
+    "type": "number"
+   },
+   {
+    "k": "currency",
+    "label": "통화",
+    "type": "select",
+    "options": "KRW, USD, EUR"
+   },
+   {
+    "k": "date",
+    "label": "결제일",
+    "type": "date"
+   },
+   {
+    "k": "method",
+    "label": "방법",
+    "type": "select",
+    "options": "카드, 계좌이체, 현장"
+   },
+   {
+    "k": "waiver",
+    "label": "면제 사유",
+    "type": "text"
+   }
+  ],
+  "due": "2027-09-06",
+  "note": "현장 결제는 학회 첫날. 영수증 파일은 참가자의 민감 정보 탭에 둔다. 카드·계좌번호는 적지 않는다.",
+  "after": "registration",
+  "afterStatus": "registered, checked",
+  "order": 2,
+  "type": "loc"
+ },
+ {
+  "id": "receipt",
+  "name": "Receipt / 영수증·참가 확인서",
+  "statuses": [
+   {
+    "key": "no",
+    "label": "불필요",
+    "done": true
+   },
+   {
+    "key": "asked",
+    "label": "요청됨"
+   },
+   {
+    "key": "issued",
+    "label": "발급",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "asked",
+    "label": "요청일",
+    "type": "date"
+   },
+   {
+    "k": "issued",
+    "label": "발급일",
+    "type": "date"
+   },
+   {
+    "k": "kind",
+    "label": "종류",
+    "type": "select",
+    "options": "영수증, 참가 확인서, 둘 다"
+   },
+   {
+    "k": "to",
+    "label": "받는 이름·기관",
+    "type": "text"
+   }
+  ],
+  "note": "학회 끝 + 2주. 요청한 사람만.",
+  "order": 3,
+  "type": "loc"
+ },
+ {
+  "id": "visa",
+  "name": "Visa / 비자",
+  "statuses": [
+   {
+    "key": "no",
+    "label": "불필요",
+    "done": true
+   },
+   {
+    "key": "need",
+    "label": "필요·미신청"
+   },
+   {
+    "key": "applied",
+    "label": "신청"
+   },
+   {
+    "key": "granted",
+    "label": "발급",
+    "done": true
+   },
+   {
+    "key": "refused",
+    "label": "거절",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "country",
+    "label": "국적 국가",
+    "type": "text"
+   },
+   {
+    "k": "kind",
+    "label": "종류",
+    "type": "select",
+    "options": "K-ETA, C-3, 기타"
+   },
+   {
+    "k": "applied",
+    "label": "신청일",
+    "type": "date"
+   },
+   {
+    "k": "result",
+    "label": "결과일",
+    "type": "date"
+   }
+  ],
+  "due": "2027-07-29",
+  "note": "비자용 등록 마감 2027-07-29. 본인이 하고 LOC가 추적한다. 여권 정보는 민감 정보 탭에.",
+  "order": 4,
+  "type": "participant"
+ },
+ {
+  "id": "letter",
+  "name": "Invitation letter / 초청장",
+  "statuses": [
+   {
+    "key": "no",
+    "label": "불필요",
+    "done": true
+   },
+   {
+    "key": "asked",
+    "label": "요청됨"
+   },
+   {
+    "key": "sent",
+    "label": "발송",
+    "done": true
+   },
+   {
+    "key": "more",
+    "label": "추가 요청"
+   }
+  ],
+  "fields": [
+   {
+    "k": "asked",
+    "label": "요청일",
+    "type": "date"
+   },
+   {
+    "k": "sent",
+    "label": "발송일",
+    "type": "date"
+   },
+   {
+    "k": "more",
+    "label": "추가 요청 내용",
+    "type": "text"
+   },
+   {
+    "k": "file",
+    "label": "발송본",
+    "type": "file"
+   }
+  ],
+  "due": "2027-07-29",
+  "note": "요청 2027-07-29까지, 발송은 요청 + 영업일 7일. 비자가 필요한 사람, 그리고 비자 없이 초청장을 요청한 사람(출장 결재용 등)이 대상이다.",
+  "after": "visa",
+  "afterStatus": "need, applied, granted, refused",
+  "order": 5,
+  "orRequested": true,
+  "type": "loc"
+ },
+ {
+  "id": "stay",
+  "name": "Accommodation / 숙소",
+  "statuses": [
+   {
+    "key": "open",
+    "label": "미정"
+   },
+   {
+    "key": "own",
+    "label": "자체 해결",
+    "done": true
+   },
+   {
+    "key": "block",
+    "label": "블록 예약 요청"
+   },
+   {
+    "key": "booked",
+    "label": "예약 확인",
+    "done": true
+   },
+   {
+    "key": "cancelled",
+    "label": "취소",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "hotel",
+    "label": "호텔",
+    "type": "text"
+   },
+   {
+    "k": "checkIn",
+    "label": "체크인",
+    "type": "date"
+   },
+   {
+    "k": "checkOut",
+    "label": "체크아웃",
+    "type": "date"
+   },
+   {
+    "k": "room",
+    "label": "객실",
+    "type": "select",
+    "options": "single, double, shared"
+   },
+   {
+    "k": "hostPays",
+    "label": "주최측 부담",
+    "type": "check"
+   },
+   {
+    "k": "confirmation",
+    "label": "확인 번호",
+    "type": "text"
+   }
+  ],
+  "due": "2027-08-28",
+  "note": "호텔 블록 마감(호텔과 협의). Indico 등록 폼에서 받는다.",
+  "attend": [
+   "registered",
+   "confirmed"
+  ],
+  "order": 6,
+  "type": "participant"
+ },
+ {
+  "id": "itinerary",
+  "name": "Travel itinerary / 도착·출발",
+  "statuses": [
+   {
+    "key": "none",
+    "label": "미제출"
+   },
+   {
+    "key": "sent",
+    "label": "제출",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "arrive",
+    "label": "도착일",
+    "type": "date"
+   },
+   {
+    "k": "depart",
+    "label": "출발일",
+    "type": "date"
+   },
+   {
+    "k": "by",
+    "label": "도착 수단",
+    "type": "select",
+    "options": "인천공항, 김포, KTX, 기타"
+   },
+   {
+    "k": "shuttle",
+    "label": "셔틀 필요",
+    "type": "check"
+   }
+  ],
+  "due": "2027-09-13",
+  "note": "시간표 공개와 같이. 2단계 배정이 arrive, depart를 읽는다.",
+  "attend": [
+   "registered",
+   "confirmed"
+  ],
+  "order": 7,
+  "type": "participant"
+ },
+ {
+  "id": "reception",
+  "name": "Welcome reception / 리셉션",
+  "statuses": [
+   {
+    "key": "none",
+    "label": "미응답"
+   },
+   {
+    "key": "yes",
+    "label": "참석",
+    "done": true
+   },
+   {
+    "key": "no",
+    "label": "불참",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "companions",
+    "label": "동반자 수",
+    "type": "number"
+   }
+  ],
+  "due": "2027-09-06",
+  "note": "Indico 등록 폼에서 받는다.",
+  "attend": [
+   "registered",
+   "confirmed"
+  ],
+  "order": 8,
+  "type": "participant"
+ },
+ {
+  "id": "excursion",
+  "name": "Excursion / 익스커전",
+  "statuses": [
+   {
+    "key": "none",
+    "label": "미응답"
+   },
+   {
+    "key": "yes",
+    "label": "참여",
+    "done": true
+   },
+   {
+    "key": "no",
+    "label": "불참",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "companions",
+    "label": "동반자 수",
+    "type": "number"
+   },
+   {
+    "k": "course",
+    "label": "코스",
+    "type": "text"
+   }
+  ],
+  "due": "2027-09-06",
+  "note": "Indico 등록 폼에서 받는다.",
+  "attend": [
+   "registered",
+   "confirmed"
+  ],
+  "order": 9,
+  "type": "participant"
+ },
+ {
+  "id": "banquet",
+  "name": "Banquet / 만찬",
+  "statuses": [
+   {
+    "key": "none",
+    "label": "미응답"
+   },
+   {
+    "key": "yes",
+    "label": "참석",
+    "done": true
+   },
+   {
+    "key": "no",
+    "label": "불참",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "companions",
+    "label": "동반자 수",
+    "type": "number"
+   },
+   {
+    "k": "extra",
+    "label": "추가 티켓 결제",
+    "type": "check"
+   }
+  ],
+  "due": "2027-09-06",
+  "note": "Indico 등록 폼에서 받는다.",
+  "attend": [
+   "registered",
+   "confirmed"
+  ],
+  "order": 10,
+  "type": "participant"
+ },
+ {
+  "id": "meals",
+  "name": "Meals / 식사",
+  "statuses": [
+   {
+    "key": "none",
+    "label": "미응답"
+   },
+   {
+    "key": "set",
+    "label": "요청 확정",
+    "done": true
+   },
+   {
+    "key": "no",
+    "label": "불필요",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "dates",
+    "label": "요청 날짜",
+    "type": "dates"
+   },
+   {
+    "k": "diet",
+    "label": "식이 제한",
+    "type": "select",
+    "options": "없음, 채식, 비건, 할랄, 코셔, 알레르기"
+   },
+   {
+    "k": "allergy",
+    "label": "알레르기 내용",
+    "type": "text"
+   }
+  ],
+  "due": "2027-09-06",
+  "note": "요청 날짜는 9/27~10/1. Indico 등록 폼에서 받는다.",
+  "attend": [
+   "registered",
+   "confirmed"
+  ],
+  "order": 11,
+  "type": "participant"
+ },
+ {
+  "id": "checkin",
+  "name": "Check-in / 현장 등록",
+  "statuses": [
+   {
+    "key": "wait",
+    "label": "대기"
+   },
+   {
+    "key": "got",
+    "label": "명찰·가방 수령",
+    "done": true
+   },
+   {
+    "key": "noshow",
+    "label": "노쇼",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "date",
+    "label": "수령일",
+    "type": "date"
+   }
+  ],
+  "note": "학회 기간.",
+  "attend": [
+   "registered",
+   "confirmed"
+  ],
+  "order": 12,
+  "type": "loc"
+ },
+ {
+  "id": "certificate",
+  "name": "Certificate of attendance / 참가증명",
+  "statuses": [
+   {
+    "key": "no",
+    "label": "불필요",
+    "done": true
+   },
+   {
+    "key": "asked",
+    "label": "요청됨"
+   },
+   {
+    "key": "issued",
+    "label": "발급",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "issued",
+    "label": "발급일",
+    "type": "date"
+   }
+  ],
+  "note": "학회 끝 + 2주. 요청한 사람만.",
+  "order": 13,
+  "type": "loc"
+ },
+ {
+  "id": "abstract",
+  "name": "Abstract / 초록",
+  "statuses": [
+   {
+    "key": "none",
+    "label": "미제출"
+   },
+   {
+    "key": "sent",
+    "label": "제출"
+   },
+   {
+    "key": "review",
+    "label": "심사 중"
+   },
+   {
+    "key": "oral",
+    "label": "채택 oral",
+    "done": true,
+    "makes": "oral"
+   },
+   {
+    "key": "poster",
+    "label": "채택 poster",
+    "done": true,
+    "makes": "poster"
+   },
+   {
+    "key": "rejected",
+    "label": "거절",
+    "done": true
+   },
+   {
+    "key": "withdrawn",
+    "label": "철회",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "sent",
+    "label": "제출일",
+    "type": "date"
+   },
+   {
+    "k": "want",
+    "label": "희망 형식",
+    "type": "select",
+    "options": "oral, poster, either"
+   },
+   {
+    "k": "track",
+    "label": "분야",
+    "type": "select",
+    "options": "Heavy-ion collision experiments and transport models; EoS studies with microscopic theories; Isospin and spin dependence of nuclear interactions; Short-range correlations; Probes of the symmetry energy from nuclear structure and collective excitations; Clustering in nuclear matter and reactions; Strangeness in nuclei and nuclear matter; Multi-messenger probes of the EoS; Compact stars and nucleosynthesis; Bayesian analyses of multiple observables and models; Supernova neutrinos and gravitational waves in relation to the nuclear EoS; New facilities, instrumentation and detectors"
+   },
+   {
+    "k": "decided",
+    "label": "결정일",
+    "type": "date"
+   },
+   {
+    "k": "memo",
+    "label": "심사 메모",
+    "type": "text"
+   }
+  ],
+  "due": "2027-06-29",
+  "note": "구두 2027-06-29, 포스터 2027-08-28, 결정 통보 7/15쯤. 분야 12개는 NuSYM2027 Indico 초안(확정 아님) — Task 편집기에서 고친다.",
+  "program": true,
+  "roles": [
+   "speaker",
+   "invited"
+  ],
+  "order": 14,
+  "type": "participant"
+ },
+ {
+  "id": "scheduling",
+  "name": "Talk scheduling / 발표 배정",
+  "statuses": [
+   {
+    "key": "none",
+    "label": "미배정"
+   },
+   {
+    "key": "set",
+    "label": "배정",
+    "done": true
+   },
+   {
+    "key": "change",
+    "label": "변경 요청"
+   }
+  ],
+  "fields": [
+   {
+    "k": "session",
+    "label": "세션",
+    "type": "text"
+   },
+   {
+    "k": "start",
+    "label": "시작",
+    "type": "text"
+   },
+   {
+    "k": "minutes",
+    "label": "길이(분)",
+    "type": "number"
+   }
+  ],
+  "due": "2027-09-13",
+  "note": "2단계 배정이 세션·시작을 저절로 쓴다. 지금은 손으로.",
+  "program": true,
+  "after": "abstract",
+  "afterStatus": "oral",
+  "order": 15,
+  "type": "participant"
+ },
+ {
+  "id": "slides",
+  "name": "Slides / 발표 자료",
+  "statuses": [
+   {
+    "key": "none",
+    "label": "미제출"
+   },
+   {
+    "key": "sent",
+    "label": "제출",
+    "done": true
+   },
+   {
+    "key": "public",
+    "label": "공개 동의",
+    "done": true
+   },
+   {
+    "key": "private",
+    "label": "공개 거부",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "date",
+    "label": "제출일",
+    "type": "date"
+   },
+   {
+    "k": "file",
+    "label": "파일",
+    "type": "file"
+   },
+   {
+    "k": "public",
+    "label": "공개 동의",
+    "type": "check"
+   }
+  ],
+  "note": "발표 전날까지. 웹 공개는 학회 후.",
+  "after": "abstract",
+  "afterStatus": "oral",
+  "order": 16,
+  "type": "participant"
+ },
+ {
+  "id": "poster",
+  "name": "Poster / 포스터",
+  "statuses": [
+   {
+    "key": "none",
+    "label": "미제출"
+   },
+   {
+    "key": "file",
+    "label": "파일 제출",
+    "done": true
+   },
+   {
+    "key": "up",
+    "label": "게시",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "board",
+    "label": "보드 번호",
+    "type": "text"
+   },
+   {
+    "k": "a0",
+    "label": "A0 세로 확인",
+    "type": "check"
+   }
+  ],
+  "due": "2027-09-20",
+  "after": "abstract",
+  "afterStatus": "poster",
+  "order": 17,
+  "type": "participant"
+ },
+ {
+  "id": "proceedings",
+  "name": "Proceedings / 프로시딩",
+  "statuses": [
+   {
+    "key": "na",
+    "label": "해당 없음",
+    "done": true
+   },
+   {
+    "key": "plan",
+    "label": "투고 예정"
+   },
+   {
+    "key": "sent",
+    "label": "투고"
+   },
+   {
+    "key": "accepted",
+    "label": "채택",
+    "done": true
+   },
+   {
+    "key": "withdrawn",
+    "label": "철회",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "date",
+    "label": "투고일",
+    "type": "date"
+   },
+   {
+    "k": "journal",
+    "label": "저널",
+    "type": "text"
+   }
+  ],
+  "note": "프로시딩을 낼 경우만. 마감 미정.",
+  "program": true,
+  "roles": [
+   "speaker",
+   "invited"
+  ],
+  "order": 18,
+  "type": "participant"
+ },
+ {
+  "id": "award",
+  "name": "Poster award / 포스터상",
+  "statuses": [
+   {
+    "key": "na",
+    "label": "대상 아님",
+    "done": true
+   },
+   {
+    "key": "candidate",
+    "label": "후보"
+   },
+   {
+    "key": "won",
+    "label": "수상",
+    "done": true
+   },
+   {
+    "key": "lost",
+    "label": "미수상",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "memo",
+    "label": "심사 메모",
+    "type": "text"
+   }
+  ],
+  "note": "학생 poster. 학회 기간.",
+  "program": true,
+  "after": "abstract",
+  "afterStatus": "poster",
+  "order": 19,
+  "type": "participant"
+ },
+ {
+  "id": "invitation",
+  "name": "Speaker invitation / 초청 연사 섭외",
+  "statuses": [
+   {
+    "key": "candidate",
+    "label": "후보"
+   },
+   {
+    "key": "mailed",
+    "label": "초청 메일 발송"
+   },
+   {
+    "key": "yes",
+    "label": "수락",
+    "done": true
+   },
+   {
+    "key": "no",
+    "label": "거절",
+    "done": true
+   },
+   {
+    "key": "silent",
+    "label": "무응답"
+   }
+  ],
+  "fields": [
+   {
+    "k": "mailed",
+    "label": "발송일",
+    "type": "date"
+   },
+   {
+    "k": "answered",
+    "label": "응답일",
+    "type": "date"
+   },
+   {
+    "k": "title",
+    "label": "발표 제목",
+    "type": "text"
+   }
+  ],
+  "due": "2027-01-30",
+  "note": "1차 공지 전.",
+  "program": true,
+  "roles": [
+   "invited"
+  ],
+  "order": 20,
+  "type": "loc"
+ },
+ {
+  "id": "support",
+  "name": "Speaker support / 초청 연사 지원",
+  "statuses": [
+   {
+    "key": "na",
+    "label": "해당 없음",
+    "done": true
+   },
+   {
+    "key": "scope",
+    "label": "범위 결정"
+   },
+   {
+    "key": "booking",
+    "label": "예약 진행"
+   },
+   {
+    "key": "settled",
+    "label": "정산 완료",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "scope",
+    "label": "지원 범위",
+    "type": "select",
+    "options": "등록비 면제, 숙박, 항공, 숙박+항공"
+   },
+   {
+    "k": "amount",
+    "label": "지원 금액",
+    "type": "number"
+   },
+   {
+    "k": "settled",
+    "label": "정산일",
+    "type": "date"
+   }
+  ],
+  "note": "정산은 학회 후 1개월. 정산 서류는 민감 정보 탭에.",
+  "roles": [
+   "invited"
+  ],
+  "order": 21,
+  "type": "loc"
+ },
+ {
+  "id": "chair",
+  "name": "Session chair / 좌장",
+  "statuses": [
+   {
+    "key": "candidate",
+    "label": "후보"
+   },
+   {
+    "key": "asked",
+    "label": "요청"
+   },
+   {
+    "key": "yes",
+    "label": "수락",
+    "done": true
+   },
+   {
+    "key": "no",
+    "label": "거절",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "session",
+    "label": "세션",
+    "type": "text"
+   },
+   {
+    "k": "asked",
+    "label": "요청일",
+    "type": "date"
+   }
+  ],
+  "due": "2027-09-13",
+  "note": "세션은 2단계 배정 탭에서.",
+  "program": true,
+  "roles": [
+   "chair"
+  ],
+  "order": 22,
+  "type": "loc"
+ },
+ {
+  "id": "committee",
+  "name": "Committee / 위원 확인",
+  "statuses": [
+   {
+    "key": "candidate",
+    "label": "후보"
+   },
+   {
+    "key": "asked",
+    "label": "요청"
+   },
+   {
+    "key": "yes",
+    "label": "수락",
+    "done": true
+   },
+   {
+    "key": "no",
+    "label": "거절",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "which",
+    "label": "위원회",
+    "type": "select",
+    "options": "IAC, LOC, PC"
+   }
+  ],
+  "due": "2026-12-31",
+  "note": "chair가 처리한다.",
+  "roles": [
+   "loc",
+   "iac"
+  ],
+  "order": 23,
+  "type": "loc"
+ },
+ {
+  "id": "student",
+  "name": "Student support / 학생 지원",
+  "statuses": [
+   {
+    "key": "na",
+    "label": "해당 없음",
+    "done": true
+   },
+   {
+    "key": "applied",
+    "label": "신청"
+   },
+   {
+    "key": "granted",
+    "label": "지원 결정",
+    "done": true
+   },
+   {
+    "key": "no",
+    "label": "미선정",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "what",
+    "label": "지원 내용",
+    "type": "select",
+    "options": "등록비 면제, 숙박"
+   },
+   {
+    "k": "amount",
+    "label": "금액",
+    "type": "number"
+   }
+  ],
+  "due": "2027-06-29",
+  "note": "신청 2027-06-29, 결정 2027-07-15.",
+  "order": 24,
+  "type": "loc"
+ },
+ {
+  "id": "companion",
+  "name": "Accompanying person / 동반자",
+  "statuses": [
+   {
+    "key": "none",
+    "label": "없음",
+    "done": true
+   },
+   {
+    "key": "reg",
+    "label": "등록",
+    "done": true
+   }
+  ],
+  "fields": [
+   {
+    "k": "count",
+    "label": "인원",
+    "type": "number"
+   },
+   {
+    "k": "events",
+    "label": "행사 참여",
+    "type": "text"
+   }
+  ],
+  "due": "2027-09-06",
+  "note": "Indico 등록 폼에서 받는다.",
+  "order": 25,
+  "type": "participant"
+ }
+]

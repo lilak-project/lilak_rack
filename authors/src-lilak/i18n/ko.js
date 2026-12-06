@@ -1,4 +1,5 @@
 export default {
+  am_conferences: "참가한 학회",
   am_tab_authors: "저자",
   am_tab_groups: "그룹",
   am_tab_affiliation: "소속",

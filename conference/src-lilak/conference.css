@@ -1,0 +1,17 @@
+/* conference: the tasks on a participant (TaskMarks.jsx) and the progress tab (Progress.jsx). */
+.cf-tasks { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cf-task { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cf-task-name { min-width: 120px; }
+.cf-task-name small { color: var(--rk-dim); }
+.cf-task.done .cf-task-name { color: var(--rk-dim); }
+.cf-progress { padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow: auto; height: 100%; box-sizing: border-box; }
+.cf-progress-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cf-cols { display: flex; flex-direction: column; gap: 12px; }
+.cf-side h3 { margin: 0 0 4px; font-size: var(--fs-small); color: var(--rk-dim); font-weight: 600; }
+.cf-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.cf-col { min-width: 180px; border: 1px solid var(--rk-line); background: var(--rk-panel); padding: 6px; }
+.cf-col.done { background: var(--rk-gut); }
+.cf-col h4 { margin: 0 0 6px; font-size: var(--fs-small); }
+.cf-person { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 0; }
+.cf-person .rl-in { max-width: 110px; }
+.cf-task.optional .cf-task-name { color: var(--rk-dim); font-style: italic; }

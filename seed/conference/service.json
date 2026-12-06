@@ -1,0 +1,33 @@
+{
+  "kind": "rack",
+  "mode": "managed",
+  "start": {
+    "cmd": "sh /app/lilak_rack/conference/portal-serve.sh {port}",
+    "cwd": "/app/lilak_rack/conference",
+    "env": {}
+  },
+  "health": "/",
+  "entry": "/",
+  "url": null,
+  "token": null,
+  "identity": {
+    "accepts_portal_token": true,
+    "link_by": "email"
+  },
+  "capabilities": {
+    "multi_project": true,
+    "import_export": true,
+    "tags": true
+  },
+  "icon": "hands-clapping",
+  "color": "#0e7490",
+  "open": "panel",
+  "label": "conference",
+  "labels": {
+    "ko": "학회"
+  },
+  "entry_project": "nusym2027",
+  "autostart": [
+    "nusym2027"
+  ]
+}

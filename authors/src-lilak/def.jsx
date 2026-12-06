@@ -16,6 +16,7 @@ import {
 } from './people.js'
 import { ListOut } from './widgets.jsx'
 import { tr } from 'lilak-ui/i18n.jsx'
+import { linkProject } from 'racklist/portal.js'
 
 // On a group's tab, that group's core is the one that counts — it is the only
 // core that means anything there.
@@ -92,6 +93,12 @@ export default {
       // copy of the link; each opens there.
       { k: 'leads', label: tr("am_leads"), type: 'backlinks', search: false,
         from: { svc: 'activities', item: 'activities', field: 'leads', label: 'name' } },
+      // The conferences this person is a participant of (in Conference, the project this set
+      // links to), by the conference's name; what they are there (roles, attendance, tasks) is
+      // Conference's to show — pressing it opens the participant there.
+      { k: 'conferences', label: tr('am_conferences'), type: 'backlinks', search: false,
+        from: { svc: 'conference', item: 'participants', field: 'person',
+          label: () => linkProject('conference') || 'conference' } },
 
       // The table.
       { k: 'affil', label: 'affiliation', get: (a, ctx) => affilText(a, ctx.doc), col: { w: 96, min: 40 }, tone: 'dim' },

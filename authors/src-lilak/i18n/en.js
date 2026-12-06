@@ -1,4 +1,5 @@
 export default {
+  am_conferences: "Conferences",
   am_tab_authors: "authors",
   am_tab_groups: "groups",
   am_tab_affiliation: "affiliation",
