@@ -85,7 +85,7 @@ import { tr } from 'lilak-ui/i18n.jsx'
  *   onSave(rec, prev, doc) => patch    more to change when one is saved
  *   onDelete(rec, doc) => patch        … or deleted (and deleteWarn(rec, doc))
  *   countLabel                 the header of its count column
- *   lead: true                 its tab stands first in the strip (before the items')
+ *   lead: true                 its tab stands first in the strip (before the items') and the page opens on it
  *   noun                       one of them, in buttons and notes (+ 새 그룹); its label by default
  *   actions(rec, setRec, ctx) => node   buttons of its own on its editor's bar
  *                              (a list's 위치 적용) — ctx has doc, commit, isAdmin, say

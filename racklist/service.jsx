@@ -235,7 +235,9 @@ function RackList({ def: declared, slots = {} }) {
   // editor read only, no +new and no delete. The server refuses the writes anyway.
   const LOCKED = !!slots.locked
   const ME = useMemo(() => portalUser()?.email || '', [])
-  const FIRST = (slots.tabs || []).find((t) => t.lead)?.id || itemTabId(def)
+  // The tab a page opens on: a class that leads (`lead: true`, conference's tasks), else a lead slot, else the items'.
+  const leadClass = def.classes.find((c) => c.lead && c.tab !== false)
+  const FIRST = (leadClass && `cls:${leadClass.k}`) || (slots.tabs || []).find((t) => t.lead)?.id || itemTabId(def)
 
   const FIXED = useMemo(() => {
     const [all, ...classTabs] = fixedTabs(def)
