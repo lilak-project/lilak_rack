@@ -439,7 +439,9 @@ body.rl-page {
    buttons stay exactly where they were. */
 .rl-bar-all { display: flow-root; padding-top: 10px; }
 .rl-bar-all > .rl-more, .rl-bar-all > .rl-new { float: left; margin: -3.5px 9px 0 0; }
-.rl-bar-all > .rl-bar-end { float: right; margin-top: -10px; }
+.rl-bar-all > .rl-bar-end { float: right; margin-top: -10px; height: calc(10px + var(--rk-row)); }
+/* ↑ ends exactly where row one's tabs end: 1px short, the next tab slipped in beside the
+   buttons at the right instead of starting row two at the left (2026-12-08). */
 .rl-btn.rl-more { width: 84px; justify-content: flex-start; letter-spacing: 0; font-weight: 400; }
 .rl-bar .rl-btn.rl-more:not(.on), .rl-bar .rl-btn.rl-new {
   background: color-mix(in srgb, #fff 16%, transparent);
@@ -516,6 +518,8 @@ body.rl-page {
   cursor: pointer;
 }
 .rl-x:hover { color: #b91c1c; }
+/* A tab's × (title bar and editor strips): a size up from the text beside it, so it is easy to hit. */
+.rl-tab .rl-x { width: 20px; font-size: calc(var(--rk-fs) + 4px); }
 
 /* ── rows you can hit ─────────────────────────────────────────────────────
    Hover says "this line is a thing you can act on"; the selected fill is the
@@ -1087,7 +1091,6 @@ button.rl-auth { cursor: pointer; }
 .rl-btn.rl-pane-btn.rl-pane-all { position: relative; }
 /* Nothing to spread: faint, number and all. On what is inside, so the button's edge stays in the strip's line. */
 .rl-btn.rl-pane-btn:disabled > * { opacity: .35; }
-.rl-pane-all .rl-bar-ic-n { top: 0; right: 0; background: var(--rk-brand, var(--rk-ink)); color: var(--rk-brand-t, var(--rk-panel)); }
 /* Hovered: the inside lights, the edge stays the strip's (not the toolbar button's dark border). */
 .rl-btn.rl-pane-btn:hover:not(:disabled) { background: var(--rk-head); border-color: var(--rk-edge); color: var(--rk-ink); }
 /* ◧ ▣ ◨ — where the record is: the one it is in, filled. */
@@ -1144,8 +1147,9 @@ button.rl-auth { cursor: pointer; }
 }
 .rl-reload:hover, .rl-reload.on { opacity: 1; }
 .rl-reload + .rl-reload { margin-left: 0; }
-/* ⚙ beside ↻: the same height to the pixel, drawn because a font's gear comes out small. */
-.rl-reload svg { display: block; width: 1em; height: 1em; }
+/* A service's own icon here (drawn, 1em); the kit's Phosphor icons (.rl-ic: ↻, settings) keep their own size. */
+.rl-reload svg { display: block; }
+.rl-reload svg:not(.rl-ic) { width: 1em; height: 1em; }
 /* Beside it, the editors' buttons: all out of sight (with how many on the eye), all closed. */
 .rl-bar-ic {
   flex: none; align-self: center; position: relative; display: grid; place-items: center;
@@ -1156,11 +1160,14 @@ button.rl-auth { cursor: pointer; }
 .rl-bar-ic:disabled { opacity: .35; cursor: default; }
 /* All the tabs shown: a filled sheet in the bar's own ink, like the tab that is open. */
 .rl-bar-count.on { border-radius: 3px; background: var(--rk-brand-t, var(--rk-ink)); color: var(--rk-brand, var(--rk-panel)); }
+/* How many tabs: not shown until the pointer is on the button; then the number alone, in
+   its middle, in place of the icon (the title bar's tabs, an editor column's tab list). */
 .rl-bar-ic-n {
-  position: absolute; top: -2px; right: -4px; min-width: 13px; height: 13px; padding: 0 3px; box-sizing: border-box;
-  border-radius: 7px; background: var(--rk-brand-t, var(--rk-ink)); color: var(--rk-brand, var(--rk-panel));
-  font-family: var(--rk-mono); font-size: var(--fs-micro); line-height: 13px; text-align: center;
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: none;
+  font-family: var(--rk-mono); font-size: var(--fs-body); font-weight: 600; line-height: 1; pointer-events: none;
 }
+:hover > .rl-bar-ic-n, :focus-visible > .rl-bar-ic-n { display: block; }
+:is(:hover, :focus-visible):has(> .rl-bar-ic-n) > svg { visibility: hidden; }
 
 /* ── the calendar (RackCalendar) — a month the way Apple's Calendar draws one ── */
 /* The head stands down the left, two thirds of a day wide (2 : 7 × 3), so

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RackTabs } from './table.jsx'
 import { load, save } from './portal.js'
 import { tr } from 'lilak-ui/i18n.jsx'
+import KitIcon from 'lilak-ui/icons.jsx'
 
 /**
  * The editors beside the list: some docked LEFT of it, some RIGHT, or all of
@@ -169,29 +170,20 @@ function swallowNextClick() {
   setTimeout(() => window.removeEventListener('click', eat, true), 500)
 }
 
-/** The three places an editor can be: a frame with its left part, its whole,
- *  or its right part drawn in. */
-const Where = ({ side }) => (
-  <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
-    <rect x="1.5" y="2.5" width="13" height="11" rx="1" fill="none" stroke="currentColor" strokeWidth="1.3" />
-    {side === LEFT && <rect x="1.5" y="2.5" width="5.5" height="11" fill="currentColor" />}
-    {side === RIGHT && <rect x="9" y="2.5" width="5.5" height="11" fill="currentColor" />}
-    {side === FULL && <rect x="3.5" y="4.5" width="9" height="7" fill="currentColor" />}
-  </svg>
-)
-
+/** The rack's bar and strip icons are Phosphor's (lilak-ui icons), a little larger than
+ *  the hand-drawn ones they replaced; each still sits in the same box. */
+export const IC = 17
+/** The three places an editor can be: half of a square (its left, mirrored, or its
+ *  right), or the whole of it in dashes. */
+const Where = ({ side }) => (side === FULL
+  ? <KitIcon name="rectangle-dashed" size={IC} />
+  : <KitIcon name="square-half" size={IC} mirrored={side === LEFT} />)
 export const Icon = ({ children }) => (
   <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">{children}</svg>
 )
 
 /** The eye; struck through while the editors are out of sight. */
-const EyeIcon = ({ shut }) => (
-  <Icon>
-    <path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" /><circle cx="8" cy="8" r="2" />
-    {shut && <path d="M3 13 13 3" />}
-  </Icon>
-)
-
+const EyeIcon = ({ shut }) => <KitIcon name={shut ? 'eye-slash' : 'eye'} size={IC} />
 /** For the title bar while the editors are out of sight: their strips went with
  *  them, so this is the way back. The number is how many; they stay open,
  *  half-typed text and all, and opening a record brings them back too. Shown,
@@ -206,14 +198,10 @@ export function RackPaneTools({ panes }) {
   )
 }
 
-/** Close them all: a sheet with an ×, a sheet behind it. */
-export const CloseAllIcon = () => (
-  <Icon><path d="M4.5 1.5h10v10" /><rect x="1.5" y="4.5" width="10" height="10" rx="1" /><path d="m4.5 7.5 4 4m0-4-4 4" /></Icon>
-)
-/** Show every tab: some sheets laid out in rows. */
-export const AllTabsIcon = () => (
-  <Icon><rect x="1.5" y="2.5" width="6" height="4" /><rect x="8.5" y="2.5" width="6" height="4" /><rect x="1.5" y="9.5" width="6" height="4" /></Icon>
-)
+/** Close them all: the cards with an × (lilak-ui cards-x). */
+export const CloseAllIcon = () => <KitIcon name="cards-x" size={IC} />
+/** Show every tab. */
+export const AllTabsIcon = () => <KitIcon name="align-left" size={IC} />
 
 /** A row of tabs that stays one row and scrolls, until it is asked to show them
  *  all; any press outside `box` folds it again, but for the button that asks

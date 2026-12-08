@@ -4,7 +4,8 @@ import './strings.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RackTable, RackRow, RackTabs } from './table.jsx'
 import { RackFrame } from './frame.jsx'
-import { RackPaneStrip, RackPaneTools, paneLayout, paneStyles, useTabSpread, FULL, LEFT, colInUse } from './panes.jsx'
+import { RackPaneStrip, RackPaneTools, paneLayout, paneStyles, useTabSpread, FULL, LEFT, colInUse, IC } from './panes.jsx'
+import KitIcon from 'lilak-ui/icons.jsx'
 import { RackBar, useReloadKey } from './bar.jsx'
 import { RackMenu, RackRail, MenuRow, useRackMenu, useMenuGroups } from './menu.jsx'
 import { PaneFind } from './panefind.jsx'
@@ -1391,10 +1392,7 @@ function RackList({ def: declared, slots = {} }) {
             {hasSettings && (
               <button type="button" className={`rl-reload${L.active === 'settings' ? ' on' : ''}`} title={tr("rk_tab_settings")}
                 aria-pressed={L.active === 'settings'} onClick={toggleSettings}>
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
-                  <circle cx="8" cy="8" r="4.3" strokeWidth="1.3" /><circle cx="8" cy="8" r="1.5" strokeWidth="1.3" />
-                  <path strokeWidth="1.7" d="M8 .8v2.9M8 12.3v2.9M.8 8h2.9M12.3 8h2.9M2.9 2.9 5 5M11 11l2.1 2.1M2.9 13.1 5 11M11 5l2.1-2.1" />
-                </svg>
+                <KitIcon name="gear-six" size={IC} className="rl-ic" />
               </button>
             )}
           </>}

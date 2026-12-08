@@ -1,6 +1,10 @@
 import './strings.js'
 import { useEffect } from 'react'
-import { AllTabsIcon, CloseAllIcon } from './panes.jsx'
+import { IC } from './panes.jsx'
+import KitIcon from 'lilak-ui/icons.jsx'
+
+// The title bar's two tab buttons: a little larger than its other icons (IC), still in their 22px box.
+const TAB_IC = 20
 import { tr } from 'lilak-ui/i18n.jsx'
 import { ctrlTaken } from './hooks.js'
 
@@ -34,18 +38,18 @@ export function RackBar({ box, spread, menu = null, open = false, keepNew = fals
         {tabs && tabCount > 0 && (
           <button type="button" className={`rl-bar-ic rl-bar-count${all ? ' on' : ''}`} disabled={!all && !over}
             aria-expanded={all} title={tr(all ? "rk_tabs_one_row" : "rk_tabs_all")} onClick={() => setAll((a) => !a)}>
-            <AllTabsIcon />
+            <KitIcon name="tabs-tall" size={TAB_IC} />
             <span className="rl-bar-ic-n">{tabCount}</span>
           </button>
         )}
         {tabs && onCloseTabs && (
           <button type="button" className="rl-bar-ic" disabled={!canCloseTabs} title={tr("rk_close_tabs_hint")} onClick={onCloseTabs}>
-            <CloseAllIcon />
+            <KitIcon name="tabs-x" size={TAB_IC} />
           </button>
         )}
         {beforeReload}
         <button type="button" className="rl-reload" title={tr("rk_reload_service")}
-          onClick={() => window.location.reload()}>↻</button>
+          onClick={() => window.location.reload()}><KitIcon name="arrow-clockwise" size={IC} className="rl-ic" /></button>
         {last}
       </span>}
       {tabs}
