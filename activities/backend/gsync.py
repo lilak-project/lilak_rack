@@ -17,6 +17,12 @@ does it. Repeating series go as the RRULE they are, the days taken out as
 EXDATE; one changed occurrence is Google's instance of the series and an
 activity tied to its series here (series, seriesDate). Nothing but the
 fields named in canon_* crosses.
+
+The talks inside a larger event (`parent` — a conference's, a PAC's) are not
+events in Google: they go as a list in that event's description, under a line
+"📋 Program" (program_text). The list is written from here only; it is cut off
+the description coming back, so it never lands in the comment, and a change
+made to it in Google is written over at the next run.
 """
 import json
 import re
@@ -28,6 +34,8 @@ from zoneinfo import ZoneInfo
 
 KST = ZoneInfo("Asia/Seoul")
 LINK = "🔗 "
+PROG = "📋 Program"                 # the line the list of an event's talks begins under, in the description
+PROG_MAX = 7000                     # characters: Google holds 8192 in a description
 SUB = "#submit"                     # a 제출 date: its own event on the 행사 side
 SUBMIT = "📤 "
 
@@ -65,7 +73,28 @@ def _trip(r: dict):
     return (a, b) if (a, b) != (start, end) else None
 
 
-def canon_act(r: dict, places: dict) -> dict:
+def program_text(talks: list) -> str:
+    """An event's talks as lines for its description: by day, then by session
+    (a run of talks under one name), in time order — "HH:MM name · title"."""
+    out, day, ses = [], None, None
+    for t in sorted(talks, key=lambda t: ((t.get("start") or "")[:10], _clock(t.get("startTime")), str(t.get("name") or ""))):
+        d, s = (t.get("start") or "")[:10], (t.get("session") or "").strip()
+        if d != day:
+            out += ([""] if out else []) + [d]
+            day, ses = d, None
+        if s != ses:
+            if s:
+                out.append(f"[{s}]")
+            ses = s
+        name, title = (t.get("name") or "").strip(), (t.get("title") or "").strip()
+        out.append(" ".join(x for x in (_clock(t.get("startTime")), name + (f" · {title}" if title else "")) if x))
+    text = "\n".join(out).strip()
+    if len(text) > PROG_MAX:
+        text = text[:PROG_MAX].rsplit("\n", 1)[0] + "\n…"
+    return text
+
+
+def canon_act(r: dict, places: dict, program: str = "") -> dict:
     rep = r.get("repeat") or {}
     st = _clock(r.get("startTime"))
     start = (r.get("start") or "")[:10]
@@ -85,6 +114,8 @@ def canon_act(r: dict, places: dict) -> dict:
         "link": (r.get("link") or "").strip(),
         "rule": (rep.get("rule") or "") if rep else "",
         "ex": sorted(rep.get("ex") or []) if rep else [],
+        # Only where there is one: an event with no talks reads as it always did.
+        **({"program": program} if program else {}),
     }
 
 
@@ -134,6 +165,13 @@ def canon_ev(e: dict, extra_ex=()) -> dict:
     if lines and lines[-1].startswith(LINK):
         link = lines[-1][len(LINK):].strip()
         desc = "\n".join(lines[:-1]).strip()
+    # The list of its talks, from the line it begins under: not part of the comment.
+    program = ""
+    lines = desc.split("\n")
+    if PROG in lines:
+        i = lines.index(PROG)
+        program = "\n".join(lines[i + 1:]).strip()
+        desc = "\n".join(lines[:i]).strip()
     rec = e.get("recurrence") or []
     rule = next((ln[6:] for ln in rec if ln.upper().startswith("RRULE:")), "")
     return {
@@ -141,12 +179,14 @@ def canon_ev(e: dict, extra_ex=()) -> dict:
         "st": st, "et": et, "loc": (e.get("location") or "").strip(),
         "comment": desc, "link": link, "rule": rule,
         "ex": sorted(set(_exdates(rec)) | set(extra_ex)) if rule else [],
+        **({"program": program} if program else {}),
     }
 
 
 def ev_body(c: dict, aid: str) -> dict:
     b = {"summary": c["name"], "location": c["loc"],
-         "description": (c["comment"] + (f"\n\n{LINK}{c['link']}" if c["link"] else "")).strip(),
+         "description": (c["comment"] + (f"\n\n{PROG}\n{c['program']}" if c.get("program") else "")
+                         + (f"\n\n{LINK}{c['link']}" if c["link"] else "")).strip(),
          "extendedProperties": {"private": {"lilak": aid}}}
     # A PATCH merges into what Google holds, so the kind of day not meant is
     # cleared (null): an all-day event given a time would otherwise keep its
@@ -236,11 +276,18 @@ class Sync:
 
     def _parts(self, cur: dict, places: dict) -> dict:
         out = {}
+        # The talks inside each event: they are no events of their own in Google
+        # (gcal.SIDES leaves them out) but a list in that event's description.
+        talks = {}
+        for r in cur.get(self.items) or []:
+            pid = (r.get("parent") or {}).get("id") if isinstance(r.get("parent"), dict) else None
+            if pid:
+                talks.setdefault(pid, []).append(r)
         for r in cur.get(self.items) or []:
             if not r.get("id") or not self.kinds(r):
                 continue
             if r.get("start"):
-                out[self._key(r["id"])] = (r, "main", canon_act(r, places))
+                out[self._key(r["id"])] = (r, "main", canon_act(r, places, program_text(talks.get(r["id"]) or [])))
             if self.side == "main" and r.get("submitDate"):
                 out[self._key(r["id"], "submit")] = (r, "submit", canon_submit(r))
         return out

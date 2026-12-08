@@ -283,7 +283,7 @@ export default {
     // is missing is left out.
     label: (r, text, o) => {
       // A talk inside a larger event: its name and its talk title (who speaks, and where from).
-      if (r.parent) return `${r.name || ''}${r.title ? ` · ${r.title}` : ''}`
+      if (r.parent) return `${r.name || ''}${o?.time === false || !r.startTime ? '' : ` (${r.startTime})`}${r.title ? ` · ${r.title}` : ''}`
       const time = o?.time === false ? '' : r.talkTime || r.startTime     // the timeline asks for none
       const place = String(text('place') || '').trim(), role = String(text('role') || '').trim()
       return `${r.name || ''}${time ? ` (${time})` : ''}${place ? ` @ ${place}` : ''}${role ? ` - ${role}` : ''}`
