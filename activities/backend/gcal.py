@@ -110,6 +110,13 @@ def likeness(a: str, b: str) -> float:
     return 1.0 if na == nb else j
 
 
+# Which activities belong to which calendar: 기타 to its own, the rest to 행사.
+# A talk inside a larger event (`parent` — a conference's, a PAC's, forty of
+# them in three days) goes to neither: only the event itself is in Google.
+SIDES = {"etc": lambda r: r.get("kind") == "기타" and not r.get("parent"),
+         "main": lambda r: r.get("kind") != "기타" and not r.get("parent")}
+
+
 def mount_gcal(app: FastAPI, doc, data: Path, items: str = "activities") -> None:
     root = data / "gcal"
     cfg_p, tok_p = root / "config.json", root / "token.json"
@@ -249,8 +256,6 @@ def mount_gcal(app: FastAPI, doc, data: Path, items: str = "activities") -> None
             raise HTTPException(502, f"구글 {method} {r.status_code}: {r.text[:200]}")
         return r.json() if r.content else {}
 
-    # Which activities belong to which calendar: 기타 to its own, the rest to 행사.
-    SIDES = {"etc": lambda r: r.get("kind") == "기타", "main": lambda r: r.get("kind") != "기타"}
     def syncer(side: str) -> Sync:
         cals = cfg().get("calendars") or {}
         if side not in SIDES or not cals.get(side):

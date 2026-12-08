@@ -1,0 +1,10 @@
+/* 하위 목록 (program.jsx): the talks inside an event — a day, its sessions, a line per talk. */
+.aa-program { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+.aa-program-day { display: flex; flex-direction: column; gap: 4px; }
+.aa-program-day > b { font-size: var(--fs-small); border-bottom: 1px solid var(--rk-line); padding-bottom: 2px; }
+.aa-program-session { display: flex; flex-direction: column; }
+.aa-program-name { font-size: var(--fs-small); font-weight: 600; color: var(--rk-dim); margin-top: 2px; }
+.aa-program-talk { display: flex; gap: 8px; align-items: baseline; padding: 1px 4px; border: 0; background: none;
+  font: inherit; font-size: var(--rk-fs); color: var(--rk-ink); text-align: left; cursor: pointer; }
+.aa-program-talk:hover { background: var(--rk-gut); }
+.aa-program-time { flex: none; width: 3.2em; font-family: var(--rk-mono); font-size: var(--fs-small); color: var(--rk-dim); }

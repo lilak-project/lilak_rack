@@ -28,6 +28,7 @@ const EDIT_ZONES = 'edit:zones'
  *     label: (rec, text, { time }) => string, // text(k) is field k as the table says it; time: false leaves the time out
  *     time: 'startTime',                      // or (rec) => 'HH:MM': a day's order in a group
  *     clock: { start: 'startTime', end: 'endTime', mark: 'talkTime' },   // the Timeline's hours
+ *     inner: (rec) => bool,                   // part of a larger record: on the Timeline only
  *   }
  *
  * One bar: the days around (the trip) light gray, the record's own days light
@@ -329,7 +330,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
     const mk = at(cal.mark ? day(r[cal.mark]) : '')
     const g = groupOf(r)
     if (hidden.has(g) || !tagged(tagsOf(r), r)) return null
-    const ev = { r, id: occ ? `${id}@${occ}` : shift ? `${id}:copy` : id, copy: !!shift && !occ, occ, base: id, s, e, ts, te, mk, sb, to: mk || s, color: g >= 0 ? cal.groups[g].color : GRAY, paper: g >= 0 && !!cal.groups[g].paper, framed: g >= 0 && !!cal.groups[g].framed, g, low: (g >= 0 && Number(cal.groups[g].bottom)) || 0, hatch: !!cal.hatch?.(r), online,
+    const ev = { r, id: occ ? `${id}@${occ}` : shift ? `${id}:copy` : id, copy: !!shift && !occ, occ, base: id, s, e, ts, te, mk, sb, to: mk || s, color: g >= 0 ? cal.groups[g].color : GRAY, paper: g >= 0 && !!cal.groups[g].paper, framed: g >= 0 && !!cal.groups[g].framed, g, low: (g >= 0 && Number(cal.groups[g].bottom)) || 0, hatch: !!cal.hatch?.(r), online, inner: !!cal.inner?.(r),
       // Its time of day ('HH:MM', calendar.time: a field or (rec) => …): the
       // order records of one group take on one day.
       time: String((typeof cal.time === 'function' ? cal.time(r) : r[cal.time]) || ''),
@@ -533,7 +534,10 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
   // it is — what grows above it grows upwards.
   const [drawn, setDrawn] = useState(false)
   useEffect(() => { const t = setTimeout(() => setDrawn(true), 60); return () => clearTimeout(t) }, [])
-  const shownEvents = drawn ? events : NONE
+  // What the weeks draw: not what is inside a larger record (calendar.inner — a
+  // conference's talks), which the timeline alone shows, at its time.
+  const outer = useMemo(() => (cal.inner ? events.filter((ev) => !ev.inner) : events), [events, cal])
+  const shownEvents = drawn ? outer : NONE
   const flip = useRef(null)                     // the last layout: weeks, bars, big numbers
   const moving = useRef([])                     // the animations under way
   useLayoutEffect(() => {

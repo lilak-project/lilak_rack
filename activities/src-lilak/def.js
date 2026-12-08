@@ -17,6 +17,7 @@
 
 import './strings.js'
 import { PORTAL_BASE, authHeaders, linkProject } from 'racklist'
+import { PROGRAM, programOf } from './program.jsx'
 import { tr } from 'lilak-ui/i18n.jsx'
 
 // The note service's todos (GFM checkboxes in any note) that have a due day,
@@ -64,8 +65,14 @@ const ROLES = ['oral', 'poster', 'contribution', 'corresponding author', 'attend
   'spokesperson', 'co-spokesperson', 'core', 'setup', 'shift', 'software', 'submit', 'LOC']
 const COMMON = ['kind', 'name', 'start', 'startTime', 'end', 'endTime', 'repeat', 'series', 'seriesDate', 'chain', 'link', 'key', 'folder', 'note', 'comment', 'tags']
 const TALK = ['place', 'online', 'onlineLink', 'role', 'title', 'talkDate', 'talkTime', 'host', 'tripKind', 'tripStart', 'tripEnd']
+// 발표: one talk inside a larger event — a conference's, a PAC's. It says which
+// event it is part of (`parent`), and that event lists its talks (`program`).
+// One is not sent to Google (backend/gcal.py) nor drawn on the month: a PAC
+// has forty in three days.
+const INNER = ['parent', 'session', 'speaker', 'affiliation']
+const isInner = (r) => r.kind === '발표' || !!r.parent
 const GROUPS = [
-  { label: tr('aa_g_academic'), color: '#2f6fde', fields: [...TALK, 'papers', 'submitDate'],
+  { label: tr('aa_g_academic'), color: '#2f6fde', fields: [...TALK, 'papers', 'submitDate', 'program'],
     // `LOC`: on the local organizing committee.
     roles: ['oral', 'poster', 'contribution', 'corresponding author', 'attend', 'online', 'absence', 'chair', 'LOC', 'setup', 'software'],
     kinds: [['학회', 'Academic'], ['워크샵', 'Academic'], ['학술미팅', 'Academic'], ['연구출장', 'BusinessTrip']] },
@@ -74,18 +81,19 @@ const GROUPS = [
     roles: ['oral', 'attend', 'online', 'absence', 'chair'],
     kinds: [['미팅', 'Meeting']] },
   // A talk you are asked to give, or go to hear.
-  { label: 'Talk', color: '#4cb3e6', bottom: 3, framed: true, fields: [...TALK, 'myTalk'],
+  { label: 'Talk', color: '#4cb3e6', bottom: 3, framed: true, fields: [...TALK, 'myTalk', ...INNER],
     roles: ['oral', 'attend', 'online', 'absence'],
-    kinds: [['세미나', 'Seminar'], ['강연', 'Lecture'], ['교육', 'Education']] },
+    kinds: [['세미나', 'Seminar'], ['강연', 'Lecture'], ['교육', 'Education'], ['발표', 'Presentation']] },
   { label: tr('aa_g_experiment'), color: '#13a06e', fields: ['place', 'role', 'title', 'equipment', 'leads', 'proposal', 'tripKind', 'tripStart', 'tripEnd', 'submitDate'],
     roles: ['spokesperson', 'co-spokesperson', 'core', 'setup', 'shift', 'software', 'online', 'absence'],
     kinds: [['실험', 'Experiment']] },
   // What is handed in by a day (제출 날짜) — and, for a proposal, presented
-  // at a PAC afterwards, so a talk and a trip.
-  { label: tr('aa_g_submission'), color: '#8b3fd9', fields: ['submitDate', 'talkDate', 'talkTime', 'proposal', 'papers', 'place', 'role', 'title', 'tripKind', 'tripStart', 'tripEnd'],
+  // at a PAC afterwards, so a talk and a trip. `PAC` is that meeting itself:
+  // the days the committee sits, with the talk on one of them.
+  { label: tr('aa_g_submission'), color: '#8b3fd9', fields: ['submitDate', 'talkDate', 'talkTime', 'proposal', 'papers', 'place', 'role', 'title', 'tripKind', 'tripStart', 'tripEnd', 'program'],
     // `submit`: handed in and that is all — no author's or spokesperson's part to it (#57).
     roles: ['submit', 'contribution', 'corresponding author', 'spokesperson', 'co-spokesperson', 'oral'],
-    kinds: [['보고서', 'Report'], ['제안서', 'Proposal']] },
+    kinds: [['보고서', 'Report'], ['제안서', 'Proposal'], ['PAC', 'PAC']] },
   // 행사: what came in from the 행사 Google calendar with no kind yet (to be
   // given one); it syncs with that calendar, as everything but 기타 does.
   { label: tr('aa_g_other'), color: '#9aa1ad', paper: true, bottom: 1, fields: null,
@@ -102,8 +110,8 @@ const isOnline = (r) => !!r.online || r.role === 'online'
 const noTrip = (r) => isOnline(r) || r.role === 'absence'
 const PREFIX = Object.fromEntries(KINDS)
 const PREFIX_KEY = { 학회: 'conference', 워크샵: 'workshop', 학술미팅: 'academic_meeting', 연구출장: 'research_trip',
-  미팅: 'meeting', 세미나: 'seminar', 강연: 'lecture', 교육: 'education', 실험: 'experiment',
-  보고서: 'report', 제안서: 'proposal', 기타: 'other', 행사: 'event' }
+  미팅: 'meeting', 세미나: 'seminar', 강연: 'lecture', 교육: 'education', 발표: 'presentation', 실험: 'experiment',
+  보고서: 'report', 제안서: 'proposal', PAC: 'pac', 기타: 'other', 행사: 'event' }
 const groupOf = (kind) => GROUPS.find((g) => g.kinds.some(([k]) => k === kind))
 
 /** Academic_20131207_HIM2013 — the kind's word, the start date, the name. */
@@ -126,7 +134,9 @@ export default {
     key: 'activities', noun: tr("aa_activity"), allLabel: tr('aa_tab_all'), label: 'name',
     // 기타 제외: the 기타 group (기타, 행사 — everything brought in from Google) out of the list.
     quick: [{ id: 'no-etc', label: tr('aa_quick_no_etc'), title: tr('aa_quick_no_etc_hint'),
-      drop: (r) => ETC_KINDS.includes(r.kind || '기타') }],
+      drop: (r) => ETC_KINDS.includes(r.kind || '기타') },
+    // 하위 제외: the talks inside a larger event out of the list — that event's 하위 목록 has them.
+    { id: 'no-sub', label: tr('aa_quick_no_sub'), title: tr('aa_quick_no_sub_hint'), drop: (r) => !!r.parent }],
     order: { k: 'start', dir: -1 },
     // What is on today is lit, and a line marks today, while sorted by 행사 시작.
     now: { start: 'start', end: 'end' },
@@ -177,6 +187,15 @@ export default {
       { k: 'talkDate', label: tr("aa_talk_date"), type: 'date', same: 'start', group: tr("aa_talk_date") },
       { k: 'talkTime', label: tr("aa_talk_time"), type: 'time', group: tr("aa_talk_date") },
       { k: 'host', label: tr("aa_host"), type: 'text' },
+      // A talk inside a larger event: that event, the session of it, and who speaks.
+      { k: 'parent', label: tr('aa_parent'), type: 'ref', when: isInner },
+      { k: 'session', label: tr('aa_session'), type: 'text', when: isInner },
+      { k: 'speaker', label: tr('aa_speaker'), type: 'text', when: isInner },
+      { k: 'affiliation', label: tr('aa_affiliation'), type: 'text', when: isInner },
+      // 하위 목록: the talks that say they are part of this one. Theirs is the only copy of the link.
+      { k: 'program', label: tr('aa_program'), type: PROGRAM, search: false,
+        when: (r) => !isInner(r) && !!groupOf(r.kind)?.fields?.includes('program'),
+        get: (r, ctx) => programOf(r, ctx.doc?.activities) },
       { k: 'equipment', label: tr("aa_equipment"), type: 'classes' },
       // People in authors, linked rather than typed: the name shown is
       // theirs, so it is spelled one way. Someone authors does not list
@@ -252,6 +271,8 @@ export default {
       noteTodos(),
     ],
     outline: { start: 'tripStart', end: 'tripEnd' },
+    // A talk inside a larger event: on the timeline at its time, not among the month's bars.
+    inner: (r) => !!r.parent,
     // Registered, not gone: struck through.
     hatch: (r) => r.role === 'absence',
     // Joined online: no trip drawn, and a camera before the name.
@@ -261,6 +282,8 @@ export default {
     // 이름 (시간) @ 위치 - 참여형태: the talk's time, else the start's; what
     // is missing is left out.
     label: (r, text, o) => {
+      // A talk inside a larger event: its name and its talk title (who speaks, and where from).
+      if (r.parent) return `${r.name || ''}${r.title ? ` · ${r.title}` : ''}`
       const time = o?.time === false ? '' : r.talkTime || r.startTime     // the timeline asks for none
       const place = String(text('place') || '').trim(), role = String(text('role') || '').trim()
       return `${r.name || ''}${time ? ` (${time})` : ''}${place ? ` @ ${place}` : ''}${role ? ` - ${role}` : ''}`
