@@ -28,7 +28,8 @@ const EDIT_ZONES = 'edit:zones'
  *     label: (rec, text, { time }) => string, // text(k) is field k as the table says it; time: false leaves the time out
  *     time: 'startTime',                      // or (rec) => 'HH:MM': a day's order in a group
  *     clock: { start: 'startTime', end: 'endTime', mark: 'talkTime' },   // the Timeline's hours
- *     inner: (rec) => bool,                   // part of a larger record: on the Timeline only
+ *     inner: (rec) => bool,                   // part of a larger record: shown while the legend's 하위 목록
+ *                                             // is on — off to begin with in the month, on in the Timeline
  *   }
  *
  * One bar: the days around (the trip) light gray, the record's own days light
@@ -241,6 +242,18 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
   // The lines from a handed-in day to its talk: drawn, or not.
   const [showLinks, setShowLinks] = useState(() => load(projectKey(def.key, 'callinks'), true))
   useEffect(() => { save(projectKey(def.key, 'callinks'), showLinks) }, [def.key, showLinks])
+  // What is inside a larger record (calendar.inner — a conference's talks): among the weeks' bars only when asked for.
+  // The timeline: what is over by now drawn faint, or not.
+  const [tlDim, setTlDim] = useState(() => load(projectKey(def.key, 'caltldim'), true))
+  useEffect(() => { save(projectKey(def.key, 'caltldim'), tlDim) }, [def.key, tlDim])
+  // How many days the timeline's width holds: 4 or 7.
+  const [tlPer, setTlPer] = useState(() => (load(projectKey(def.key, 'caltlper'), 4) === 7 ? 7 : 4))
+  useEffect(() => { save(projectKey(def.key, 'caltlper'), tlPer) }, [def.key, tlPer])
+  const [showInner, setShowInner] = useState(() => load(projectKey(def.key, 'calinner'), false))
+  useEffect(() => { save(projectKey(def.key, 'calinner'), showInner) }, [def.key, showInner])
+  // The timeline has room for them at their times: there they show unless turned off.
+  const [showInnerTl, setShowInnerTl] = useState(() => load(projectKey(def.key, 'calinnertl'), true))
+  useEffect(() => { save(projectKey(def.key, 'calinnertl'), showInnerTl) }, [def.key, showInnerTl])
   // Tags and projects (+name, project_manager's: a set of tags, any or all) to
   // show only: a record wearing any tag chosen, or in any project chosen
   // (another calendar's item: by the #tags in its title). None chosen: everything.
@@ -535,8 +548,10 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
   const [drawn, setDrawn] = useState(false)
   useEffect(() => { const t = setTimeout(() => setDrawn(true), 60); return () => clearTimeout(t) }, [])
   // What the weeks draw: not what is inside a larger record (calendar.inner — a
-  // conference's talks), which the timeline alone shows, at its time.
-  const outer = useMemo(() => (cal.inner ? events.filter((ev) => !ev.inner) : events), [events, cal])
+  // conference's talks) unless the legend's 하위 목록 is on. The timeline has a
+  // 하위 목록 of its own, on to begin with.
+  const outer = useMemo(() => (cal.inner && !showInner ? events.filter((ev) => !ev.inner) : events), [events, cal, showInner])
+  const tlEvents = useMemo(() => (showInnerTl ? events : events.filter((ev) => !ev.inner)), [events, showInnerTl])
   const shownEvents = drawn ? outer : NONE
   const flip = useRef(null)                     // the last layout: weeks, bars, big numbers
   const moving = useRef([])                     // the animations under way
@@ -626,6 +641,8 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
   }, [shownEvents, span, dayW])   // eslint-disable-line react-hooks/exhaustive-deps
   // Today's week, in the middle.
   const toToday = () => { setShown(''); goTo(monthOf(today), today, true) }
+  // The timeline's ‹ ›: the day before or after the one it is at.
+  const stepDay = (n) => { const d = addDays(tlAt.current || today, n); goTo(monthOf(d), d, true) }
   // Asked to show a day (a date's label pressed in an editor): its week in
   // the middle, the day lit, and its number painted until the next ask. An
   // ask may bring the filter too (`tags`: a project's "show in calendar").
@@ -929,6 +946,12 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
               onClick={() => setShowLinks((v) => !v)}>
               <i className="rl-cal-key-line" /><span className="rl-cal-key-t">{tr("rk_links_lines")}</span></button>
           )}
+          {cal.inner && (
+            <button type="button" className={`rl-cal-key${(tl ? showInnerTl : showInner) ? '' : ' off'}`}
+              title={`${tr("rk_cal_inner")} · ${(tl ? showInnerTl : showInner) ? tr("rk_cal_inner_hide") : tr("rk_cal_inner_show")}`}
+              onClick={() => (tl ? setShowInnerTl : setShowInner)((v) => !v)}>
+              <i className="rl-cal-key-inner" /><span className="rl-cal-key-t">{tr("rk_cal_inner")}</span></button>
+          )}
         </div>
         {(allTags.length > 0 || allPeople.length > 0) && (
           <div className="rl-cal-tags">
@@ -971,11 +994,30 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
               onClick={() => toFound(nextFound)}>›</button>
           </span>
         )}
-        <span className="rl-cal-nav">
-          <button type="button" className="rl-btn" title={tr("rk_prev_month")} onClick={() => goTo(shiftMonth(month, -1))}>‹ {monthName(shiftMonth(month, -1))}</button>
-          <button type="button" className="rl-btn" title={tr("rk_next_month")} onClick={() => goTo(shiftMonth(month, 1))}>{monthName(shiftMonth(month, 1))} ›</button>
-        </span>
-        <button type="button" className="rl-btn rl-cal-today" onClick={toToday}>{tr("rk_today")}</button>
+        {tl ? (
+          // The timeline is moved by scrolling and its own ‹ › (a day at a time): in the months' place, how it
+          // shows — each button says what a press will do, not what is on now. What is over by now faint
+          // or not; and how many days across, 4 or 7.
+          <span className="rl-cal-nav tl">
+            <button type="button" className="rl-btn" title={tr(tlDim ? "rk_tl_dim_off_hint" : "rk_tl_dim_on_hint")}
+              onClick={() => setTlDim((v) => !v)}>{tr(tlDim ? "rk_tl_dim_off" : "rk_tl_dim_on")}</button>
+            <button type="button" className="rl-btn" title={tr("rk_tl_days_hint", tlPer === 4 ? 7 : 4)}
+              onClick={() => setTlPer((n) => (n === 4 ? 7 : 4))}>{tr("rk_tl_days", tlPer === 4 ? 7 : 4)}</button>
+          </span>
+        ) : (
+          <span className="rl-cal-nav">
+            <button type="button" className="rl-btn" title={tr("rk_prev_month")} onClick={() => goTo(shiftMonth(month, -1))}>‹ {monthName(shiftMonth(month, -1))}</button>
+            <button type="button" className="rl-btn" title={tr("rk_next_month")} onClick={() => goTo(shiftMonth(month, 1))}>{monthName(shiftMonth(month, 1))} ›</button>
+          </span>
+        )}
+        {tl ? (
+          // The timeline alone: a day back and a day on, either side of Today.
+          <span className="rl-cal-today rl-cal-step">
+            <button type="button" className="rl-btn" title={tr("rk_tl_prev_day")} onClick={() => stepDay(-1)}>‹</button>
+            <button type="button" className="rl-btn" onClick={toToday}>{tr("rk_today")}</button>
+            <button type="button" className="rl-btn" title={tr("rk_tl_next_day")} onClick={() => stepDay(1)}>›</button>
+          </span>
+        ) : <button type="button" className="rl-btn rl-cal-today" onClick={toToday}>{tr("rk_today")}</button>}
         <Select className="rl-btn rl-pick rl-cal-mode" value={mode} onChange={(e) => switchMode(e.target.value)}>
           <option value="month">{tr("rk_cal_mode_month")}</option>
           <option value="timeline">{tr("rk_cal_mode_timeline")}</option>
@@ -998,7 +1040,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
         </div>
       )}
       {tl ? (
-        <RackTimeline days={tlDays} events={events} cal={cal} zone={zone} onMove={onResize} onNew={onNew} onToday={toToday} today={today} picked={picked} editing={editing}
+        <RackTimeline days={tlDays} events={tlEvents} per={tlPer} dim={tlDim} cal={cal} zone={zone} onMove={onResize} onNew={onNew} onToday={toToday} today={today} picked={picked} editing={editing}
           barProps={barProps} aim={aim}
           onAt={(d) => {
             tlAt.current = d; heading.current = null

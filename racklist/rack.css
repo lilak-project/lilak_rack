@@ -1178,8 +1178,14 @@ button.rl-auth { cursor: pointer; }
 /* As wide as the legend under them: the two arrows half each, today the whole. */
 .rl-cal-head > .rl-cal-nav { order: 1; }
 .rl-cal-head > .rl-cal-nav > .rl-btn { flex: 1; min-width: 0; padding: 0; }
+/* The timeline's two: Show takes the room, the days' button only what its two letters need. */
+.rl-cal-head > .rl-cal-nav.tl > .rl-btn:last-child { flex: 0 0 auto; padding: 0 7px; }
 .rl-cal-head > .rl-cal-nav > .rl-btn, .rl-cal-head > .rl-cal-today { justify-content: center; text-align: center; }
 .rl-cal-head > .rl-cal-today { order: 2; }
+/* The timeline's Today, with a day back and a day on either side of it. */
+.rl-cal-head > .rl-cal-step { display: flex; gap: 4px; }
+.rl-cal-head > .rl-cal-step > .rl-btn { justify-content: center; text-align: center; flex: 0 0 auto; padding: 0 8px; }
+.rl-cal-head > .rl-cal-step > .rl-btn:nth-child(2) { flex: 1; min-width: 0; padding: 0; }
 .rl-cal-head > .rl-cal-mode { order: 2; min-width: 0; }
 .rl-cal-head > .rl-cal-found { order: 3; flex-wrap: wrap; }
 .rl-cal-head > .rl-cal-legend { order: 4; flex-direction: column; align-items: stretch; }
@@ -1229,6 +1235,8 @@ button.rl-auth { cursor: pointer; }
 }
 /* The links' switch, beside the groups' keys: a short line for a dot. */
 .rl-cal-key i.rl-cal-key-line { width: 12px; height: 2px; border-radius: 0; background: var(--rk-dim); }
+/* 하위 목록: a box inside a box. */
+.rl-cal-key i.rl-cal-key-inner { box-sizing: border-box; border: 1px solid var(--rk-dim); background: linear-gradient(var(--rk-dim), var(--rk-dim)) center / 3px 3px no-repeat; }
 .rl-cal-week { position: relative; border-bottom: 1px solid var(--rk-edge); }
 .rl-cal-cells { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--cols, 7), 1fr); }
 .rl-cal-cell { border-right: 1px solid var(--rk-edge); padding: 4px 8px; text-align: right; }
@@ -1240,8 +1248,14 @@ button.rl-auth { cursor: pointer; }
    calendar's items and a note's to-dos. */
 .rl-cal.tl { grid-template-rows: minmax(0, 1fr); }
 .rl-cal.tl .rl-cal-head { grid-row: 1; }
-.rl-tl { position: relative; min-width: 0; min-height: 0; overflow-x: auto; overflow-y: hidden; border-top: 1px solid var(--rk-edge); }
-.rl-tl-in { position: relative; height: 100%; display: flex; flex-direction: column; }
+.rl-tl { position: relative; min-width: 0; min-height: 0; overflow: auto; border-top: 1px solid var(--rk-edge); }
+.rl-tl-in { position: relative; min-height: 100%; display: flex; flex-direction: column; }
+/* The days' names stay at the top while the bands scroll under them. */
+.rl-tl-in > .rl-tl-days { position: sticky; top: 0; z-index: 6; background: var(--rk-panel); }
+/* The band under the clock stays at the foot (timeline.jsx says how much of it); the gap between the two is its top edge. */
+.rl-tl-in > .rl-tl-band { position: sticky; z-index: 5; box-sizing: content-box; background: var(--rk-panel); border-top: 0 solid color-mix(in srgb, var(--rk-dim) 32%, var(--rk-gut)); }
+/* Nothing slides until the timeline has taken its first look (.ready): coming in, it is there at its size at once. */
+.rl-tl.ready .rl-tl-clock { transition: height .25s ease; }
 /* clip, not hidden: a hidden band would be the box the hours' numbers stick in, and they would scroll away. */
 .rl-tl-in > div { position: relative; flex: none; overflow: clip; border-bottom: 1px solid var(--rk-edge); }
 .rl-tl-days > span { position: absolute; top: 0; bottom: 0; box-sizing: border-box; padding: 4px 6px 0; border-left: 1px solid var(--rk-line);
@@ -1251,18 +1265,23 @@ button.rl-auth { cursor: pointer; }
 .rl-tl-days > span.first { font-weight: 700; border-left-color: var(--rk-ink); }
 .rl-tl-days > span.today { color: #ef4444; font-weight: 700; }
 .rl-tl-cols > i { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--rk-line); }
-.rl-tl-cols > i.today { background: color-mix(in srgb, #ef4444 6%, transparent); }
+/* Today: a red line along the top of its name's cell — no background, there or down the column. */
+.rl-tl-days > span.today { box-shadow: inset 0 3px 0 #ef4444; }
 /* An hour's line. Opening or closing the early and late hours slides them, and the blocks with them.
    Those at 09, 13 and 18 part the morning, the afternoon and the evening. */
-.rl-tl-hour { position: absolute; left: 0; right: 0; border-top: 1px dotted var(--rk-line); transition: top .6s ease, opacity .6s; pointer-events: none; }
+.rl-tl-hour { position: absolute; left: 0; right: 0; border-top: 1px dotted var(--rk-line); pointer-events: none; }
+.rl-tl.ready .rl-tl-hour { transition: top .25s ease, opacity .25s; }
 .rl-tl-hour.off { opacity: 0; }
 .rl-tl-hour.mark { border-top: 1px solid var(--rk-dim); }
 /* The hours' own column: it stays at the left, over the days that scroll under it. */
 .rl-tl-gut { position: sticky; left: 0; z-index: 4; box-sizing: border-box; width: 44px; height: 100%;
   background: var(--rk-panel); border-right: 1px solid var(--rk-line); }
 .rl-tl-gut > span { position: absolute; left: 0; right: 5px; text-align: right; translate: 0 -50%;
-  font: var(--fs-tiny) var(--rk-mono); color: var(--rk-dim); transition: top .6s ease, opacity .6s; }
+  font: var(--fs-tiny) var(--rk-mono); color: var(--rk-dim); }
+.rl-tl.ready .rl-tl-gut > span { transition: top .25s ease, opacity .25s; }
 .rl-tl-gut > span.top { translate: 0 1px; }
+/* What the band under the clock is ("All day"), where the hours stand above it. */
+.rl-tl-gut > b { display: block; padding: 4px 5px 0 2px; text-align: right; font: var(--fs-tiny, 10.5px)/1.2 var(--rk-mono); font-weight: 400; color: var(--rk-dim); }
 .rl-tl-gut > span.off { opacity: 0; }
 /* Lit by a press: the day's column and the hour's row, each a wash — darker where the two lie over each other. */
 .rl-tl-lit { position: absolute; background: color-mix(in srgb, var(--rk-cite-t, #2563eb) 13%, transparent); pointer-events: none; }
@@ -1270,7 +1289,15 @@ button.rl-auth { cursor: pointer; }
   box-sizing: border-box; overflow: hidden; cursor: default; font-size: var(--fs-small); line-height: 1.25; color: var(--rk-ink);
   background: color-mix(in srgb, var(--c) 22%, var(--rk-panel)); border-left: 3px solid var(--c);
 }
-.rl-tl-block { position: absolute; padding: 1px 4px; transition: top .6s ease, height .6s ease; }
+/* A thin frame in its own colour round every block and bar: talks back to back are told apart by it. */
+.rl-tl-block { position: absolute; padding: 0 4px;
+  border: 1px solid color-mix(in srgb, var(--c) 65%, var(--rk-panel)); border-left: 3px solid var(--c); }
+.rl-tl-bar::after { content: ''; position: absolute; inset: 0; border: 1px solid color-mix(in srgb, var(--c) 65%, var(--rk-panel)); pointer-events: none; }
+.rl-tl-block.one { white-space: nowrap; text-overflow: ellipsis; }
+/* Drawn a line tall though it lasts less (timeline.jsx minDur): the thick edge at its left runs only as far down as its own time. */
+.rl-tl-block.short { border-left-color: transparent;
+  background-image: linear-gradient(to bottom, var(--c) var(--own), color-mix(in srgb, var(--c) 30%, var(--rk-panel)) var(--own));
+  background-origin: border-box; background-size: 3px 100%; background-repeat: no-repeat; }
 .rl-tl-bar { position: absolute; height: 20px; padding: 0 5px; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; }
 /* A bar is painted day by day as the month's are (.rl-cal-fill, .lv1–3): the trip gray, the talk banded. */
 .rl-tl-bar { padding: 0; background: none; border-left: 0; }
@@ -1278,26 +1305,35 @@ button.rl-auth { cursor: pointer; }
 .rl-tl-bar.paper .lv2, .rl-tl-bar.paper .lv3 { background-color: var(--rk-gut); }
 .rl-tl-name { position: relative; display: block; padding: 0 5px; overflow: hidden; text-overflow: ellipsis; }
 /* A talk at its time: the month's band under it. */
-.rl-tl-block.talk { border-left: 0; box-shadow: inset 0 -3px 0 var(--c); white-space: nowrap; text-overflow: ellipsis; }
+.rl-tl-block.talk { border-left-width: 1px; border-left-color: color-mix(in srgb, var(--c) 65%, var(--rk-panel)); box-shadow: inset 0 -3px 0 var(--c); white-space: nowrap; text-overflow: ellipsis; }
 /* Held by the pointer: it follows at once, over the rest. */
 .rl-tl-block, .rl-tl-bar { cursor: grab; }
 /* A block's lower edge: dragged, its end moves. */
 .rl-tl-grip { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; cursor: ns-resize; }
 .rl-tl-grip.top { top: 0; bottom: auto; }
 /* What time it is, across today. */
-.rl-tl-now { position: absolute; z-index: 2; height: 0; border-top: 2px solid #ef4444; pointer-events: none; }
-.rl-tl-now::before { content: ''; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #ef4444; }
+/* What time it is: a line across all the days, under the blocks; the time itself in the hours' column. */
+.rl-tl-now { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid #ef4444; pointer-events: none; }
+.rl-tl-gut > span.now { right: 2px; z-index: 1; padding: 0 2px; background: #ef4444; color: #fff; font-weight: 700; border-radius: 2px; transition: none; }
+/* While the bands slide to their size (timeline.jsx `settling`): plain gray boxes, no names — they come back when it has settled. */
+.rl-tl.ready :is(.rl-tl-block, .rl-tl-item, .rl-tl-name) { transition-property: top, height, color; transition-duration: .25s, .25s, .15s; }
+.rl-tl.settling :is(.rl-tl-block, .rl-tl-item) { color: transparent; background: var(--rk-head); border-color: var(--rk-line); box-shadow: none; outline: 0; }
+.rl-tl.settling .rl-tl-bar { color: transparent; background: var(--rk-head); }
+.rl-tl.settling :is(.rl-cal-fill, .rl-cal-box, .rl-cal-online, .rl-tl-grip) { visibility: hidden; }
+.rl-tl.settling .rl-tl-bar::after { border-color: var(--rk-line); }
+/* Over by now: faint. On now: a frame. */
+.rl-tl-block.past, .rl-tl-bar.past { opacity: .45; }
+.rl-tl-block.now { outline: 2px solid #ef4444; outline-offset: -1px; z-index: 1; }
 .rl-tl.moving { cursor: grabbing; user-select: none; }
 .rl-tl-block.held, .rl-tl-bar.held { z-index: 3; transition: none; opacity: .85; box-shadow: 0 2px 10px rgba(15, 23, 42, .25); }
 .rl-tl-block.hatch, .rl-tl-bar.hatch { text-decoration: line-through; }
 .rl-tl-block.on, .rl-tl-bar.on { outline: 2px solid var(--rk-cite-t); outline-offset: -2px; }
 .rl-tl-block.editing, .rl-tl-bar.editing { outline: 2px solid var(--rk-ink); outline-offset: -2px; }
 .rl-tl-more { position: absolute; height: 20px; line-height: 20px; box-sizing: border-box; padding-left: 5px; font-size: var(--fs-tiny); color: var(--rk-dim); }
-/* Under a day's bars: its items in a column of their own, scrolled on its own when it holds more than fits. */
-.rl-tl-cell { position: absolute; bottom: 0; box-sizing: border-box; padding: 2px; overflow: hidden auto;
+/* Under a day's bars: its items in a column of their own, all of them — the band grows to hold the fullest day on screen. */
+.rl-tl-cell { position: absolute; box-sizing: border-box; padding: 2px;
   display: flex; flex-direction: column; gap: 2px; }
 /* An item there is framed as the month frames it: another calendar's dashed, a to-do's solid, an urgent one orange. */
-.rl-tl-cell { scrollbar-width: thin; }
 .rl-tl-item { flex: none; padding: 1px 4px; color: var(--rk-dim); background: color-mix(in srgb, var(--c) 10%, var(--rk-panel)); border: 1px dashed var(--c); }
 .rl-tl-item.todo { border-style: solid; }
 .rl-tl-item.done { text-decoration: line-through; background: var(--rk-panel); border-color: color-mix(in srgb, var(--c) 35%, var(--rk-panel)); }

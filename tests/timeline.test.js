@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { hourOf, clockOf, talkOf, hoursFor, litOf, packColumns, laneBars, levelOf, movesOf, shifted, stretched, nowIn } from '../racklist/timeline.jsx'
+import { hourOf, clockOf, talkOf, hoursFor, hourFor, scaleFor, litOf, litDays, packColumns, laneBars, levelOf, movesOf, shifted, stretched, nowIn, whenOf } from '../racklist/timeline.jsx'
 
 const clock = { start: 'startTime', end: 'endTime', mark: 'talkTime' }
 const ev = (o) => ({ s: '2026-11-30', e: '2026-11-30', r: {}, ...o })
@@ -26,9 +26,34 @@ describe('the timeline clock', () => {
     expect(hoursFor([{ start: 17, end: 19.25 }])).toEqual([9, 20])
     expect(hoursFor([{ start: 2, end: 3 }, { start: 20, end: 21 }])).toEqual([2, 21])
   })
+  it('makes an hour tall enough for the shortest block to hold a line', () => {
+    expect(hourFor([], 18)).toBe(0)
+    expect(hourFor([{ start: 9, end: 10 }], 18)).toBe(18)
+    expect(hourFor([{ start: 9, end: 10 }, { start: 9.75, end: 9.75 + 1 / 3 }], 18)).toBeCloseTo(54)     // a talk of 20 minutes
+    expect(hourFor([{ start: 9, end: 9 + 1 / 6 }], 18)).toBeCloseTo(108)                            // a welcome of ten minutes
+    expect(hourFor([{ start: 9, end: 9.05 }], 18)).toBeCloseTo(108)                                 // never more than six lines to the hour
+  })
+  it('does not let a few short blocks make every other one two lines tall', () => {
+    const b = (start, mins) => ({ start, end: start + mins / 60 })
+    // A PAC morning: a welcome of ten minutes, then talks of twenty.
+    const day = [b(9, 10), b(9 + 10 / 60, 20), b(9.5, 20), b(10, 20), b(10.5, 20), b(11, 20), b(11.5, 20), b(13, 20), b(13.5, 20), b(14, 20)]
+    const s = scaleFor([day], 0, 18)
+    expect(s.hour).toBeCloseTo(54)                  // the twenty minutes hold a line; the ten are drawn a line tall
+    expect(s.minDur).toBeCloseTo(1 / 3)
+    // Not where the short ones are no few: half and half stays at the first height.
+    expect(scaleFor([[b(9, 10), b(9.5, 10), b(10, 20), b(10.5, 20)]], 0, 18)).toEqual({ hour: 108, minDur: 0 })
+    // Nor where a day would need three columns for it: 9:00, 9:05 and 9:10 all a line tall run into one another.
+    const crowd = [b(9, 5), b(9 + 5 / 60, 5), b(9 + 10 / 60, 5), ...Array.from({ length: 13 }, (_, i) => b(10 + i / 2, 20))]
+    expect(scaleFor([crowd], 0, 18).minDur).toBe(0)
+    // The hour is never lower than the screen gives it anyway; all the same length changes nothing.
+    expect(scaleFor([[b(9, 60), b(10, 60)]], 46, 18)).toEqual({ hour: 46, minDur: 0 })
+    expect(scaleFor([], 46, 18)).toEqual({ hour: 46, minDur: 0 })
+  })
   it('lights the days and hours between two presses, whichever came first', () => {
     expect(litOf({ i: 5, h: 14 }, { i: 3, h: 10 })).toEqual({ d0: 3, d1: 5, h0: 10, h1: 14 })
     expect(litOf({ i: 2, h: 9 }, { i: 2, h: 9 })).toEqual({ d0: 2, d1: 2, h0: 9, h1: 9 })
+    // In the band under the clock: whole days, no hours.
+    expect(litDays({ i: 5, h: 14 }, { i: 3, h: 10 })).toEqual({ d0: 3, d1: 5, all: true })
   })
   it('puts overlapping blocks side by side, and lone ones full width', () => {
     const out = packColumns([{ start: 9, end: 11 }, { start: 10, end: 12 }, { start: 13, end: 14 }, { start: 9.5, end: 10 }])
@@ -92,6 +117,16 @@ describe('moving on the timeline', () => {
   it('leaves an end past midnight as it is when the start moves', () => {
     expect(stretched({ startTime: '23:00', endTime: '01:00' }, clock, -60, 'begin')).toEqual({ startTime: '22:00' })
     expect(stretched({ startTime: '23:00', endTime: '01:00' }, clock, 30, 'begin')).toEqual({ startTime: '23:30' })
+  })
+  it('says where a block stands to now: over, on, or still to come', () => {
+    const now = { day: '2026-12-08', hour: 11.25 }
+    expect(whenOf('2026-12-08', 10.75, 11.083, now)).toBe('past')
+    expect(whenOf('2026-12-08', 11.083, 11.417, now)).toBe('now')
+    expect(whenOf('2026-12-08', 11.25, 11.5, now)).toBe('now')            // begins this minute
+    expect(whenOf('2026-12-08', 11.417, 11.75, now)).toBe('')
+    expect(whenOf('2026-12-07', 20, 21, now)).toBe('past')
+    expect(whenOf('2026-12-09', 9, 10, now)).toBe('')
+    expect(whenOf('2026-12-08', 9, 10, {})).toBe('')
   })
   it('reads now as a clock in the zone does', () => {
     const at = new Date('2026-11-29T16:30:00Z')
