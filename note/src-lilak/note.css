@@ -1452,6 +1452,10 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 /* The buttons share their edges (-1px): a pressable one's darker edge is drawn
    over a disabled neighbour's pale one, so the line between them stays. */
 .nt-zoom .rl-btn:not(:disabled) { position: relative; z-index: 1; }
+/* −, + and the flow's ‹ › : a bigger glyph in the same box (widths pinned to
+   what the 15px glyph gave them, so nothing beside them moves). */
+.rl-btn.nt-sym { font-size: calc(var(--rk-fs) + 4px); line-height: 1; padding: 0; justify-content: center; width: 24.6px; }
+.nt-zoom .rl-btn.nt-sym { width: 22px; min-width: 0; }
 .nt-code-pane .cm-editor { font-size: calc(var(--rk-fs) + var(--nt-zoom, 0px)); }
 /* MD bullets by level (livemd.js, #26): • ◦ ▪ ▫ and round again. The `-`
    stays in the file; it is only not drawn. */
@@ -1626,3 +1630,21 @@ textarea.nt-rr-in.rl-in { font-family: var(--rk-sans); font-size: calc(var(--rk-
 .nt-rr-answer textarea.nt-rr-in.rl-in { flex: 1; font-size: var(--fs-small); min-height: 1.6em; }
 /* Refused: still marked, faintly — something was said here. */
 .nt-rr-rejected { border-bottom: 1px dotted var(--rk-dim); }
+
+/* `![[talk.pdf|slides]]` (pdfdeck.js): one page at a time, ‹ n/N › under it. */
+.nt-pdeck-host { display: block; }
+.nt-pdeck { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; width: 100%; min-width: 0; box-sizing: border-box; outline: none; white-space: normal; }
+.nt-pdeck-stage { display: flex; justify-content: center; min-width: 0; overflow: hidden; }
+/* The canvas never widens the box it is measured from (pdfdeck.js draw). */
+.nt-pdeck-stage canvas { display: block; max-width: 100%; border: 1px solid var(--rk-dim); background: #fff; box-sizing: border-box; }
+.nt-pdeck-bar { display: flex; align-items: center; gap: 6px; font-size: var(--fs-small); color: var(--rk-dim); }
+.nt-pdeck-at { min-width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
+.nt-pdeck-open { margin-left: auto; color: var(--rk-dim); }
+.nt-pdeck:focus-visible canvas { border-color: var(--rk-ink, currentColor); }
+.nt-pdeck:fullscreen { background: #000; padding: 12px; gap: 8px; }
+.nt-pdeck:fullscreen .nt-pdeck-stage { flex: 1 1 auto; align-items: center; }
+.nt-pdeck:fullscreen canvas { border: 0; }
+.nt-pdeck:fullscreen .nt-pdeck-bar { justify-content: center; color: #ccc; }
+/* A slide file dropped in a note that has words: asked in place (App.jsx slideDrop). */
+.nt-ask { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--rk-dim); font-size: var(--fs-small); }
+.nt-ask span { flex: 1 1 auto; }

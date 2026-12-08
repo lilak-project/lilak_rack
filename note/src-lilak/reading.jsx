@@ -1,5 +1,5 @@
 import './strings.js'
-import { Children, createContext, useContext } from 'react'
+import { Children, createContext, useContext, useEffect, useRef } from 'react'
 // The same renderer elog writes its logs with: GFM (so `- [ ]` is a checkbox)
 // and one newline means one line break, because a note is typed, not typeset.
 import { flowSvg } from './diagram.js'
@@ -9,8 +9,9 @@ import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 import { remarkSoftBreaks } from 'lilak-ui/log/Markdown.jsx'
 import { tr } from 'lilak-ui/i18n.jsx'
-import { TAG_RE, PROJ_RE, AUTH_RE, JOB_RE, jobOf, URGENT_RE, FIGURE_RE, embedSpec, figureOf, isAudio, isPicture, isProject, isAuthor, authorShow, overdue, plainRules, replaceOutsideCode, dropComments, highlightSpans, withArrows } from './marks.js'
+import { TAG_RE, PROJ_RE, AUTH_RE, JOB_RE, jobOf, URGENT_RE, FIGURE_RE, embedSpec, deckOf, figureOf, isAudio, isPicture, isProject, isAuthor, authorShow, overdue, plainRules, replaceOutsideCode, dropComments, highlightSpans, withArrows } from './marks.js'
 import { fileSrc, openJob } from './api.js'
+import { pdfDeck } from './pdfdeck.js'
 
 /** The body, rendered — with `#태그` drawn as a tag and `» 2026-12-24` as the
  *  calendar label the editor draws, rather than left as the text they are in
@@ -69,6 +70,7 @@ function Img({ node, alt, title, ...rest }) {
   // What it is goes by the address, because the alt of `![설명](a.png)` is words.
   // An embed that is not a picture — a pdf, a sheet, a document — is handed
   // over as a file rather than drawn as a broken image.
+  if (deckOf(alt)) return <Deck src={rest.src} />
   if (isAudio(rest.src)) return <audio className="nt-audio" controls preload="none" src={rest.src} />
   if (!isPicture(rest.src)) {
     return <a className="nt-file" href={rest.src} target="_blank" rel="noreferrer">{text}</a>
@@ -77,6 +79,16 @@ function Img({ node, alt, title, ...rest }) {
   // A title is the one thing markdown lets a picture carry: the slides' caption.
   // On a slide its number stands ABOVE it, one line tall: the line the editor's chip is on.
   return title ? <span className="nt-fig-wrap">{img}<span className="nt-fig-cap"><span>{title}</span></span></span> : img
+}
+/** `![[talk.pdf|slides]]`: the PDF a page at a time (pdfdeck.js). */
+function Deck({ src }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const box = pdfDeck(src)
+    ref.current.replaceChildren(box)
+    return () => box.remove()
+  }, [src])
+  return <span ref={ref} className="nt-pdeck-host" />
 }
 /** A link out of the note opens a tab of its own: this page is inside the
  *  portal's frame, and a site that refuses to be framed would otherwise just

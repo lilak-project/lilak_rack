@@ -1383,18 +1383,42 @@ def _unused() -> list:
         mine = mine_of.get(d.name, set())
         for f in sorted(d.rglob("*")):
             rel = f.relative_to(d).as_posix()
-            if f.is_file() and not f.name.startswith(".") and _same(rel) not in mine and _same(f"{d.name}/{rel}") not in named:
+            if f.is_file() and not f.name.startswith(".") and not any(
+                    _same(r) in mine or _same(f"{d.name}/{r}") in named for r in (rel, *_shown_as(rel))):
                 out.append({"note": d.name, "name": rel, "bytes": f.stat().st_size})
     if FILES.is_dir():
         for f in sorted(FILES.iterdir()):
-            if f.is_file() and not f.name.startswith(".") and _same(f.name) not in named:
+            if f.is_file() and not f.name.startswith(".") and not any(_same(r) in named for r in (f.name, *_shown_as(f.name))):
                 out.append({"note": "", "name": f.name, "bytes": f.stat().st_size})
     return out
+
+
+def _shown_as(rel: str) -> tuple:
+    """A slide file made into a PDF of its stem: the PDF named keeps the original too."""
+    p = Path(rel)
+    return (p.with_suffix(".pdf").as_posix(),) if p.suffix.lower() in SLIDES_EXT else ()
 
 
 @app.get("/api/files/unused")
 def unused_files(_: dict = Depends(signed_in)) -> dict:
     return {"files": _unused()}
+
+
+@app.get("/api/files/slides")
+def slide_files(_: dict = Depends(signed_in)) -> dict:
+    """Slide files (pptx, odp …) with no PDF of the same stem beside them: what
+    is still to be turned into a PDF before a note can show it. A tex note's
+    folder is a manuscript and is left out."""
+    tex = {p.stem for p in NOTES.glob("*.md") if _is_tex(p.stem)}
+    dirs = [(d.name, d) for d in sorted(NOTES.iterdir())
+            if d.is_dir() and not d.name.startswith(".") and d.name not in tex]
+    out = []
+    for note, d in dirs + ([("", FILES)] if FILES.is_dir() else []):
+        for f in sorted(d.rglob("*") if note else d.iterdir()):
+            if f.is_file() and not f.name.startswith(".") and f.suffix.lower() in SLIDES_EXT \
+                    and not f.with_suffix(".pdf").is_file():
+                out.append({"note": note, "name": f.relative_to(d).as_posix(), "bytes": f.stat().st_size})
+    return {"files": out}
 
 
 class Unused(BaseModel):
@@ -1606,6 +1630,12 @@ async def put_file(f: UploadFile = File(...), note: str = "", replace: bool = Fa
     (folder / name).write_bytes(raw)
     out = _pdfify(folder / name) or name
     return {"name": f"{sub}/{out}" if sub else out}
+
+
+# Slides a note can only keep, not show (2026-12-08): only a PDF is drawn
+# (`![[x.pdf|slides]]`). One of these with no PDF of its stem beside it is
+# waiting to be made into one — the portal's tidy counts them (/api/files/slides).
+SLIDES_EXT = {".pptx", ".ppt", ".pps", ".ppsx", ".odp", ".key"}
 
 
 def _pdfify(p: Path) -> str:

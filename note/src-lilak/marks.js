@@ -176,12 +176,18 @@ export const isPicture = (src) => {
   return isImage(path) || (/^https?:/i.test(path) && !/\.[a-z0-9]{1,5}$/i.test(path))
 }
 
+/** `talk.pdf|slides` → `talk.pdf` (a PDF shown as slides, pdfdeck.js); anything else → null. */
+export const deckOf = (spec) => {
+  const m = String(spec || '').match(/^(.+\.pdf)\s*\|\s*slides\s*$/i)
+  return m ? m[1].trim() : null
+}
+
 /** The markup of one picture, read: what it names, how wide it asks to be, and
  *  the same markup at another width (`sized(0)` drops it). */
 export function figureOf(markup) {
   const [, spec, alt, src] = ONE_FIGURE.exec(markup) || []
   const [text, w] = embedSpec(spec ?? alt)
-  const name = spec ? text : src
+  const name = spec ? (deckOf(spec) || text) : src
   const width = (px) => (px ? `|${Math.round(px)}` : '')
   return {
     name, w,

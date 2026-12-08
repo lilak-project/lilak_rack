@@ -749,6 +749,8 @@ async function stowAt(view, spot, files, upload, tex, raw) {
     } else {
       const name = await upload(file)
       if (!name) continue
+      // The upload may answer with the text itself (a slide file: App.jsx slideDrop).
+      if (name.text) { text = name.text; if (!view.dom.isConnected) return; view.dispatch({ changes: { from: Math.min(spot.at, view.state.doc.length), insert: text } }); continue }
       text = dropped(name, tex)
       // A picture starts at half the column, as `1/2` would set it.
       if (!tex && isImage(name) && view.dom.isConnected) text = `![[${name}|${halfWidth(view)}]]\n`

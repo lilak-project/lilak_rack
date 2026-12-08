@@ -15,7 +15,7 @@ import { api, ask, fileSrc, kb, noteQ, openTab, openWindow, putFile } from './ap
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   RackService, RackTable, RackRow, RackActions, useRackKeys, useReloadKey, FAV, bumpSort, byKeys, PORTAL_BASE, brandStyle,
-  projectKey, load, authHeaders, tagKey, tagWithin, mergeTags as tagCounts, useTagSources, uniqueTags, useProjects,
+  projectKey, load, authHeaders, tagKey, mergeTags as tagCounts, useTagSources, uniqueTags, useProjects,
   useReferences, useAuthors, save, addReference, referenceDoc, bibText, isFlowTag, withFlowTag, FULL,
 } from 'racklist'
 import { isManager, linkProject, portalUser, remoteDocOf } from 'racklist/portal.js'
@@ -414,38 +414,6 @@ function PdfPane({ t }) {
   )
 }
 
-/** Whose notes the list shows, pressed round in turn: everything, the person's,
- *  the ones Claude sessions keep (`#agent`, `#agent/rack`). */
-const hasTag = (tag) => (n) => tagsOf(n).some((t) => tagWithin(t, tag))
-const isAgentNote = hasTag('agent')
-const WHO_ICON = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, strokeLinejoin: 'round', strokeLinecap: 'round' }
-const WHO = [
-  { k: 'all', is: () => true, label: () => tr("nt_who_all"), short: () => tr("nt_all"), hint: () => tr("nt_who_all_hint"),
-    icon: <path d="M5 7.5v6.5H2V7.5zM5 7.5 8.2 1.8c1 0 1.8.8 1.8 1.9V6.5h3.2c.9 0 1.5.8 1.3 1.7l-1 4.5c-.2.8-.8 1.3-1.6 1.3H5" /> },
-  { k: 'people', is: (n) => !isAgentNote(n), label: () => tr("nt_who_people"), short: () => tr("nt_people"), hint: () => tr("nt_who_people_hint"),
-    icon: <><circle cx="8" cy="5" r="3" /><path d="M2.5 14.5C3.1 11.5 5.3 10 8 10s4.9 1.5 5.5 4.5" /></> },
-  { k: 'agent', is: isAgentNote, label: () => tr("nt_who_agent"), short: () => tr("nt_short_agent"), hint: () => tr("nt_who_agent_hint"),
-    icon: <><rect x="1.5" y="2.5" width="13" height="9" rx="1" /><path d="M8 11.5v3M5 14.5h6" /></> },
-]
-/** What kind of note, the same way round: everything, the `#daily`, the `#summary`.
- *  It adds to whose: a `#summary` is `#agent/summary` too, so "the person's" hides it. */
-const KIND = [
-  { k: 'all', is: () => true, label: () => tr("nt_kind_all"), short: () => tr("nt_all"), hint: () => tr("nt_kind_all_hint"),
-    icon: <><path d="M3 1.5h7l3 3v10H3z" /><path d="M10 1.5v3h3" /></> },
-  { k: 'daily', is: hasTag('daily'), label: () => tr("nt_kind_daily"), short: () => tr("nt_short_daily"), hint: () => tr("nt_kind_daily_hint"),
-    icon: <><rect x="1.5" y="3" width="13" height="11.5" rx="1" /><path d="M1.5 6.5h13M5 1.5V4M11 1.5V4" /></> },
-  { k: 'summary', is: hasTag('summary'), label: () => tr("nt_kind_summary"), short: () => tr("nt_short_summary"), hint: () => tr("nt_kind_summary_hint"),
-    icon: <path d="M2 3.5h12M2 8h8M2 12.5h5" /> },
-]
-/** One of those, in the title bar: pressing it goes on to the next. */
-function NoteCycle({ list, now, set }) {
-  return (
-    <button type="button" className={`rl-reload${now.k === 'all' ? '' : ' on'}`} title={now.label()}
-      onClick={() => set(list[(list.indexOf(now) + 1) % list.length].k)}>
-      <svg viewBox="0 0 16 16" aria-hidden="true" {...WHO_ICON}>{now.icon}</svg>
-    </button>
-  )
-}
 /** The same, in the open menu: every choice in sight, under a name that says
  *  what the three are choosing between — "All · Mine · Agent" alone does not. */
 function NoteChoice({ title, list, now, set }) {
@@ -486,12 +454,8 @@ export default function App() {
   useProjectChoices()
   const [tscope, setTscope] = useState(() => load(VIEW_KEY, {}).tscope || 'open')
   useEffect(() => { save(VIEW_KEY, { ...load(VIEW_KEY, {}), tscope }) }, [tscope])
-  const [whoK, setWhoK] = useState(() => load(VIEW_KEY, {}).who || 'all')
-  useEffect(() => { save(VIEW_KEY, { ...load(VIEW_KEY, {}), who: whoK }) }, [whoK])
-  const who = WHO.find((x) => x.k === whoK) || WHO[0]
-  const [kindK, setKindK] = useState(() => load(VIEW_KEY, {}).kind || 'all')
-  useEffect(() => { save(VIEW_KEY, { ...load(VIEW_KEY, {}), kind: kindK }) }, [kindK])
-  const kind = KIND.find((x) => x.k === kindK) || KIND[0]
+  // The "whose" and "what kind" filters are gone (2026-12-07): every note is
+  // listed. A choice saved by them (`who`, `kind` in VIEW_KEY) is not read.
 
   // A file dropped anywhere but the editor: the browser's own answer is to
   // leave the app and show the picture, which inside the portal's frame reads
@@ -510,23 +474,9 @@ export default function App() {
   const slots = useMemo(() => ({
     commands: (a) => <button type="button" className="rl-btn rl-go" title={tr("nt_today_hint")} onClick={() => openDaily(a)}>daily</button>,
     show: (a) => <TodoScopes a={a} tscope={tscope} setTscope={setTscope} />,
-    keep: (n) => who.is(n) && kind.is(n),
-    keepOn: who.k !== 'all' || kind.k !== 'all',
-    keepTools: () => (
-      <>
-        <NoteChoice title={tr("nt_choice_kind")} list={KIND} now={kind} set={setKindK} />
-        <NoteChoice title={tr("nt_choice_who")} list={WHO} now={who} set={setWhoK} />
-      </>
-    ),
-    barTools: () => (
-      <>
-        <NoteCycle list={KIND} now={kind} set={setKindK} />
-        <NoteCycle list={WHO} now={who} set={setWhoK} />
-      </>
-    ),
     tabs: [
-      { id: 'todos', label: tr('nt_tab_todos'), render: (a) => <Todos a={a} tscope={tscope} who={who} kind={kind} /> },
-      { id: 'system', label: tr('nt_tab_system'), render: (a) => <Todos a={a} tscope={tscope} who={who} kind={kind} system /> },
+      { id: 'todos', label: tr('nt_tab_todos'), render: (a) => <Todos a={a} tscope={tscope} /> },
+      { id: 'system', label: tr('nt_tab_system'), render: (a) => <Todos a={a} tscope={tscope} system /> },
     ],
     editors: {
       item: (t, a) => (
@@ -537,7 +487,11 @@ export default function App() {
             const n = (a.doc?.notes || []).find((x) => x.id.toLowerCase() === k)
               || (a.doc?.notes || []).find((x) => (x.title || '').toLowerCase() === k)
             if (n) a.openItem(n.id)
-            else a.setNote(tr("nt_no_note", name))
+            // The editor keeps the list it was opened with: a note made since
+            // (a slide note, App.jsx slideDrop) is asked for by its file name.
+            else ask(`/notes/${encodeURIComponent(name)}`)
+              .then(() => a.reload()).then(() => a.openItem(name))
+              .catch(() => a.setNote(tr("nt_no_note", name)))
           }}
           takeCaret={FRESH.has(t.who)} onCaret={() => FRESH.delete(t.who)}
           flow={{ notes: a.doc?.notes, open: (nid) => a.openItem(nid), reload: a.reload,
@@ -575,7 +529,7 @@ export default function App() {
       ),
       pdf: (t) => <PdfPane t={t} />,
     },
-  }), [tscope, who, kind])
+  }), [tscope])
 
   return <RackService def={NOTE_DEF} slots={slots} />
 }
@@ -650,7 +604,7 @@ function TodoScopes({ a, tscope, setTscope }) {
 
 /** The to-dos: every GFM checkbox in every note, read by the server. A press
  *  ticks one (an edit to its note's text); a right-click opens the note. */
-function Todos({ a, tscope, who, kind, system = false }) {
+function Todos({ a, tscope, system = false }) {
   const [todos, setTodos] = useState(null)
   const [sort, setSort] = useState([{ k: 'date', dir: -1 }])
   // This table's own columns, at whatever width they were last dragged to —
@@ -666,13 +620,13 @@ function Todos({ a, tscope, who, kind, system = false }) {
     const q = (a.query || '').trim().toLowerCase()
     const keep = (TODO_SCOPES.find((x) => x.k === tscope) || TODO_SCOPES[0]).is
     // A todo goes by the note it is in: its own tags say what it is, not whose.
-    const shown = new Set((a.doc?.notes || []).filter((n) => who.is(n) && kind.is(n)).map((n) => n.id))
+    const shown = new Set((a.doc?.notes || []).map((n) => n.id))
     const mine = (todos || []).filter((t) => isSystemTodo(t) === system).filter(keep)
     const out = mine.filter((t) => shown.has(t.id))
       .filter((t) => !q || [t.text, t.title, ...(t.tags || []), ...peopleOf(t)].filter(Boolean).some((v) => String(v).toLowerCase().includes(q)))
       .sort((x, y) => urgentNow(y) - urgentNow(x) || byKeys(sort, TODO_SORTERS)(x, y))
     return { rows: out, cut: mine.length - out.length }
-  }, [todos, a.query, tscope, sort, system, who, kind, a.doc])
+  }, [todos, a.query, tscope, sort, system, a.doc])
   async function toggle(t) {
     try {
       const { conflict, body } = await ask('/todos', { method: 'PUT',
@@ -708,8 +662,6 @@ function Todos({ a, tscope, who, kind, system = false }) {
       ))}
       {rows.length === 0 && (
         <p className="rl-msg">{!cut ? tr(system ? "nt_no_system_todos" : "nt_no_todos")
-          : who.k !== 'all' ? tr("nt_todos_who", cut, who.label())
-          : kind.k !== 'all' ? tr("nt_todos_kind", cut, kind.label())
           : tr("nt_todos_find", cut)}</p>
       )}
     </RackTable>
@@ -726,6 +678,9 @@ const sameNote = (a, b) => a.title === b.title && (a.date || '') === (b.date || 
   && String(a.body || '').trimEnd() === String(b.body || '').trimEnd()
 /** `o.merge`: this page is leaving and cannot come back for a 409, so the
  *  server puts the two together itself (main.py put_note). */
+/** What a note shows as slides (`![[x.pdf|slides]]`): a PDF only. A pptx or odp is kept as a file;
+ *  the portal's tidy counts those still to be made into a PDF (note /api/files/slides). */
+const SLIDE_FILE = /\.pdf$/i
 const putNote = (id, baseVersion, v, { merge, ...o } = {}) => ask(`/notes/${encodeURIComponent(id)}`, {
   ...o, method: 'PUT',
   body: JSON.stringify({ baseVersion, title: v.title, date: v.date, body: v.body,
@@ -868,6 +823,8 @@ let following = false
 function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpenNote, onPdf, make, flow: notes, buffers }) {
   const [n, setN] = useState(null)
   const [f, setF] = useState(null)
+  const fNow = useRef(null)
+  const [deckAsk, setDeckAsk] = useState(null)   // a slide file dropped: { name, resolve } while asking
   const [where, setWhere] = useState(null)   // the folders, once a tool asks
   // Which markdown mode: live (the text with the markdown drawn over it), raw
   // (the text alone) or slide. Written with the note (`mode: raw|slide`, none
@@ -1427,6 +1384,38 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
   // — the dangerous case cannot be reached by accident — and re-importing
   // means clearing the note first, which is the same decision said out loud.
   const empty = !f.body.trim()
+  // A slide PDF dropped in the text. On a new, empty note it
+  // becomes that note: the title is the file's name and the body shows it as
+  // slides. In a note with words already it asks first, then makes a slide
+  // note of its own and leaves a link to it here — or just links the file.
+  // The editor holds the `onFiles` it was built with: what the note is NOW is read from a ref.
+  fNow.current = f
+  const slideDrop = async (file) => {
+    const stem = file.name.replace(/\.[^.]+$/, '')
+    const cur = fNow.current
+    try {
+      if (!cur.body.trim() && [tr("nt_untitled"), '제목 없음', 'Untitled', ''].includes((cur.title || '').trim())) {
+        say(tr("nt_deck_making", file.name))
+        const name = await putFile(file, id)
+        seeFiles()
+        setF((s) => ({ ...s, title: stem }))
+        return { text: `![[${name}|slides]]\n` }
+      }
+      const yes = await new Promise((resolve) => setDeckAsk({ name: file.name, resolve }))
+      setDeckAsk(null)
+      if (!yes) {
+        const name = await putFile(file, id)
+        seeFiles()
+        return name
+      }
+      say(tr("nt_deck_making", file.name))
+      const { body } = await ask('/notes', { method: 'POST', body: JSON.stringify({ title: stem }) })
+      const name = await putFile(file, body.id)
+      await putNote(body.id, body.version, { ...body, body: `![[${name}|slides]]\n` })
+      notes?.reload?.()
+      return { text: `[[${body.id}|${stem}]]\n` }
+    } catch (e) { setDeckAsk(null); say(String(e.message || e)); return null }
+  }
   const refKey = String(f.fields?.reference || '').trim()
   const ref = !refKey ? null
     : references.find((r) => r.citeKey === refKey) || (made?.citeKey === refKey ? made : null)
@@ -1628,7 +1617,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
   const steps = items && noteSteps(items, id)
   const titleOf = (s) => items?.find((x) => x.id === s?.id)?.title || ''
   const stepTo = (s, dir) => (
-    <button type="button" className="rl-btn" disabled={!s} title={s ? `${titleOf(s)} · ${s.day}` : ''}
+    <button type="button" className="rl-btn nt-sym" disabled={!s} title={s ? `${titleOf(s)} · ${s.day}` : ''}
       {...press(() => notes.step(s.id, titleOf(s)))}>{dir < 0 ? '‹' : '›'}</button>
   )
   // A flow is a `#>name` tag in the text (racklist chain.js); the front
@@ -1870,10 +1859,10 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
           ) : null}
           {/* The text's size, a step at a time — this browser's, every note's (#12). */}
           <span className="nt-zoom">
-            <button type="button" className="rl-btn" title={tr("nt_zoom_out")} disabled={zoom <= ZOOM[0]} {...press(() => setZoom(zoom - 1))}>−</button>
+            <button type="button" className="rl-btn nt-sym" title={tr("nt_zoom_out")} disabled={zoom <= ZOOM[0]} {...press(() => setZoom(zoom - 1))}>−</button>
             <button type="button" className="rl-btn" title={tr("nt_zoom_reset")} aria-label={`${tr("nt_zoom_reset")} (${fsBase ? `${fsBase + zoom}px` : zoom})`} disabled={zoom === 0} {...press(() => setZoom(0))}><span className="nt-zoom-aa" aria-hidden="true"><small>A</small>A</span>
               <span className="nt-zoom-n" aria-hidden="true">{fsBase ? fsBase + zoom : zoom}</span></button>
-            <button type="button" className="rl-btn" title={tr("nt_zoom_in")} disabled={zoom >= ZOOM[1]} {...press(() => setZoom(zoom + 1))}>+</button>
+            <button type="button" className="rl-btn nt-sym" title={tr("nt_zoom_in")} disabled={zoom >= ZOOM[1]} {...press(() => setZoom(zoom + 1))}>+</button>
           </span>
           {/* vim keys on: said in the bar, and pressed to go back to plain keys. */}
           {vimKeys ? <button type="button" className="rl-btn nt-vim-on" title={tr("nt_vim_off_hint")} {...press(() => setVim(false))}>VIM</button> : null}
@@ -2025,6 +2014,13 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
               the text with its line numbers; `MD` paints the markdown over it
               and keeps the marks on the line the caret is in. Either way what
               is saved is what is typed, character for character. */}
+          {deckAsk && (
+            <div className="nt-ask">
+              <span>{tr("nt_deck_ask", deckAsk.name)}</span>
+              <button type="button" className="rl-btn rl-go" onClick={() => deckAsk.resolve(true)}>{tr("nt_deck_yes")}</button>
+              <button type="button" className="rl-btn" onClick={() => deckAsk.resolve(false)}>{tr("nt_deck_no")}</button>
+            </div>
+          )}
           <SourceArea key={`${view}${tex}${isNumbered(f)}${held}${vimKeys}`} live={view !== 'raw'} tex={tex} readOnly={held} pickable={!!round}
             reviewMarks={rmarks} pickUnit={round ? pick : null} vimKeys={vimKeys} at={id}
             // What the editor's own boxes do in a round (pick.js): add under
@@ -2065,6 +2061,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
               // else it is just a file, stored and linked like any other.
               tex && empty && /\.zip$/i.test(file.name)
                 ? importZip(file).then(() => null)
+                : !tex && SLIDE_FILE.test(file.name) ? slideDrop(file)
                 : putFile(file, id)
                   .then((name) => { seeFiles(); return name })
                   .catch((e) => { say(String(e.message || e)); return null }))}

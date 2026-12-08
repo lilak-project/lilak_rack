@@ -215,6 +215,21 @@ from backend.main import _ticket, use_ticket   # noqa: E402
 assert use_ticket(_ticket("lg"), "en").headers["location"].endswith("&lang=en")
 assert "lang" not in use_ticket(_ticket("lg"), "e<n").headers["location"]
 (_N / "lg.md").unlink()
+# A slide file is only kept (no converter here): /api/files/slides counts the ones with no PDF yet,
+# and one whose PDF a note shows is not an unused file.
+import backend.main as _m   # noqa: E402
+from fastapi.testclient import TestClient   # noqa: E402
+from lilak_portal_auth import signed_in as _si   # noqa: E402
+_m.app.dependency_overrides[_si] = lambda: {"authenticated": True, "username": "t"}
+(_N / "dk.md").write_text("---\ntitle: d\n---\n", encoding="utf-8")
+_c = TestClient(_m.app)
+assert _c.post("/api/file?note=dk", files={"f": ("talk.pptx", b"PK")}).json() == {"name": "talk.pptx"}
+(_N / "dk" / "done.odp").write_bytes(b"PK")
+(_N / "dk" / "done.pdf").write_bytes(b"%PDF")
+assert [(f["note"], f["name"]) for f in _c.get("/api/files/slides").json()["files"]] == [("dk", "talk.pptx")]
+(_N / "dk.md").write_text("---\ntitle: d\n---\n![[done.pdf|slides]] ![[talk.pptx]]\n", encoding="utf-8")
+assert not [u for u in _unused() if u["note"] == "dk"], _unused()      # done.odp goes with its PDF
+(_N / "dk.md").unlink()
 print("note folders ok")
 
 # Two "+new" at once: both notes are made, under different names, and both

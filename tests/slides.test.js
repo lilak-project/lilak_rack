@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Rendered } from '../note/src-lilak/reading.jsx'
-import { cutPages as cut, plainRules, headingNumbers, numberHeadings, pageTexts, ruleLines, blankHeights, tagLine, mathFences, figureList, figureOf, isPicture, commentSpans, blankComments, dropComments, highlightSpans, keepBlanks, ownFiles, homeFiles } from '../note/src-lilak/marks.js'
+import { cutPages as cut, plainRules, headingNumbers, numberHeadings, pageTexts, ruleLines, blankHeights, tagLine, mathFences, figureList, figureOf, isPicture, commentSpans, blankComments, dropComments, highlightSpans, keepBlanks, ownFiles, homeFiles, deckOf } from '../note/src-lilak/marks.js'
 
 const b = (line, top, bottom, extra = {}) => ({ line, top, bottom, ...extra })
 const INF = Infinity
@@ -249,4 +249,11 @@ describe('picture lines between notes', () => {
     expect(homeFiles(out, 'ha')).toBe('a ![[x.png|440]] ![[o/y.png]] ![b](z.png)')
     expect(homeFiles(out, 'ho')).toBe(out)
   })
+})
+
+it('a PDF shown as slides: `|slides` names the PDF, nothing else is a deck', () => {
+  expect(deckOf('talk.pdf|slides')).toBe('talk.pdf')
+  expect(deckOf('talk.pdf')).toBe(null)
+  expect(deckOf('a.png|400')).toBe(null)
+  expect(figureOf('![[my talk.pdf|slides]]').url((x) => x)).toBe('my talk.pdf')
 })
