@@ -30,3 +30,11 @@ r = act_patch(ev, {**canon_act(ev, {}), "start": "2026-08-23"}, "now")
 assert r["start"] == "2026-08-23" and "tripStart" not in r
 
 print("ok")
+
+# A time that is not one (':' typed into the box): no time, not an error that stops the sync.
+odd = canon_act({"name": "holiday", "start": "2026-11-23", "startTime": ":", "endTime": ""}, {})
+assert odd["st"] == "" and odd["et"] == "", odd
+assert canon_act({"name": "x", "start": "2026-11-23", "startTime": "9:05", "endTime": "25:00"}, {})["st"] == "09:05"
+assert canon_act({"name": "x", "start": "2026-11-23", "startTime": "9:05", "endTime": "25:00"}, {})["et"] == "10:05"
+print("ok")
+

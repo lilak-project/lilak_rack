@@ -162,10 +162,13 @@ registerType('date', {
 /** A time of day, 'HH:MM' — what sorts as text, as a date does. */
 // Typed, not the browser's picker, which shows 오후 02:30 by the OS locale:
 // 930, 0930, 9:30 and 14.30 all become 09:30 / 14:30 when saved; 14 → 14:00.
-const hhmm = (v) => {
+/** What was typed as a time of day, as HH:MM: 9 → 09:00, 930 or 9.30 → 09:30.
+ *  What is no time (a lone ':', a word, 25:00) is kept as nothing — a stored ':'
+ *  stopped a whole calendar's Google sync (activities gsync). */
+export const hhmm = (v) => {
   const t = str(v).trim()
   const m = t.match(/^(\d{1,2})(?:\D?(\d{2}))?$/)
-  return m ? `${m[1].padStart(2, '0')}:${m[2] || '00'}` : t
+  return m && Number(m[1]) < 24 && Number(m[2] || 0) < 60 ? `${m[1].padStart(2, '0')}:${m[2] || '00'}` : ''
 }
 registerType('time', {
   Edit: (p) => <Input {...p} width={64} placeholder="--:--" inputMode="numeric" maxLength={5} />,

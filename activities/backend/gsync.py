@@ -36,6 +36,13 @@ def _d(s):
     return date.fromisoformat(s)
 
 
+def _clock(t) -> str:
+    """A time of day as 'HH:MM', or '' — what is not one (a lone ':' typed into
+    the box) is no time: one such record must not stop a whole calendar's sync."""
+    m = re.match(r"^(\d{1,2}):(\d{2})$", str(t or "").strip())
+    return f"{int(m[1]):02d}:{m[2]}" if m and int(m[1]) < 24 and int(m[2]) < 60 else ""
+
+
 def _plus_hour(t: str) -> str:
     h, m = map(int, t.split(":"))
     return f"{min(h + 1, 23):02d}:{m:02d}"
@@ -60,7 +67,7 @@ def _trip(r: dict):
 
 def canon_act(r: dict, places: dict) -> dict:
     rep = r.get("repeat") or {}
-    st = r.get("startTime") or ""
+    st = _clock(r.get("startTime"))
     start = (r.get("start") or "")[:10]
     end = ((r.get("end") or "")[:10]) or start
     trip = _trip(r)
@@ -72,7 +79,7 @@ def canon_act(r: dict, places: dict) -> dict:
         "start": start,
         "end": end,
         "st": st,
-        "et": "" if trip else (r.get("endTime") or (_plus_hour(st) if st else "")),
+        "et": "" if trip else (_clock(r.get("endTime")) or (_plus_hour(st) if st else "")),
         "loc": (places.get(p, p) if isinstance(p, str) else "") or "",
         "comment": (r.get("comment") or "").strip(),
         "link": (r.get("link") or "").strip(),
