@@ -16,7 +16,12 @@ import { authHeaders, linkProject, PORTAL_BASE, useProjects } from 'racklist'
  * adds its body to the end of the note) — [업데이트]; `mode: 'checked'` means the
  * mail brought nothing new — [확인]. Either way [열기] opens the record.
  */
-const ACTIVITY = ['name', 'kind', 'start', 'startTime', 'end', 'endTime', 'place', 'link', 'comment']
+// 발표: one talk inside a larger event — that event (`parent`, kept as a link { id }), its session,
+// who speaks, from where (activities def.js INNER; backend/approve.py the same).
+const INNER = ['parent', 'session', 'speaker', 'affiliation']
+const ACTIVITY = ['name', 'kind', 'start', 'startTime', 'end', 'endTime', 'place', 'link', 'comment', ...INNER]
+const show = (v) => (v && typeof v === 'object' ? String(v.id || '') : String(v || ''))
+const ref = (v) => (show(v).trim() ? { id: show(v).trim() } : null)
 // an update may also touch the trip/talk side of an existing activity
 const UPDATABLE = [...ACTIVITY, 'tripKind', 'tripStart', 'tripEnd', 'role', 'title', 'host', 'talkDate', 'talkTime']
 const SVC = { activity: 'activities', note: 'note', job: 'jobboard', note_delete: 'note' }
@@ -51,7 +56,7 @@ const fromLine = (r) => [r.from, r.date].filter(Boolean).join(', ') + (r.subject
 
 /** What an update lays over: the activity's filled fields, or the note's added part. */
 function changes(r) {
-  if (r.target === 'activity') return Object.fromEntries(UPDATABLE.filter((k) => String(r[k] || '')).map((k) => [k, String(r[k])]))
+  if (r.target === 'activity') return Object.fromEntries(UPDATABLE.filter((k) => show(r[k])).map((k) => [k, k === 'parent' ? ref(r[k]) : String(r[k])]))
   const from = fromLine(r)
   return { add: `\n\n## ${tr('ib_update_head', today())}\n\n${String(r.body || '').trim()}\n${from ? `\n출처: ${from}\n` : ''}` }
 }
@@ -80,7 +85,7 @@ export function makes(r, projects) {
   }
   const tags = projectTags(r, projects)
   if (r.target === 'activity') {
-    const rec = Object.fromEntries(ACTIVITY.map((k) => [k, String(r[k] || '')]))
+    const rec = Object.fromEntries(ACTIVITY.map((k) => [k, k === 'parent' ? ref(r[k]) : String(r[k] || '')]))
     return { record: { ...rec, repeat: null, ...(tags.length ? { tags } : {}) } }
   }
   const from = fromLine(r)
@@ -184,8 +189,8 @@ function UpdateField({ r }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr 1fr', gap: '1px 10px', alignItems: 'baseline' }}>
       <b style={{ gridColumn: '1 / -1' }}>{cur.name}</b>
-      {UPDATABLE.filter((k) => k in ch || (k !== 'name' && String(cur[k] || ''))).map((k) => {
-        const old = String(cur[k] || ''), neu = k in ch ? ch[k] : old, diff = neu !== old
+      {UPDATABLE.filter((k) => k in ch || (k !== 'name' && show(cur[k]))).map((k) => {
+        const old = show(cur[k]), neu = k in ch ? show(ch[k]) : old, diff = neu !== old
         return [
           <span key={k} className="rl-dim">{k}</span>,
           <span key={`${k}o`} className={diff ? 'rl-dim' : ''} style={diff ? { textDecoration: 'line-through' } : null}>{old || '—'}</span>,

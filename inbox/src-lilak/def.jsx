@@ -10,7 +10,7 @@ import { tr } from 'lilak-ui/i18n.jsx'
 import { InboxActions, MailField, MakesField, MatchName } from './inbox.jsx'
 
 // The kinds an activity is stored with (Korean in the data) — as activities/src-lilak/def.js GROUPS has them.
-const KINDS = ['학회', '워크샵', '학술미팅', '연구출장', '미팅', '세미나', '강연', '교육', '실험', '보고서', '제안서', '기타', '행사']
+const KINDS = ['학회', '워크샵', '학술미팅', '연구출장', '미팅', '세미나', '강연', '교육', '발표', '실험', '보고서', '제안서', 'PAC', '기타', '행사']
 const isAct = (r) => r.target === 'activity'
 const isNote = (r) => r.target === 'note'
 const isJob = (r) => r.target === 'job'
@@ -58,6 +58,11 @@ export default {
       { k: 'place', label: 'place', type: 'text', when: isAct },
       { k: 'link', label: 'link', type: 'url', when: isAct },
       { k: 'comment', label: 'comment', type: 'longtext', when: isAct },
+      // 발표: one talk inside a larger event — parent is that event's record id.
+      { k: 'parent', label: 'parent (id)', type: 'text', when: (r) => isAct(r) && (r.kind === '발표' || !!r.parent) },
+      { k: 'session', label: 'session', type: 'text', when: (r) => isAct(r) && r.kind === '발표' },
+      { k: 'speaker', label: 'speaker', type: 'text', when: (r) => isAct(r) && r.kind === '발표' },
+      { k: 'affiliation', label: 'affiliation', type: 'text', when: (r) => isAct(r) && r.kind === '발표' },
       // a note's
       { k: 'title', label: 'title', type: 'text', when: isNote },
       { k: 'noteTags', label: 'tags', type: 'text', when: isNote, placeholder: '#태그 #태그' },

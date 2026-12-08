@@ -32,7 +32,8 @@ DATA = Path(os.environ.get("AGENTS_DATA_DIR", "./data"))
 PROJECT = os.environ.get("PORTAL_PROJECT", "")
 DIST = Path(os.environ.get("AGENTS_DIST_DIR", "./dist"))
 
-DOC = Document(DATA / "data.json", keys=("sessions", "settings"), keep_days=7)
+# No history: every row is rebuilt from the transcripts, and per-row copies grew ~36k files a day.
+DOC = Document(DATA / "data.json", keys=("sessions", "settings"))
 # Outside the project folder (sync and export move only that), and a dot name besides.
 KEY_FILE = Path(os.environ.get("AGENTS_KEY_FILE", (DATA.parent.parent if PROJECT else DATA) / ".report.key"))
 

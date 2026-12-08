@@ -406,10 +406,11 @@ class Document:
         try:
             stem = self.path.stem
             day = self.path.parent / "backups" / f"{stem}-{datetime.now().date().isoformat()}.json"
-            if not day.exists():
-                atomic_write(day, json.dumps(doc, ensure_ascii=False))
-                for gone in sorted(day.parent.glob(f"{stem}-*.json"))[:-self.keep_days]:
-                    gone.unlink(missing_ok=True)
+            if day.exists():
+                return      # pruned already today: a walk of .history on every save cost agents minutes of CPU
+            atomic_write(day, json.dumps(doc, ensure_ascii=False))
+            for gone in sorted(day.parent.glob(f"{stem}-*.json"))[:-self.keep_days]:
+                gone.unlink(missing_ok=True)
             cut = datetime.now().timestamp() - self.keep_days * 86400
             for f in (self.dir / ".history").rglob("*.json") if (self.dir / ".history").exists() else []:
                 if f.stat().st_mtime < cut:

@@ -33,7 +33,10 @@ from pathlib import Path
 SVC = {"activity": "activities", "note": "note", "job": "jobboard", "note_delete": "note", "file_delete": "note"}
 DELETES = ("note_delete", "record_delete", "file_delete")
 TAG_LINE = re.compile(r"\s*(#[^\s#]+\s*)+")
-ACTIVITY = ("name", "kind", "start", "startTime", "end", "endTime", "place", "link", "comment")
+# 발표: one talk inside a larger event — the event (`parent`, a link to that activity's record: {"id": …},
+# as activities' editor keeps it), its session, who speaks, from where (activities def.js INNER).
+INNER = ("parent", "session", "speaker", "affiliation")
+ACTIVITY = ("name", "kind", "start", "startTime", "end", "endTime", "place", "link", "comment") + INNER
 # an update may also touch the trip/talk side of an existing activity
 UPDATABLE = ACTIVITY + ("tripKind", "tripStart", "tripEnd", "role", "title", "host", "talkDate", "talkTime")
 GMAIL = "https://mail.google.com/mail/u/0/"
@@ -223,10 +226,21 @@ def project_tags(c: dict, auth: str) -> list:
     return list((hit or {}).get("tags") or [])
 
 
+def _ref(v) -> dict | None:
+    """A proposal's parent (the event's record id, or a link already) as the record keeps it."""
+    v = v.get("id") if isinstance(v, dict) else v
+    return {"id": str(v).strip()} if str(v or "").strip() else None
+
+
+def _show(v) -> str:
+    """A value as the decision screen shows it: a link by its id."""
+    return str(v.get("id") or "") if isinstance(v, dict) else str(v or "")
+
+
 def changes(c: dict) -> dict:
     """What an update lays over: the activity's filled fields, or the note's added part."""
     if c.get("target") == "activity":
-        return {k: str(c[k]) for k in UPDATABLE if str(c.get(k) or "")}
+        return {k: (_ref(c[k]) if k == "parent" else str(c[k])) for k in UPDATABLE if _show(c.get(k))}
     src = from_line(c)
     return {"add": f"\n\n## 업데이트 {date.today().isoformat()}\n\n{str(c.get('body') or '').strip()}\n"
                    + (f"\n출처: {src}\n" if src else "")}
@@ -238,7 +252,7 @@ def makes(c: dict, tags: list) -> dict:
         return {"job": {"recipe": str(c.get("recipe") or ""), "project": str(c.get("jobProject") or ""),
                         "params": jobs_params(c) or {}, **({"server": str(c["server"])} if c.get("server") else {})}}
     if c.get("target") == "activity":
-        rec = {k: str(c.get(k) or "") for k in ACTIVITY}
+        rec = {k: (_ref(c.get(k)) if k == "parent" else str(c.get(k) or "")) for k in ACTIVITY}
         return {"record": {**rec, "repeat": None, **({"tags": tags} if tags else {})}}
     src = from_line(c)
     every = " ".join(f"#{t}" for t in dict.fromkeys(_words(c.get("noteTags")) + list(tags)))
@@ -482,7 +496,7 @@ def detail(c: dict, auth: str, mail: str) -> list:
             if c.get("target") == "activity":
                 ch = changes(c)
                 out.append({"k": "change", "title": str(cur.get("name") or ""),
-                            "rows": [[k + tz(k), str(cur.get(k) or ""), ch.get(k, str(cur.get(k) or ""))]
+                            "rows": [[k + tz(k), _show(cur.get(k)), _show(ch.get(k, cur.get(k)))]
                                      for k in UPDATABLE if k in ch or (k != "name" and cur.get(k))]})
             else:
                 out.append({"k": "adds", "title": str(cur.get("title") or ""), "text": changes(c)["add"].strip()})
@@ -490,7 +504,7 @@ def detail(c: dict, auth: str, mail: str) -> list:
             m = makes(c, project_tags(c, auth))
             text = (f"{m['job']['recipe']}{' @ ' + m['job']['server'] if m['job'].get('server') else ''}\n"
                     f"project: {m['job']['project']}\n{json.dumps(m['job']['params'], ensure_ascii=False, indent=2)}"
-                    if "job" in m else "\n".join(f"{k}: {', '.join(v) if isinstance(v, list) else v}{tz(k)}"
+                    if "job" in m else "\n".join(f"{k}: {', '.join(v) if isinstance(v, list) else _show(v)}{tz(k)}"
                                                  for k, v in m["record"].items() if v)
                     if "record" in m else f"{m['title']}\n\n{m['text']}")
             out.append({"k": "makes", "text": text})
