@@ -94,7 +94,7 @@ export function RackNewProject({ projects, onMade, say, picked }) {
   return (
     <div className="rl-rows" style={{ flexBasis: '100%' }}>
       <div className="rl-rrow">
-        <input className="rl-in" style={{ flex: '1 1 120px', minWidth: 0 }} value={v} placeholder={tr('rk_proj_new_ph')}
+        <input className="rl-in" style={{ flex: '1 1 120px', minWidth: 0 }} value={v} placeholder={tr('rk_proj_new_ph')} title={tr('rk_proj_new_hint')}
           onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); make() } }} />
         <button type="button" className="rl-btn" disabled={!tag || !!bad || busy} onClick={make}>{tr('rk_proj_new')}</button>
       </div>

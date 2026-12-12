@@ -15,6 +15,38 @@ describe('a ```flow block', () => {
     expect(readFlow('down\na -> b').down).toBe(true)
     expect(readFlow('원본 데이터 -> 재구성').nodes.map((n) => n.name)).toEqual(['원본 데이터', '재구성'])
   })
+  it('reads arrows back, both ways, plain and dashed, and a dash in a name is a name', () => {
+    const f = readFlow('a <- b\nc <-> d\ne -- f\ng --> h\ni <-- j\nk <--> l\nm -(x)--> n\nreal-time -> o')
+    const at = (n) => f.nodes.findIndex((x) => x.name === n)
+    expect(f.edges).toEqual([
+      { from: at('b'), to: at('a'), label: '' },
+      { from: at('c'), to: at('d'), label: '', head: 'both' },
+      { from: at('e'), to: at('f'), label: '', head: 'none', dashed: true },
+      { from: at('g'), to: at('h'), label: '', dashed: true },
+      { from: at('j'), to: at('i'), label: '', dashed: true },
+      { from: at('k'), to: at('l'), label: '', head: 'both', dashed: true },
+      { from: at('m'), to: at('n'), label: 'x', dashed: true },
+      { from: at('real-time'), to: at('o'), label: '' },
+    ])
+    expect(readFlow('a ==> b\nc <=> d').edges).toEqual([
+      { from: 0, to: 1, label: '', thick: true }, { from: 2, to: 3, label: '', head: 'both', thick: true },
+    ])
+    expect(readFlow('a=b -> c').nodes.map((n) => n.name)).toEqual(['a=b', 'c'])
+    const r = readFlow('(start) -> b\nstart -> c')
+    expect(r.nodes).toEqual([{ name: 'start', round: true }, { name: 'b' }, { name: 'c' }])
+    expect(flowSvg('(s) -> b')).toMatch(/<rect [^>]*rx=/)
+    const svg = flowSvg('a <--> b\nc -- d')
+    expect(svg.match(/marker-start/g)).toHaveLength(1)
+    expect(svg.match(/marker-end/g)).toHaveLength(1)
+    expect(svg.match(/stroke-dasharray/g)).toHaveLength(2)
+  })
+  it('stands the boxes of a step beside what they are joined to, so arrows do not cross', () => {
+    // b2 is named first but joined to a2, the second: it goes second.
+    const { box } = layoutFlow(readFlow('a1\na2\na2 -> b2\na1 -> b1'))
+    const f = readFlow('a1\na2\na2 -> b2\na1 -> b1')
+    const y = (n) => box[f.nodes.findIndex((x) => x.name === n)].y
+    expect(y('a1') < y('a2')).toBe(y('b1') < y('b2'))
+  })
   it('colours a box by a word or a hex in braces, said once', () => {
     const f = readFlow('raw {blue} -> reco {#ff8800}\nreco -> out {nonsense}\n{red}')
     expect(f.nodes).toEqual([

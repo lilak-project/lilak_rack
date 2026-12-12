@@ -94,7 +94,10 @@ export function makes(r, projects) {
     text: `${all}\n\n${String(r.body || '').trim()}\n${from ? `\n출처: ${from}\n` : ''}` }
 }
 const isDelete = (r) => r.target === 'note_delete' || r.target === 'record_delete' || r.target === 'file_delete'
-const missing = (r, out) => (r.target === 'note_delete' ? (r.noteId ? '' : tr('ib_need_note_id'))
+// A sent mail did a todo (the mail task's todo_done): ticks one line of an existing note, makes nothing.
+const isTodoDone = (r) => r.mode === 'todo_done'
+const missing = (r, out) => (isTodoDone(r) ? (r.match?.id && String(r.todo || '').trim() ? '' : tr('ib_need_todo'))
+  : r.target === 'note_delete' ? (r.noteId ? '' : tr('ib_need_note_id'))
   : r.target === 'record_delete' ? (r.svc && r.key && r.recordId ? '' : tr('ib_need_record'))
   : r.target === 'file_delete' ? ((r.files || []).length ? '' : tr('ib_need_files'))
   : r.target === 'tags' ? (tagItems(r).length ? '' : tr('ib_need_tags'))
@@ -110,6 +113,11 @@ const missing = (r, out) => (r.target === 'note_delete' ? (r.noteId ? '' : tr('i
 export function MakesField({ rec: r }) {
   const projects = useProjects()
   if (r.mode === 'update' && r.match?.id) return <UpdateField r={r} />
+  if (isTodoDone(r)) {
+    const bad = missing(r, {})
+    return bad ? <span className="rl-warn">{bad}</span>
+      : <div className="rl-mono" style={{ whiteSpace: 'pre-wrap' }}>{`${tr('ib_todo_done')}: ${r.title || r.match.id}\n- [ ] ${r.todo}\n→ - [x] ${r.todo}`}</div>
+  }
   if (isDelete(r) || r.target === 'tags') {
     const bad = missing(r, {})
     if (bad) return <span className="rl-warn">{bad}</span>
@@ -263,7 +271,7 @@ export function InboxActions({ r, ctx, after, row, close }) {
       }
     } catch (err) { ctx.say?.(String(err.message || err)) }
   }
-  const out = makes(r, [])          // the project's tags change what is made, never whether it can be
+  const out = isTodoDone(r) ? {} : makes(r, [])          // the project's tags change what is made, never whether it can be
   const bad = missing(r, out)
   const open = (r.made?.id || r.match?.id)
     ? <button type="button" className="rl-btn" onClick={(e) => { stop(e); openMade(r, ctx) }}>{tr('ib_open')}</button> : null
@@ -277,6 +285,9 @@ export function InboxActions({ r, ctx, after, row, close }) {
     <span style={{ display: 'inline-flex', gap: 4 }} onClick={stop}>
       {r.mode === 'checked'
         ? <button type="button" className="rl-btn rl-go" onClick={run(() => decide(r, ctx, 'check', tr('ib_checked')), true)}>{tr('ib_check')}</button>
+        : isTodoDone(r)
+        ? <button type="button" className="rl-btn rl-go" disabled={!!bad} title={bad || undefined}
+            onClick={run(() => decide(r, ctx, 'done', tr('ib_approved', r.title || '')), true)}>{tr('ib_done')}</button>
         : <button type="button" className="rl-btn rl-go" disabled={!!bad} title={bad || undefined}
             onClick={run(() => decide(r, ctx, isDelete(r) ? 'trash' : r.mode === 'update' ? 'update' : 'approve',
               tr('ib_approved', (r.target === 'note' || isDelete(r) ? r.title : r.name) || '')), true)}>

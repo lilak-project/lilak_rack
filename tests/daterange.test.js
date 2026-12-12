@@ -24,3 +24,16 @@ describe('a date range in the filter', () => {
     expect([ok('2026-07-04', sel), ok('2026-03-02', sel), ok('2026-05-05', sel)]).toEqual([true, true, false])
   })
 })
+
+// A column that sorts by more than it shows (note's date: date + version) is
+// filtered by what it shows — its value list read "2026-12-10 1792138189654998519".
+describe('a column sorting by more than it shows', () => {
+  const get = Object.assign((r) => `${r.date} ${r.v}`, { shown: (r) => r.date })
+  const recs = [{ date: '2026-12-10', v: '17921' }, { date: '2026-12-10', v: '17922' }]
+  it('offers and matches the shown value', async () => {
+    const { facetOf } = await import('../racklist/sort.js')
+    expect(facetOf(recs, get)).toEqual([{ v: '2026-12-10', count: 2 }])
+    expect(passesFilter(recs[0], { date: ['2026-12-10'] }, { date: get })).toBe(true)
+    expect(passesFilter(recs[0], { date: [rangeValue('2026-12-01', '2026-12-31')] }, { date: get })).toBe(true)
+  })
+})

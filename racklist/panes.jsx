@@ -1,9 +1,12 @@
 import './strings.js'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RackTabs } from './table.jsx'
 import { load, save } from './portal.js'
 import { tr } from 'lilak-ui/i18n.jsx'
 import KitIcon from 'lilak-ui/icons.jsx'
+
+const TABLIST_W = 'rk.tablist.w'   // the tab list's width, px (dragged at its right edge)
+const TABLIST_MIN = 110
 
 /**
  * The editors beside the list: some docked LEFT of it, some RIGHT, or all of
@@ -38,9 +41,9 @@ export function shownAfter(list, was, id) {
   return (list[i - 1] || list[i + 1])?.id ?? null
 }
 
-/** The column being worked in, for a key that acts on "this" tab (⌘X): where
+/** The column being worked in, for a key that acts on "this" tab (⌥W): where
  *  the focus is, else the one last pressed, else the first. It was always the
- *  first — with an editor on each side of the list, ⌘X in the right one
+ *  first — with an editor on each side of the list, ⌥W in the right one
  *  closed the left one's tab. */
 export function colInUse(panes, el = document.activeElement) {
   const at = el?.closest?.('.rl-epane')?.dataset.col
@@ -91,7 +94,7 @@ export function useEditorPanes(key) {
 
   const closeAll = useCallback(() => { setTabs([]); setActive({}); setCol(RIGHT); setFull(false) }, [])
 
-  // Closing by hand (×, close all, ⌘X): an open editor says first whether it
+  // Closing by hand (×, close all, ⌥W): an open editor says first whether it
   // could save (`guard`). One that could not stays, and in sight, saying why.
   const guards = useRef({})
   const guard = useCallback((id, fn) => {
@@ -172,6 +175,12 @@ function swallowNextClick() {
 
 /** The rack's bar and strip icons are Phosphor's (lilak-ui icons), a little larger than
  *  the hand-drawn ones they replaced; each still sits in the same box. */
+/** The tabs of the pane an editor stands in — { tabs: [{ id, label, color? }], active, pick(id),
+ *  leave?(id) } — for what inside that editor lists them: the toolbox's tabs tab (#40). A
+ *  record framed alone (?solo=) has one tab and no leave; with no provider at all the
+ *  toolbox lists just the record it belongs to. */
+export const PaneTabs = createContext(null)
+
 export const IC = 17
 /** The three places an editor can be: half of a square (its left, mirrored, or its
  *  right), or the whole of it in dashes. */
@@ -200,8 +209,8 @@ export function RackPaneTools({ panes }) {
 
 /** Close them all: the cards with an × (lilak-ui cards-x). */
 export const CloseAllIcon = () => <KitIcon name="cards-x" size={IC} />
-/** Show every tab. */
-export const AllTabsIcon = () => <KitIcon name="align-left" size={IC} />
+/** Show the column's tabs as a list down the left (Phosphor rows, filled). */
+export const AllTabsIcon = () => <KitIcon name="rows" weight="fill" size={IC} />
 
 /** A row of tabs that stays one row and scrolls, until it is asked to show them
  *  all; any press outside `box` folds it again, but for the button that asks
@@ -275,13 +284,31 @@ export function RackPaneStrip({ panes, col, name }) {
   // down the left of the pane, one a line, until pressed again (rack.css .rl-tablist).
   const { over } = useTabSpread(box, tabs.length, cur?.id, panes.hidden)
   const [list, setList] = useState(false)
-  const [wide, setWide] = useState(false)     // the list as wide as its longest title, over the record
-  return (<>
-    <div className="rl-strip" ref={box}>
-      {/* The buttons come before the tabs: spread out, the tabs flow round them
-          and take the whole width from the second row on (rack.css). Side by
-          side, `order` puts them back at the right. */}
-      {cur && (
+  // The list takes its width from the pane, not over it (#46): its right edge is dragged,
+  // and the width is remembered for every pane.
+  const [tlw, setTlw] = useState(() => load(TABLIST_W, 180))
+  useEffect(() => {
+    const pane = box.current?.closest('.rl-epane')
+    if (!pane || !list) return
+    pane.style.setProperty('--rl-tablist', `${tlw}px`)
+    return () => pane.style.removeProperty('--rl-tablist')
+  }, [list, tlw])
+  const grip = (e) => {
+    e.preventDefault()
+    const pane = box.current?.closest('.rl-epane')
+    const x0 = e.clientX, w0 = tlw, max = Math.max(TABLIST_MIN, (pane?.clientWidth || 600) - 240)
+    let w = w0
+    const move = (ev) => { w = Math.max(TABLIST_MIN, Math.min(max, w0 + ev.clientX - x0)); setTlw(w) }
+    const up = () => {
+      document.body.classList.remove('rl-resizing')
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up)
+      save(TABLIST_W, w)
+    }
+    document.body.classList.add('rl-resizing')
+    addEventListener('pointermove', move); addEventListener('pointerup', up)
+  }
+  // With the list open the strip keeps its buttons but not its tabs: they are in the list.
+  const where = cur && (
         <span className="rl-where">
           <button type="button" className={`rl-btn rl-pane-btn rl-pane-all${list ? ' on' : ''}`} disabled={!list && !over && tabs.length < 2}
             aria-expanded={list} title={tr(list ? "rk_tabs_list_close" : "rk_tabs_list")} onClick={() => setList((l) => !l)}>
@@ -306,12 +333,18 @@ export function RackPaneStrip({ panes, col, name }) {
             <CloseAllIcon />
           </button>
         </span>
-      )}
+  )
+  return (<>
+    <div className="rl-strip" ref={box}>
+      {/* The buttons come before the tabs: spread out, the tabs flow round them
+          and take the whole width from the second row on (rack.css). Side by
+          side, `order` puts them back at the right. */}
+      {where}
       {/* Two presses anywhere on the strip go full width and back — on a tab
           too, where the first of the two has already moved to that tab. That
           move is undone rather than forbidden: a double-click asked about the
           WIDTH, and it should not cost you the record you were reading. */}
-      <div className="rl-strip-tabs" title={tr("rk_dbl_full_width")}
+      <div className={`rl-strip-tabs${list ? ' rl-strip-tabs-off' : ''}`} title={tr("rk_dbl_full_width")}
         onPointerDown={(e) => { if (e.detail <= 1) was.current = cur?.id }}
         onDoubleClick={() => {
           if (was.current && was.current !== panes.current(col)?.id) panes.pick(col, was.current)
@@ -322,13 +355,10 @@ export function RackPaneStrip({ panes, col, name }) {
       </div>
     </div>
     {list && cur && (
-      <nav className={`rl-tablist${wide ? ' rl-tablist-wide' : ''}`} aria-label={tr("rk_tabs_list")}>
-        <div className="rl-tablist-top">
-          <button type="button" className="rl-btn rl-tablist-btn" aria-pressed={wide} onClick={() => setWide((w) => !w)}>
-            {tr(wide ? "rk_tablist_narrow" : "rk_tablist_wide")}
-          </button>
-        </div>
+      <nav className="rl-tablist" aria-label={tr("rk_tabs_list")}>
         <RackTabs tabs={tabs} active={cur?.id} opened onPick={(id) => panes.pick(col, id)} onClose={panes.leave} />
+        <i className="rl-tablist-grip" title={tr("rk_tablist_grip")} onPointerDown={grip}
+          onDoubleClick={() => { setTlw(180); save(TABLIST_W, 180) }} />
       </nav>
     )}
   </>)

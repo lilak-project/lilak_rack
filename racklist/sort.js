@@ -50,8 +50,9 @@ export function facetOf(recs, get) {
     return [...n.entries()].map(([k, count]) => ({ v: spelt.get(k), count }))
       .sort((x, y) => y.count - x.count || x.v.localeCompare(y.v, 'ko'))
   }
+  const one = get.shown || get
   for (const r of recs) {
-    const v = String(get(r) ?? '')
+    const v = String(one(r) ?? '')
     if (v) n.set(v, (n.get(v) || 0) + 1)
   }
   return [...n.entries()].map(([v, count]) => ({ v, count }))
@@ -67,7 +68,8 @@ const isNot = (k) => k.endsWith('!')
 export const RANGE = /^~([^.]*)\.\.(.*)$/
 export const rangeValue = (from, to) => `~${from || ''}..${to || ''}`
 const inRange = (x, [, from, to]) => !!x && (!from || x >= from) && (!to || x.slice(0, to.length) <= to)
-const matches = (rec, v, get) => {
+const matches = (rec, v, sorter) => {
+  const get = sorter?.many ? sorter : (sorter?.shown || sorter)
   const r = RANGE.exec(v)
   if (r) return inRange(String(get?.(rec) ?? '').slice(0, 10), r)
   return get?.many ? get.many(rec).some((t) => tagWithin(t, v)) : String(get?.(rec) ?? '') === v

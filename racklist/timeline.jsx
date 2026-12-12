@@ -44,7 +44,7 @@ import { tr } from 'lilak-ui/i18n.jsx'
  * are drawn at their size at once — nothing slides (`ready` comes after the
  * first look, and only then do the slides in rack.css apply). Later, when the
  * hours shown change, the bands slide to their new size in a quarter of a
- * second, the blocks plain gray boxes with no names meanwhile (`settling`). A name here leaves the time out (`ev.bare`): where
+ * second, the blocks plain gray boxes with no names meanwhile (`settling`). A name here has no time (`ev.at` is the month's): where
  * it stands says it.
  *
  * It draws what RackCalendar has worked out (its `events`) and answers a press
@@ -76,6 +76,7 @@ const GAP = 10          // px: between the clock and the band under it
 const LINE = 18         // px: one line of a block's name, with its padding
 const WIN = 10          // days drawn beyond each side of the screen
 const SETTLE = 300      // ms: the bands' slide (.25s in rack.css), and a little
+const STILL = 120       // ms: a width that has not changed for this long is the new width
 
 /** 'HH:MM' → hours (10.5), or null. */
 export const hourOf = (t) => {
@@ -247,6 +248,14 @@ export function nowIn(zone, at = new Date()) {
   return { day: got[0], hour: hourOf(got[1]) }
 }
 
+/** `run`, once what calls it has been quiet for `ms`: of a burst of calls, the last alone. `.stop()` drops one waiting. */
+export function lastOnly(run, ms) {
+  let t
+  const f = (...a) => { clearTimeout(t); t = setTimeout(() => run(...a), ms) }
+  f.stop = () => clearTimeout(t)
+  return f
+}
+
 const dayIdx = (days, d) => {
   if (!days.length) return -1
   const i = Math.round((Date.parse(d) - Date.parse(days[0])) / 864e5)
@@ -267,10 +276,15 @@ export function RackTimeline({ days, events, cal, zone, today, barProps, picked,
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return undefined
-    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }))
+    const fit = () => setSize((s) => (s.w === el.clientWidth && s.h === el.clientHeight ? s : { w: el.clientWidth, h: el.clientHeight }))
+    // A width still changing (the portal's sidebar sliding open beside the service: a new width every
+    // frame) is not followed step by step — each step would set every day and block anew. The days
+    // keep their width until it has been still a moment (STILL), and are set once.
+    const later = lastOnly(fit, STILL)
+    const ro = new ResizeObserver(later)
     ro.observe(el)
-    setSize({ w: el.clientWidth, h: el.clientHeight })
-    return () => ro.disconnect()
+    fit()
+    return () => { ro.disconnect(); later.stop() }
   }, [])
   const [minDur, setMinDur] = useState(0)        // hours: no block is drawn shorter (scaleFor)
   const dayW = Math.max(DAY_MIN, (size.w - GUT) / per)
@@ -534,7 +548,6 @@ export function RackTimeline({ days, events, cal, zone, today, barProps, picked,
   // How much of the lower band stays in sight at the foot while the clock scrolls: two fifths of the height at most.
   const lowUnder = Math.max(0, lowH - Math.max(3 * LANE, size.h * 0.4))
   const lanes = 99                                  // the band grows for its bars: none fold into "+n"
-  const name = (ev) => ev.bare ?? ev.label          // the name without its time
   const left = (i) => GUT + i * dayW
   const litCol = lit && <i className="rl-tl-lit" style={{ left: left(lit.d0), width: (lit.d1 - lit.d0 + 1) * dayW, top: 0, bottom: 0 }} />
   const cls = (ev) => `${picked?.has(ev.base || ev.id) ? ' on' : ''}${editing?.has(ev.base || ev.id) ? ' editing' : ''}`
@@ -602,11 +615,11 @@ export function RackTimeline({ days, events, cal, zone, today, barProps, picked,
             const at = whenOf(days[i], start, end0 ?? end, now)
             const when = at === 'past' && !dim ? '' : at          // what is over is faint only where asked (`dim`)
             return (
-              <div key={key} className={`rl-tl-block ${what}${one ? ' one' : ''}${part < 1 ? ' short' : ''}${when ? ` ${when}` : ''}${ev.hatch ? ' hatch' : ''}${o ? ' held' : ''}${cls(ev)}`} title={ev.label}
+              <div key={key} className={`rl-tl-block ${what}${one ? ' one' : ''}${part < 1 ? ' short' : ''}${when ? ` ${when}` : ''}${ev.hatch ? ' hatch' : ''}${o ? ' held' : ''}${cls(ev)}`}
                 style={{ '--c': ev.color, ...(part < 1 ? { '--own': `${part * 100}%` } : {}), left: left(i + d) + 2 + (whole ? 0 : (col * (dayW - 4)) / cols), width: whole ? dayW - 6 : (dayW - 4) / cols - 2,
                   top: pct(top), height: `calc(${pct(foot)} - ${pct(top)})` }}
                 {...props(ev, what, key)}>
-                {name(ev)}
+                {ev.label}
                 {own && tall && (
                   <b className="rl-tl-grip top" title={tr('rk_move_start')}
                     onMouseDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); grab(e, ev, 'begin', key) }} />
@@ -629,7 +642,7 @@ export function RackTimeline({ days, events, cal, zone, today, barProps, picked,
               {outside.get(i).map((ev) => (
                 <div key={ev.id} className={`rl-tl-item${typeof ev.ext?.done === 'boolean' ? ' todo' : ''}${ev.ext?.done ? ' done' : ''}${ev.ext?.urgent && !ev.ext.done ? ' urgent' : ''}`} style={{ '--c': ev.color }} {...props(ev)}>
                   {typeof ev.ext?.done === 'boolean' && <i className={`rl-cal-box${ev.ext.done ? '' : ' open'}`} title={tr('rk_todo_tick')}>{ev.ext.done ? '☑' : ''}</i>}
-                  {ev.label}
+                  {ev.at && <small className="rl-cal-at">{ev.at}</small>}{ev.label}
                 </div>
               ))}
             </div>
@@ -637,12 +650,12 @@ export function RackTimeline({ days, events, cal, zone, today, barProps, picked,
           {bars.filter((x) => x.lane < lanes).map(({ ev, p, a, b, lane }) => {
             const key = `${ev.id}:${p.key}`, o = off(key)
             return (
-              <div key={key} className={`rl-tl-bar${dim && days[b] < now.day ? ' past' : ''}${ev.hatch ? ' hatch' : ''}${ev.paper ? ' paper' : ''}${ev.framed ? ' framed' : ''}${o ? ' held' : ''}${cls(ev)}`} title={ev.label}
+              <div key={key} className={`rl-tl-bar${dim && days[b] < now.day ? ' past' : ''}${ev.hatch ? ' hatch' : ''}${ev.paper ? ' paper' : ''}${ev.framed ? ' framed' : ''}${o ? ' held' : ''}${cls(ev)}`}
                 style={{ '--c': ev.color, left: left(a + (o ? o.days : 0)) + 2, width: (b - a + 1) * dayW - 4, top: 2 + lane * LANE }} {...props(ev, p.key, key)}>
                 <span className="rl-cal-fill">
                   {Array.from({ length: b - a + 1 }, (_, k) => { const d = days[a + k]; return <i key={d} className={`lv${levelOf(ev, d)}${missOf(ev, d) ? ' miss' : ''}`} /> })}
                 </span>
-                <span className="rl-tl-name">{ev.online && <i className="rl-cal-online" />}{name(ev)}</span>
+                <span className="rl-tl-name">{ev.online && <i className="rl-cal-online" />}{ev.label}</span>
               </div>
             )
           })}

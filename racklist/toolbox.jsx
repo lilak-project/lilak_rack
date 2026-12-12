@@ -1,8 +1,9 @@
 import './strings.js'
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { load, save } from './portal.js'
 import { press } from './press.js'
 import { tr } from 'lilak-ui/i18n.jsx'
+import { PaneTabs } from './panes.jsx'
 
 /** 도구함 — a record's tools, hanging off the side of ITS editor tab. note's
  *  first (노트 「관리 도구함」), now any rack service's: lilak_flow's parameter file too.
@@ -34,6 +35,32 @@ import { tr } from 'lilak-ui/i18n.jsx'
  *  wider over its own list, and the push then costs the text nothing. A host
  *  that does not answer costs us nothing either.
  */
+/** The tabs tab (#40): the open tabs of the pane this editor stands in, one a line —
+ *  pressed, that tab; × closes it. The same in a service's own list and framed in another
+ *  service's pane (?solo=), where the frame holds one record and so lists that one. */
+function OpenTabs({ here }) {
+  const pt = useContext(PaneTabs)
+  const tabs = pt?.tabs || [{ id: 'here', label: here || tr('rk_box_tabs_this') }]
+  const active = pt ? pt.active : 'here'
+  return (
+    <div className="rl-box-tablist">
+      <div className="rl-tabs">
+        {tabs.map((t) => (
+          <span key={t.id} className={`rl-tab rl-opened${t.id === active ? ' on' : ''}`}
+            style={t.color ? { '--tone': t.color } : undefined}>
+            <button type="button" className="rl-tabname" title={t.label}
+              {...press(() => { if (t.id !== active) pt?.pick(t.id) })}>{t.label}</button>
+            {pt?.leave && (
+              <button type="button" className="rl-x" title={tr('rk_close')} aria-label={tr('rk_close_named', t.label)}
+                {...press(() => pt.leave(t.id))}>×</button>
+            )}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 const WIDE = 'nt-toolbox-w'   // the stored width's key, kept so note's choice stays
 const WIDTHS = [320, 620]
 
@@ -64,6 +91,9 @@ const Span = ({ out }) => (
 
 export function RackToolbox({ anchor, kit, at, onPick, onShut, onPush, ctx, title }) {
   const [spot, setSpot] = useState(null)
+  // The tabs tab is the toolbox's own, beside the service's tools: picking it does not
+  // change which tool the service has open, so going back finds that one as it was.
+  const [onTabs, setOnTabs] = useState(false)
   // ONE width for the toolbox, whatever tool is open: a panel that resized
   // itself as you looked through its tabs was a panel that would not sit
   // still. The button in the bar is the only thing that changes it.
@@ -155,18 +185,26 @@ export function RackToolbox({ anchor, kit, at, onPick, onShut, onPush, ctx, titl
           {...press(onShut)}>×</button>
       </div>
       <div className="rl-tabs rl-toolbox-tabs">
+        {/* First: a service with many tools (note's) scrolls the rest off the end. */}
+        <span className={`rl-tab rl-toolbox-tabstab${onTabs ? ' on' : ''}`}>
+          <button type="button" className="rl-tabname" title={tr('rk_box_tabs_hint')} {...press(() => setOnTabs(true))}>
+            {tr('rk_box_tabs')}
+          </button>
+        </span>
         {kit.map((t) => {
           const mark = t.badge?.(ctx)
           return (
-            <span key={t.id} className={`rl-tab${at?.id === t.id ? ' on' : ''}`}>
-              <button type="button" className="rl-tabname" {...press(() => onPick(t.id))}>
+            <span key={t.id} className={`rl-tab${!onTabs && at?.id === t.id ? ' on' : ''}`}>
+              <button type="button" className="rl-tabname" {...press(() => { setOnTabs(false); onPick(t.id) })}>
                 {tr(t.label)}{mark ? <i className="rl-dot">{mark === 'dot' ? '●' : mark}</i> : null}
               </button>
             </span>
           )
         })}
       </div>
-      <div className="rl-toolbox-body">{at ? <at.Body {...ctx} /> : null}</div>
+      <div className="rl-toolbox-body">
+        {onTabs ? <OpenTabs here={ctx?.note?.title} /> : at ? <at.Body {...ctx} /> : null}
+      </div>
     </div>
   )
 }

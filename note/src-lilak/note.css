@@ -834,6 +834,7 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .nt-flow { display: block; overflow: visible; fill: none; stroke: currentColor; stroke-width: .07; }
 .nt-flow rect { fill: var(--nt-deck-bg, var(--rk-panel, #fff)); }    /* square corners; a coloured box says its own (diagram.js) */
 .nt-flow text { fill: currentColor; stroke: none; font-family: var(--rk-sans); font-size: 1px; }
+.nt-flow line.nt-flow-thick { stroke-width: .16; }
 /* What an arrow says sits on the arrow, the page's colour drawn round the
    letters first so the line stops short of them. */
 .nt-flow .nt-flow-label {
@@ -1631,20 +1632,20 @@ textarea.nt-rr-in.rl-in { font-family: var(--rk-sans); font-size: calc(var(--rk-
 /* Refused: still marked, faintly — something was said here. */
 .nt-rr-rejected { border-bottom: 1px dotted var(--rk-dim); }
 
-/* `![[talk.pdf|slides]]` (pdfdeck.js): one page at a time, ‹ n/N › under it. */
-.nt-pdeck-host { display: block; }
-.nt-pdeck { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; width: 100%; min-width: 0; box-sizing: border-box; outline: none; white-space: normal; }
-.nt-pdeck-stage { display: flex; justify-content: center; min-width: 0; overflow: hidden; }
-/* The canvas never widens the box it is measured from (pdfdeck.js draw). */
-.nt-pdeck-stage canvas { display: block; max-width: 100%; border: 1px solid var(--rk-dim); background: #fff; box-sizing: border-box; }
-.nt-pdeck-bar { display: flex; align-items: center; gap: 6px; font-size: var(--fs-small); color: var(--rk-dim); }
-.nt-pdeck-at { min-width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
-.nt-pdeck-open { margin-left: auto; color: var(--rk-dim); }
-.nt-pdeck:focus-visible canvas { border-color: var(--rk-ink, currentColor); }
-.nt-pdeck:fullscreen { background: #000; padding: 12px; gap: 8px; }
-.nt-pdeck:fullscreen .nt-pdeck-stage { flex: 1 1 auto; align-items: center; }
-.nt-pdeck:fullscreen canvas { border: 0; }
-.nt-pdeck:fullscreen .nt-pdeck-bar { justify-content: center; color: #ccc; }
+/* A PDF note's pages (pdfdeck.js, slides.jsx PdfSlide): each a slide of the
+   note's size, the page fitted inside it on white — in the editor (fitted to
+   the pane, --nt-k), the show and on paper. */
+.nt-pdf-page { display: flex; align-items: center; justify-content: center; background: #fff; overflow: hidden; }
+.nt-pdf-page canvas { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; }
+.nt-pdf-page.nt-pdf-failed { background: repeating-linear-gradient(45deg, #fff 0 8px, #eee 8px 16px); }
+.nt-pdf-slide { margin-inline: calc(-50px * var(--nt-k, 1)); }
+.nt-pdf-slide > .nt-pdf-page { height: calc(var(--nt-deck-h) * var(--nt-k, 1)); }
+.nt-pdf-slide > .nt-deck-cut { margin-inline: 0; }
+/* Above a PDF note's first text slide: its top margin, with no line (there is no slide above). */
+.nt-deck-cut.nt-deck-head { background: none; height: calc(40px * var(--nt-k, 1)); }
+.nt-deck.nt-deck-pdf { padding: 0; }
+.nt-deck-pdf .nt-pdf-host, .nt-deck-pdf .nt-pdf-host > .nt-pdf-page { width: 100%; height: 100%; }
+.nt-tags-in { width: 100%; box-sizing: border-box; }
 /* A slide file dropped in a note that has words: asked in place (App.jsx slideDrop). */
 .nt-ask { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--rk-dim); font-size: var(--fs-small); }
 .nt-ask span { flex: 1 1 auto; }

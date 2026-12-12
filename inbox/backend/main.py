@@ -112,6 +112,17 @@ def _log_feedback(inbox: list) -> None:
                 f.write(json.dumps(c, ensure_ascii=False) + "\n")
 
 
+def _aliases() -> dict:
+    """{old token name: its name now}: the portal renamed every token mcp-… (2026-12-11), and
+    candidates sent before carry the old name in sender.via."""
+    try:
+        d = json.loads((Path(os.environ.get("PORTAL_DATA_ROOT", "")) / "_portal" / "senders.json").read_text("utf-8"))
+        a = d.get("aliases") or {}
+        return a if isinstance(a, dict) else {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
 def _senders() -> set:
     """The token names registered (approved) as senders, from the portal's senders.json."""
     try:
@@ -125,7 +136,8 @@ def _dropped_sender(c: dict, known: set) -> dict:
     """A dropped candidate's `sender` kept only when it names a registered sender's token (`via`),
     so its comments reach that token (GET /api/mine, resubmit). Anything else is dropped."""
     s = c.get("sender")
-    if isinstance(s, dict) and str(s.get("via") or "") in known:
+    via = str(s.get("via") or "") if isinstance(s, dict) else ""
+    if via and (via in known or _aliases().get(via) in known):      # a task still on its old token name
         return {**c, "sender": {"user": str(s.get("user") or ""), "via": str(s["via"])}, "round": c.get("round") or 0}
     return {k: v for k, v in c.items() if k != "sender"}
 
@@ -251,9 +263,12 @@ def _sent_by(c: dict, me: dict) -> bool:
     """Its sender's account; a token reads only what came through it, the person everything theirs.
     One dropped by a task with no account named (sender.user "") is its token's alone."""
     s = c.get("sender") or {}
+    via = s.get("via")
+    if via:
+        via = _aliases().get(via, via)          # stamped with a token's old name: the same token
     if not s.get("user"):
-        return bool(s.get("via")) and s.get("via") == me.get("via")
-    return s["user"] == me.get("username") and (not me.get("via") or s.get("via") == me["via"])
+        return bool(via) and via == me.get("via")
+    return s["user"] == me.get("username") and (not me.get("via") or via == me["via"])
 
 
 def _edit(cid: str, fn) -> dict:
@@ -369,7 +384,7 @@ def decide(cid: str, request: Request, body: dict = Body(...), me: dict = Depend
     if not ok:
         raise HTTPException(409, "이 후보에 지금 할 수 없는 일입니다.")
     now = datetime.now().astimezone().isoformat(timespec="seconds")
-    making = act in ("approve", "update", "trash", "retitle")
+    making = act in ("approve", "update", "trash", "retitle", "done")
     pick = body.get("pick")
     pick = {int(i) for i in pick if isinstance(i, int) or str(i).isdigit()} if isinstance(pick, list) else None
     if making:
@@ -389,6 +404,8 @@ def decide(cid: str, request: Request, body: dict = Body(...), me: dict = Depend
                 else:
                     change = {"status": "approved", "decidedAt": now, "made": ap.approve(c, request.headers.get("authorization", ""), pick),
                               **({"picked": sorted(pick)} if pick is not None else {})}
+            except ap.AlreadyDone:            # a todo_done ticked already: closed, nothing changed
+                change = {"status": "checked", "decidedAt": now}
             except ap.Refused as e:
                 raise HTTPException(502, str(e)) from None
         else:

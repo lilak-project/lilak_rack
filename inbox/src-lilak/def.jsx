@@ -66,7 +66,9 @@ export default {
       // a note's
       { k: 'title', label: 'title', type: 'text', when: isNote },
       { k: 'noteTags', label: 'tags', type: 'text', when: isNote, placeholder: '#태그 #태그' },
-      { k: 'body', label: 'body', type: 'longtext', when: isNote },
+      { k: 'body', label: 'body', type: 'longtext', when: (r) => isNote(r) && r.mode !== 'todo_done' },
+      // a todo a sent mail did (todo_done): the line to tick, word for word
+      { k: 'todo', label: 'todo', type: 'text', when: (r) => r.mode === 'todo_done' },
       // a job an agent asks to run (approving submits it to jobrun through Jobboard)
       // a note to put in the bin (the portal's tidying): which, and its body as it was then
       { k: 'noteId', label: 'note', type: 'text', when: (r) => r.target === 'note_delete', disabled: fromMail },

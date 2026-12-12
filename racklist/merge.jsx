@@ -98,7 +98,7 @@ export function RackMoveTags({ names = [], all = [], scope, onMove, onCancel }) 
       <div className="rl-rec">
         <RackField label={tr("rk_move_dest")}>
           <input className="rl-in" style={{ width: 260 }} list="rl-move-dest" value={dest} autoFocus
-            placeholder={tr("rk_move_top")} onChange={(e) => setDest(e.target.value)} />
+            placeholder={tr("rk_move_top")} title={tr("rk_move_top_hint")} onChange={(e) => setDest(e.target.value)} />
           <datalist id="rl-move-dest">{parents.map((t) => <option key={t} value={t} />)}</datalist>
           {inside && <span className="rl-hint">{tr("rk_move_inside")}</span>}
           {bad && !inside && <span className="rl-hint">{tr("rk_move_bad")}</span>}

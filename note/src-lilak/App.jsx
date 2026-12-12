@@ -27,6 +27,7 @@ import { defineNoteEx, bufferAt, noteVim, focusOnVim, vimSays } from './vimex.js
 import { wrapSel } from './liveedit.js'
 import { Rendered, NoteFiles } from './reading.jsx'
 import { DeckMeasure, SlidePrint, SlideShow, coverOf, enterFull, gapBefore, slideH } from './slides.jsx'
+import { pdfDoc, pdfOf, pdfRatio } from './pdfdeck.js'
 import { rebase, retext } from './merge3.js'
 import { toolsFor } from './tools/index.js'
 import { flowItems, noteSteps, noteFlow, joinFlow } from './flow.js'
@@ -96,6 +97,25 @@ export function bodyTags(body) {
 }
 // A tag is the same tag whatever its case (`#spirit` is `#SpiRIT`), here and
 // in every service that shares tags.
+/** The body wearing exactly the tags `next`: the ones it should no longer wear
+ *  taken out wherever they are, the new ones put on its first line (a tag line
+ *  of its own at the top when it has none). The toolbox's Tags row. */
+export function withTags(body, next) {
+  const now = bodyTags(body)
+  const has = (list, t) => list.some((x) => tagKey(x) === tagKey(t))
+  const top = tagLine(String(body || '').split('\n')[0])
+  let out = body
+  for (const t of now) if (!has(next, t)) out = renameBodyTag(out, t, '')
+  if (top) out = String(out).replace(/^[^\n]*/, (l) => l.replace(/[ \t]{2,}/g, ' ').trim())
+  // A tag line emptied: it goes, with the blank lines under it.
+  if (top && !String(out).split('\n')[0].trim()) out = String(out).replace(/^[ \t]*(\n[ \t]*)*\n/, '')
+  const add = next.filter((t) => !has(now, t)).map((t) => `#${t}`).join(' ')
+  if (!add) return out
+  const lines = String(out || '').split('\n')
+  if (tagLine(lines[0])) lines[0] = `${lines[0].trimEnd()} ${add}`
+  else lines.unshift(add, '')
+  return lines.join('\n')
+}
 /** A tag lives in the body and nowhere else, so renaming one is an edit to the
  *  text: `#old` becomes `#new` wherever the tag rule says a tag starts. The
  *  character in front is kept — it is what made it a tag rather than part of a
@@ -371,7 +391,7 @@ const ZOOMS = [50, 75, 100, 125, 150, 200, 300]      // of the pane's width: 100
 function PdfPane({ t }) {
   const [zoom, setZoom] = useState(100)
   // A PDF viewer that has the focus keeps every key to itself — Esc, Enter and
-  // ⌘X never reach this page, and nothing here can read them out of it. So the
+  // ⌥W never reach this page, and nothing here can read them out of it. So the
   // focus comes back whenever the pointer is not on the PDF: as it leaves, and
   // when the viewer takes the focus unasked (as it loads, after a compile).
   // Pressed and still pointed at, it keeps the keys: that is reading it.
@@ -477,6 +497,7 @@ export default function App() {
     tabs: [
       { id: 'todos', label: tr('nt_tab_todos'), render: (a) => <Todos a={a} tscope={tscope} /> },
       { id: 'system', label: tr('nt_tab_system'), render: (a) => <Todos a={a} tscope={tscope} system /> },
+      { id: 'help', label: tr('nt_tab_help'), render: (a) => <Help a={a} /> },
     ],
     editors: {
       item: (t, a) => (
@@ -528,6 +549,7 @@ export default function App() {
           }} />
       ),
       pdf: (t) => <PdfPane t={t} />,
+      help: (t) => <HelpPane t={t} />,
     },
   }), [tscope])
 
@@ -604,6 +626,50 @@ function TodoScopes({ a, tscope, setTscope }) {
 
 /** The to-dos: every GFM checkbox in every note, read by the server. A press
  *  ticks one (an edit to its note's text); a right-click opens the note. */
+/** 도움말 (#55, #27): the portal's how-to, each service's HELP.md and the
+ *  release notes — files in the code repos, read here and never written (note
+ *  backend /api/help). The portal's own 도움말 page shows the same files. */
+const HELP_COLS = [
+  { k: 'title', w: 360, min: 120, label: 'title' },
+  { k: 'kind', w: 120, min: 60, label: 'kind' },
+  { k: 'date', w: 100, min: 84, label: 'date' },
+]
+const helpPath = (p) => p.split('/').map(encodeURIComponent).join('/')
+function Help({ a }) {
+  const [docs, setDocs] = useState(null)
+  useEffect(() => { ask('/help').then(({ body }) => setDocs(body.docs)).catch((e) => a.setNote(String(e.message || e))) }, [])   // eslint-disable-line react-hooks/exhaustive-deps
+  const cols = a.colsOf('h:', HELP_COLS)
+  const q = (a.query || '').trim().toLowerCase()
+  const rows = (docs || []).filter((d) => !q || `${d.title} ${d.service}`.toLowerCase().includes(q))
+  const kind = (d) => (d.group === 'portal' ? tr('nt_help_portal') : d.group === 'release' ? tr('nt_help_release') : d.service)
+  if (!docs) return <p className="rl-msg">{tr('rk_loading')}</p>
+  if (!docs.length) return <p className="rl-msg">{tr('nt_help_none')}</p>
+  return (
+    <RackTable cols={cols}>
+      {rows.map((d) => (
+        <RackRow key={d.path} cols={cols} cell={{ title: d.title, kind: kind(d), date: d.date }} tone={{ kind: 'dim', date: 'dim' }}
+          onClick={() => a.openEdit({ id: `help:${d.path}`, kind: 'help', who: d.path, label: d.title })} />
+      ))}
+    </RackTable>
+  )
+}
+function HelpPane({ t }) {
+  const [d, setD] = useState(null)
+  const [err, setErr] = useState('')
+  useEffect(() => { ask(`/help/${helpPath(t.who)}`).then(({ body }) => setD(body)).catch((e) => setErr(String(e.message || e))) }, [t.who])
+  if (err) return <p className="rl-msg">{err}</p>
+  if (!d) return <p className="rl-msg">{tr('rk_loading')}</p>
+  return (
+    <div className="nt-read">
+      <article className="nt-sheet">
+        <h1>{d.title}</h1>
+        <p className="nt-meta">{[d.date, tr('nt_help_readonly')].filter(Boolean).join(' · ')}</p>
+        <Rendered>{d.body}</Rendered>
+      </article>
+    </div>
+  )
+}
+
 function Todos({ a, tscope, system = false }) {
   const [todos, setTodos] = useState(null)
   const [sort, setSort] = useState([{ k: 'date', dir: -1 }])
@@ -681,6 +747,9 @@ const sameNote = (a, b) => a.title === b.title && (a.date || '') === (b.date || 
 /** What a note shows as slides (`![[x.pdf|slides]]`): a PDF only. A pptx or odp is kept as a file;
  *  the portal's tidy counts those still to be made into a PDF (note /api/files/slides). */
 const SLIDE_FILE = /\.pdf$/i
+const OLD_DECK = /^\s*!\[\[([^\]|\n]+\.pdf)\s*\|\s*slides\s*\]\]\s*$/i
+/** Drawn as slides: a note in the slide mode, or a PDF note. */
+const isSlides = (n) => (n.fields?.mode === 'slide' || !!pdfOf(n.fields)) && !texNote(n)
 const putNote = (id, baseVersion, v, { merge, ...o } = {}) => ask(`/notes/${encodeURIComponent(id)}`, {
   ...o, method: 'PUT',
   body: JSON.stringify({ baseVersion, title: v.title, date: v.date, body: v.body,
@@ -813,9 +882,10 @@ function MenuPick({ value, items, onPick, label }) {
     </span>
   )
 }
-const ModePick = ({ mode, onPick }) => (
+// `fixed`: a PDF note is slides and only slides — the menu offers that alone.
+const ModePick = ({ mode, onPick, fixed = false }) => (
   <MenuPick value={mode} label={tr("nt_mode")} onPick={onPick}
-    items={Object.entries(MODES).map(([k, m]) => [k, m.label(), m.hint?.()])} />
+    items={Object.entries(MODES).filter(([k]) => !fixed || k === 'slide').map(([k, m]) => [k, m.label(), m.hint?.()])} />
 )
 
 // A next note being made (flow.js): one at a time, whichever editor asked.
@@ -830,7 +900,9 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
   // (the text alone) or slide. Written with the note (`mode: raw|slide`, none
   // for live), so it is still that mode after a reload and on the next
   // machine. A tex note is none of these — its mode is the format.
-  const view = MODES[f?.fields?.mode] && !MODES[f.fields.mode].format ? f.fields.mode : 'live'
+  // A PDF note (`pdf:` in its front matter) is slides and nothing else.
+  const pdfName = pdfOf(f?.fields)
+  const view = pdfName ? 'slide' : MODES[f?.fields?.mode] && !MODES[f.fields.mode].format ? f.fields.mode : 'live'
   // A slide note: where the renderer cut it, and whether it is being shown.
   const [pages, setPages] = useState([])
   const [showing, setShowing] = useState(null)       // the slide it started on
@@ -1115,12 +1187,46 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
   const can = MODES[mode] || MODES.live
   const isDeck = view === 'slide' && !tex && !code
   const deckH = slideH(f?.fields?.ratio)
+  // A PDF note's pages (slides after its text's) and how many there are, asked once.
+  const isPdf = isDeck && !!pdfName
+  const pdfSrc = isPdf ? fileSrc(pdfName, id) : ''
+  const [pdfN, setPdfN] = useState(0)
+  useEffect(() => {
+    setPdfN(0)
+    if (pdfSrc) pdfDoc(pdfSrc).then((d) => setPdfN(d.numPages), () => say(tr("nt_deck_failed")))
+  }, [pdfSrc])   // eslint-disable-line react-hooks/exhaustive-deps
+  const pdfDeck = useMemo(() => (pdfSrc && pdfN ? { src: pdfSrc, n: pdfN } : null), [pdfSrc, pdfN])
+  // A note made before PDF notes (2026-12-08 to 12-10) shows its PDF by a line,
+  // `![[talk.pdf|slides]]`: opened, it becomes a PDF note — the line goes, `pdf:` comes.
+  const moved = useRef('')
+  useEffect(() => {
+    if (!f || tex || pdfName || moved.current === id) return
+    const lines = f.body.split('\n')
+    const at = lines.findIndex((l) => OLD_DECK.test(l))
+    if (at < 0) return
+    moved.current = id
+    const name = OLD_DECK.exec(lines[at])[1].trim()
+    pdfRatio(fileSrc(name, id)).then((ratio) => setF((s) => {
+      const ls = s.body.split('\n')
+      const i = ls.findIndex((l) => OLD_DECK.test(l))
+      if (i >= 0) ls.splice(i, 1)
+      return { ...s, body: ls.join('\n'), fields: { ...(s.fields || {}), pdf: name, ratio } }
+    }), () => {})
+  }, [id, !!f])   // eslint-disable-line react-hooks/exhaustive-deps
+  // A PDF note has no title slide: slide 0 is its text's first (pages[1]), or its PDF's first page.
+  const textN = isPdf ? Math.max(0, pages.length - 1) : pages.length
+  const slideN = isPdf ? textN + pdfN : pages.length
   // Which slide a line is on, and going to one: to the top of the box.
-  const slideOf = (ln) => pages.reduce((at, p, i) => (i && p.from <= ln ? i : at), 0)
+  const slideOf = (ln) => {
+    const at = pages.reduce((a, p, i) => (i && p.from <= ln ? i : a), 0)
+    return isPdf ? Math.max(0, at - 1) : at
+  }
   const toSlide = (i, quiet = false) => {
-    const n = Math.max(0, Math.min(pages.length - 1, i))
-    const p = pages[n]
-    if (p) setGo({ line: n ? p.from : 1, flush: gapBefore(pages, n), slide: n, quiet, n: Date.now() })
+    const n = Math.max(0, Math.min(slideN - 1, i))
+    if (isPdf && n >= textN) { setGo({ line: 1, pdf: n + 1, quiet: true, n: Date.now() }); return n }
+    const pi = isPdf ? n + 1 : n
+    const p = pages[pi]
+    if (p) setGo({ line: pi ? p.from : 1, flush: gapBefore(pages, pi), slide: pi, quiet, n: Date.now() })
     return n
   }
   // `<<` `>>`: from the slide in front of you, or the one still being glided
@@ -1157,6 +1263,11 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
     const at = v.coordsAtPos(head)
     const box = v.scrollDOM.getBoundingClientRect()
     const pos = v.hasFocus && at && at.top >= box.top && at.bottom <= box.bottom ? head : v.lineBlockAtHeight(v.scrollDOM.scrollTop + 8).to
+    // Down among a PDF note's pages: the last one whose top is above a third of the box.
+    if (isPdf) {
+      const past = [...v.dom.querySelectorAll('.nt-pdf-slide')].filter((el) => el.getBoundingClientRect().top <= box.top + box.height / 3)
+      if (past.length) return Number(past[past.length - 1].dataset.slide) - 1
+    }
     return slideOf(v.state.doc.lineAt(pos).number)
   }
   const startShow = () => { enterFull(); setShowing(viewing()) }
@@ -1398,8 +1509,11 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
         say(tr("nt_deck_making", file.name))
         const name = await putFile(file, id)
         seeFiles()
-        setF((s) => ({ ...s, title: stem }))
-        return { text: `![[${name}|slides]]\n` }
+        // The note becomes the PDF's: its pages are its slides, at the PDF's own size.
+        const ratio = await pdfRatio(fileSrc(name, id))
+        setF((s) => ({ ...s, title: stem, fields: { ...(s.fields || {}), pdf: name, ratio } }))
+        say('')
+        return null
       }
       const yes = await new Promise((resolve) => setDeckAsk({ name: file.name, resolve }))
       setDeckAsk(null)
@@ -1411,7 +1525,9 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
       say(tr("nt_deck_making", file.name))
       const { body } = await ask('/notes', { method: 'POST', body: JSON.stringify({ title: stem }) })
       const name = await putFile(file, body.id)
-      await putNote(body.id, body.version, { ...body, body: `![[${name}|slides]]\n` })
+      const ratio = await pdfRatio(fileSrc(name, body.id))
+      await putNote(body.id, body.version, { ...body, fields: { ...(body.fields || {}), pdf: name, ratio } })
+      say('')
       notes?.reload?.()
       return { text: `[[${body.id}|${stem}]]\n` }
     } catch (e) { setDeckAsk(null); say(String(e.message || e)); return null }
@@ -1773,6 +1889,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
     flow: flowTool,
     where,
     tags,
+    setTags: (next) => setF((st) => ({ ...st, body: withTags(st.body, next) })),
     words: f.body.split(/\s+/).filter(Boolean).length,
     fold: { on: fold, set: setFold },
     read: { on: read, set: setRead },
@@ -1828,7 +1945,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
               other. What it picks is the MODE (see MODES): three of these are
               ways of writing markdown and the fourth says the file is a LaTeX
               document. What the mode can DO is the buttons after it. */}
-          <ModePick mode={mode}
+          <ModePick mode={mode} fixed={!!pdfName}
             onPick={(v) => {
               setF((st) => {
                 const fields = { ...(st.fields || {}) }
@@ -1891,7 +2008,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
       {/* Its pictures are in its own folder (notes/<id>/): every drawing of it says whose it is. */}
       <NoteFiles.Provider value={id}>
       {isDeck ? <DeckMeasure body={typingOn(headed(f), caretLn)} h={deckH} onPages={setPages} /> : null}
-      {showing != null ? <SlideShow title={f.title} cover={coverOf(f.fields)} body={headed(f)} pages={pages} h={deckH} start={showing} onClose={() => setShowing(null)} /> : null}
+      {showing != null ? <SlideShow title={f.title} cover={coverOf(f.fields)} body={headed(f)} pages={pages} h={deckH} start={showing} pdf={pdfDeck} onClose={() => setShowing(null)} /> : null}
       </NoteFiles.Provider>
       <div className="nt-work">
         <div className="nt-main" style={zoom ? { '--nt-zoom': `${zoom}px` } : undefined}>
@@ -2046,7 +2163,8 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
               },
             } : null}
             numbered={isNumbered(f)}
-            deck={isDeck ? { pages, title: f.title, h: deckH, cover: coverOf(f.fields) } : null}
+            deck={isDeck ? { pages, title: f.title, h: deckH, cover: coverOf(f.fields), pdf: pdfDeck } : null}
+            onSlide={isPdf ? (i) => toSlide(i) : undefined}
             pins={gutter} goto={go} openAt={openAt}
             onGutter={setGut}
             // A number pressed means whichever the ribbon says it means.
@@ -2098,7 +2216,7 @@ export function PrintView({ ids }) {
   if (!notes.length) return <p className="nt-print-msg">{tr("nt_read_failed")}</p>
   // A deck alone has a second way out: a PDF the server's Chrome makes, on
   // paper the slides' size — which Safari's own printer will not do.
-  const deck = notes.length === 1 && notes[0].fields?.mode === 'slide' && !texNote(notes[0]) ? notes[0] : null
+  const deck = notes.length === 1 && isSlides(notes[0]) ? notes[0] : null
   const download = async () => {
     setBusy(tr("nt_slides_pdf_busy"))
     try {
@@ -2122,9 +2240,10 @@ export function PrintView({ ids }) {
           onClick={download}>{tr("nt_slides_pdf")}</button> : null}
         <span>{busy || (deck ? tr("nt_slides_pdf_hint") : tr("nt_print_hint"))}</span>
       </div>
-      {notes.map((n) => n.fields?.mode === 'slide' && !texNote(n) ? (
+      {notes.map((n) => isSlides(n) ? (
         <NoteFiles.Provider key={n.id} value={n.id}><SlidePrint title={n.title} cover={coverOf(n.fields)} body={headed(n)} ratio={n.fields.ratio}
-          only={notes.every((m) => m.fields?.mode === 'slide' && !texNote(m) && slideH(m.fields.ratio) === slideH(n.fields.ratio))} /></NoteFiles.Provider>
+          pdf={pdfOf(n.fields) ? fileSrc(pdfOf(n.fields), n.id) : null}
+          only={notes.every((m) => isSlides(m) && slideH(m.fields.ratio) === slideH(n.fields.ratio))} /></NoteFiles.Provider>
       ) : (
         <article key={n.id} className="nt-sheet">
           <h1>{n.title}</h1>

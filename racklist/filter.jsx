@@ -105,7 +105,7 @@ export function FilterBar({ f, labels = {} }) {
       </>
     )
   }
-  return <button type="button" className="rl-btn" onClick={f.start}>{L.choose}</button>
+  return <button type="button" className="rl-btn" title={tr("rk_filter_choose_hint")} onClick={f.start}>{L.choose}</button>
 }
 
 /** The values on offer, as rows of the table they will filter. */

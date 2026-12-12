@@ -17,7 +17,9 @@
 
 import './strings.js'
 import { PORTAL_BASE, authHeaders, linkProject } from 'racklist'
+import { createElement } from 'react'
 import { PROGRAM, programOf } from './program.jsx'
+import { TripDocs } from './tripdocs.jsx'
 import { tr } from 'lilak-ui/i18n.jsx'
 
 // The note service's todos (GFM checkboxes in any note) that have a due day,
@@ -131,6 +133,8 @@ const PEOPLE = { svc: 'authors', item: 'authors',
 export default {
   name: 'activities', title: 'activities', unit: tr("aa_unit"), key: 'aa',
   item: {
+    // 계획안 쓰기 · 보고서 쓰기 for a trip abroad: the document is made in Reports, tied to this activity (tripdocs.jsx).
+    buttons: (r, _set, ctx) => createElement(TripDocs, { rec: r, ctx }),
     key: 'activities', noun: tr("aa_activity"), allLabel: tr('aa_tab_all'), label: 'name',
     // 기타 제외: the 기타 group (기타, 행사 — everything brought in from Google) out of the list.
     quick: [{ id: 'no-etc', label: tr('aa_quick_no_etc'), title: tr('aa_quick_no_etc_hint'),
@@ -255,6 +259,8 @@ export default {
   zone: { home: 'Asia/Seoul', pairs: [['start', 'startTime'], ['end', 'endTime', 'start'], ['talkDate', 'talkTime', 'start']],
     repeat: 'repeat', series: 'series', seriesDate: 'seriesDate' },
   calendar: {
+    // The calendar is what activities opens on: its tab stands first.
+    lead: true,
     start: 'start', end: 'end', mark: 'talkDate', submit: 'submitDate',
     repeat: 'repeat', series: 'series', seriesDate: 'seriesDate',
     // Whose activity it is: the field that links people, so the calendar can
@@ -279,15 +285,16 @@ export default {
     online: isOnline,
     groups: GROUPS.map((g) => ({ label: g.label, color: g.color, paper: g.paper, framed: g.framed, bottom: g.bottom,
       match: (r) => g.kinds.some(([k]) => k === r.kind) })),
-    // 이름 (시간) @ 위치 - 참여형태: the talk's time, else the start's; what
+    // 이름 @ 위치 - 참여형태 (its time of day is `at`, below); what
     // is missing is left out.
-    label: (r, text, o) => {
+    label: (r, text) => {
       // A talk inside a larger event: its name and its talk title (who speaks, and where from).
-      if (r.parent) return `${r.name || ''}${o?.time === false || !r.startTime ? '' : ` (${r.startTime})`}${r.title ? ` · ${r.title}` : ''}`
-      const time = o?.time === false ? '' : r.talkTime || r.startTime     // the timeline asks for none
+      if (r.parent) return `${r.name || ''}${r.title ? ` · ${r.title}` : ''}`
       const place = String(text('place') || '').trim(), role = String(text('role') || '').trim()
-      return `${r.name || ''}${time ? ` (${time})` : ''}${place ? ` @ ${place}` : ''}${role ? ` - ${role}` : ''}`
+      return `${r.name || ''}${place ? ` @ ${place}` : ''}${role ? ` - ${role}` : ''}`
     },
+    // The time the month writes before the name: the talk's, else the start's; a talk inside an event has its start's only.
+    at: (r) => (r.parent ? r.startTime : r.talkTime || r.startTime) || '',
   },
   listing: { presets: [
     // Tokens by field KEY, so a rule reads the same in every language.

@@ -229,7 +229,29 @@ assert _c.post("/api/file?note=dk", files={"f": ("talk.pptx", b"PK")}).json() ==
 assert [(f["note"], f["name"]) for f in _c.get("/api/files/slides").json()["files"]] == [("dk", "talk.pptx")]
 (_N / "dk.md").write_text("---\ntitle: d\n---\n![[done.pdf|slides]] ![[talk.pptx]]\n", encoding="utf-8")
 assert not [u for u in _unused() if u["note"] == "dk"], _unused()      # done.odp goes with its PDF
+# A PDF note: its `pdf:` names the file (and so its odp), with nothing in the body.
+(_N / "dk.md").write_text("---\ntitle: d\npdf: done.pdf\nratio: 1280x720\n---\n![[talk.pptx]]\n", encoding="utf-8")
+assert not [u for u in _unused() if u["note"] == "dk"], _unused()
 (_N / "dk.md").unlink()
+
+# 도움말: only the files the globs find, looked up, never joined; release notes newest first.
+_h = Path(tempfile.mkdtemp())
+(_h / "service_manager/docs/releases").mkdir(parents=True)
+(_h / "service_manager/docs/portal.md").write_text("---\ntitle: 포털 사용법\n---\n본문", encoding="utf-8")
+(_h / "service_manager/docs/releases/2026-12-01-a.md").write_text("---\ntitle: 12월 1일\n---\nx", encoding="utf-8")
+(_h / "service_manager/docs/releases/2026-12-10-b.md").write_text("x", encoding="utf-8")
+(_h / "note").mkdir()
+(_h / "note/HELP.md").write_text("# note\n", encoding="utf-8")
+(_h / "secret.md").write_text("no", encoding="utf-8")
+_m.HELP_ROOT = _h
+_docs = _c.get("/api/help").json()["docs"]
+assert [d["path"] for d in _docs] == ["service_manager/docs/portal.md", "note/HELP.md",
+                                     "service_manager/docs/releases/2026-12-10-b.md",
+                                     "service_manager/docs/releases/2026-12-01-a.md"], _docs
+assert _docs[1]["title"] == "note 사용법" and _docs[2]["date"] == "2026-12-10"
+assert _c.get("/api/help/note/HELP.md").json()["body"] == "# note\n"
+for bad in ("secret.md", "../secret.md", "note/../secret.md", "service_manager/docs/../../secret.md"):
+    assert _c.get(f"/api/help/{bad}").status_code == 404, bad
 print("note folders ok")
 
 # Two "+new" at once: both notes are made, under different names, and both

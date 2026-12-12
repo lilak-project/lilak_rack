@@ -47,7 +47,17 @@ export const brandStyle = (color = PORTAL_SERVICE.color) => (color
 export const load = (k, fallback) => {
   try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback } catch { return fallback }
 }
-export const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* private mode */ } }
+// The browser's storage for this origin is shared by every service on it (about 5 MB):
+// one that fills it stops every other from remembering its tabs. Said once a page.
+let full = false
+export const storageFull = () => full
+export const save = (k, v) => {
+  try { localStorage.setItem(k, JSON.stringify(v)) } catch (e) {
+    if (full || e?.name !== 'QuotaExceededError') return   // private mode: nothing to say
+    full = true
+    window.dispatchEvent(new Event('rack:storage-full'))
+  }
+}
 /** Per-service, per-project key: two services in one browser never collide. */
 export const projectKey = (svc, what) => `${svc}.${what}.${PORTAL_PROJECT}`
 
@@ -104,12 +114,23 @@ export async function remoteDocOf(svc, proj) {
   return doc
 }
 
+/** A save asked for while the page goes away (#36: the portal drops a service's frame
+ *  when another is opened — pagehide, and no React cleanup): its request has to outlive
+ *  the page. `whileLeaving(fn)` marks the saves `fn` starts. A browser keeps a request
+ *  alive only up to 64 KB; a bigger one goes as usual, and the editor's draft in the
+ *  browser (editor.jsx) is what still holds the text if it dies with the page. */
+let leaving = false
+export function whileLeaving(fn) { leaving = true; try { return fn() } finally { leaving = false } }
+export const isLeaving = () => leaving
+
 /** Whole-document save, version-guarded: 409 means someone else got there first. */
 export async function putDoc(baseVersion, body) {
+  const text = JSON.stringify({ baseVersion, ...body })
   const r = await fetch(`${BASE}/api/data`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ baseVersion, ...body }),
+    body: text,
+    ...(leaving && text.length < 60000 ? { keepalive: true } : {}),
   })
   // A conflict hands back the document that won, so the caller can take it
   // and let the edit be saved again rather than die with it.

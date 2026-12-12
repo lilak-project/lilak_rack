@@ -2,9 +2,9 @@ import Select from 'lilak-ui/components/Select.jsx'
 import './theme.js'
 import './strings.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { RackTable, RackRow, RackTabs } from './table.jsx'
+import { RackTable, RackRow, RackTabs, RackSkeleton } from './table.jsx'
 import { RackFrame } from './frame.jsx'
-import { RackPaneStrip, RackPaneTools, paneLayout, paneStyles, useTabSpread, FULL, LEFT, colInUse, IC } from './panes.jsx'
+import { RackPaneStrip, RackPaneTools, paneLayout, paneStyles, useTabSpread, FULL, LEFT, colInUse, IC, PaneTabs } from './panes.jsx'
 import KitIcon from 'lilak-ui/icons.jsx'
 import { RackBar, useReloadKey } from './bar.jsx'
 import { RackMenu, RackRail, MenuRow, useRackMenu, useMenuGroups } from './menu.jsx'
@@ -29,10 +29,10 @@ import { RackBrowse, browseAsked } from './browse.jsx'
 import { asSorts, bumpSort, bySome, byKeys } from './sort.js'
 import {
   defineRack, isFav, withFav, caseFree, itemColumns, columnSetOf, classColumns, itemSorters, itemCells, itemSearch, itemTokens,
-  classRows, wornBy, wears, isRef, fixedTabs, itemTabId, itemScope, labelOf, useRemoteDocs, valueOf,
+  classRows, wornBy, wears, isRef, fixedTabs, firstTabId, itemTabId, itemScope, labelOf, useRemoteDocs, valueOf,
   EMPTY_CELL as D,
 } from './schema.js'
-import { PORTAL_PROJECT, PORTAL_SERVICE, PROJECT_LINKED, brandStyle, isManager, portalUser, fetchDoc, putDoc, newId, takeOpenRequest, showInCalendar, calAsk, calFilterAsk, load, save, projectKey, serviceColor } from './portal.js'
+import { PORTAL_PROJECT, PORTAL_SERVICE, PROJECT_LINKED, brandStyle, isManager, portalUser, fetchDoc, putDoc, newId, takeOpenRequest, showInCalendar, calAsk, calFilterAsk, load, save, storageFull, projectKey, serviceColor } from './portal.js'
 import { tr } from 'lilak-ui/i18n.jsx'
 import { tagKey, tagTree, tagWithin, tagRenames, useTagSources, sharedTagRows, useFavTags, renameTagEverywhere, renameTagHere, forgetTagSources, uniqueTags, useProjects, projectOfTag, saveProject, projectFolder, loadProjectFolders, openProjectFolder } from './tags.js'
 import { RackTagKind, RackNewProject } from './tagproject.jsx'
@@ -207,11 +207,12 @@ export function RackSolo({ def: declared, id }) {
     <div className="rl rl-solo" style={brandStyle()}>
       {!doc ? <p className="rl-msg">{note || tr("rk_loading")}</p>
         : gone || !rec ? <p className="rl-msg">{tr("rk_open_target_missing")}</p>
-          : <SoloLock on={SOLO_LOCKED}>
+          : <PaneTabs.Provider value={{ tabs: [{ id, label: c ? String(rec.name || id) : labelOf(def, rec) }], active: id, pick: () => {} }}>
+            <SoloLock on={SOLO_LOCKED}>
             <RackItemEditor key={`${id}:${zone}`} def={def} doc={doc} rec={rec} ctx={ctx} onSave={commit} canDelete={isManager()}
             {...(c ? { fields: c.fields, listKey: c.k, noun: c.noun, cls: c } : {})}
             onCancel={() => { if (inPane) toPage({ rackClose: { was: id } }) }} onDeleted={() => setGone(true)}
-            actions={c ? undefined : itemButtons(def, ctx, doc)} /></SoloLock>}
+            actions={c ? undefined : itemButtons(def, ctx, doc)} /></SoloLock></PaneTabs.Provider>}
       {doc && note && <div className="rl-hint rl-solo-note">{note}</div>}
     </div>
   )
@@ -236,23 +237,24 @@ function RackList({ def: declared, slots = {} }) {
   // editor read only, no +new and no delete. The server refuses the writes anyway.
   const LOCKED = !!slots.locked
   const ME = useMemo(() => portalUser()?.email || '', [])
-  // The tab a page opens on: a class that leads (`lead: true`, conference's tasks), else a lead slot, else the items'.
-  const leadClass = def.classes.find((c) => c.lead && c.tab !== false)
-  const FIRST = (leadClass && `cls:${leadClass.k}`) || (slots.tabs || []).find((t) => t.lead)?.id || itemTabId(def)
+  // The tab a page opens on (schema.js firstTabId): a class, a tab of the service's own or the calendar that leads, else the items'.
+  const FIRST = firstTabId(def, slots.tabs)
 
   const FIXED = useMemo(() => {
     const [all, ...classTabs] = fixedTabs(def)
     const slot = (t) => ({ id: t.id, kind: 'slot', label: t.label })
+    const calTab = { id: 'calendar', kind: 'calendar', label: tr("rk_tab_calendar") }
     // A class that says `lead: true` stands first of all (conference's tasks).
     const leadCls = classTabs.filter((t) => def.classes.find((c) => c.k === t.of)?.lead)
     return [
       ...leadCls,
       ...(slots.tabs || []).filter((t) => t.lead).map(slot),
+      // A month of the items, when they have dates (def.calendar) — the items again, so beside
+      // them: after them, or before when the calendar leads (`calendar.lead`).
+      ...(def.calendar?.lead ? [calTab] : []),
       // `item.listTab: false`: no every-item tab (a service whose own tab lists them, lilak_flow's folders).
       ...(def.item.listTab === false ? [] : [all]),
-      // A month of the items, when they have dates (def.calendar) — the items
-      // again, so beside them.
-      ...(def.calendar ? [{ id: 'calendar', kind: 'calendar', label: tr("rk_tab_calendar") }] : []),
+      ...(def.calendar && !def.calendar.lead ? [calTab] : []),
       ...classTabs.filter((t) => !leadCls.includes(t)),
       ...(slots.tabs || []).filter((t) => !t.lead).map(slot),
       // What was deleted, and the way back — a manager's, as deleting is.
@@ -303,6 +305,12 @@ function RackList({ def: declared, slots = {} }) {
   })
   const { tab, tabs, openTab, closeTab, rows, scope, filter, panes, split, findRef, drag } = L
   const { sort, setSort, clsSort, setClsSort, query, setQuery, note, setNote, err, setErr } = L
+  useEffect(() => {
+    const say = () => setNote(tr("rk_storage_full"))
+    if (storageFull()) say()
+    window.addEventListener('rack:storage-full', say)
+    return () => window.removeEventListener('rack:storage-full', say)
+  }, [setNote])
   const { picked, setPicked, hit, all: allPicked, some: somePicked, toggleAll, clear: clearPicked, chosen } = L
   useEffect(() => {
     if (!def.item.find) return undefined
@@ -1187,7 +1195,7 @@ function RackList({ def: declared, slots = {} }) {
                 disabled={tabAt < 0 || tabAt >= tabs.length - 1} onClick={() => L.setActive(tabs[tabAt + 1].id)}>›</button>
             </span>
             <button type="button" data-spread className={`rl-btn${spread.all ? ' on' : ''}`} disabled={!spread.all && !spread.over}
-              aria-expanded={spread.all} onClick={() => spread.setAll((a) => !a)}>{tr(spread.all ? "rk_tabs_one_row" : "rk_tabs_all")}</button>
+              aria-expanded={spread.all} title={tr(spread.all ? "rk_tabs_one_row" : "rk_tabs_all")} onClick={() => spread.setAll((a) => !a)}>{tr(spread.all ? "rk_menu_tabs_one" : "rk_menu_tabs_all")}</button>
             <button type="button" className="rl-btn" disabled={!L.opened} title={tr("rk_close_tabs_hint")} onClick={L.closeOpened}>{tr("rk_close_tabs")}</button>
             {panes.count > 0 && panes.hidden && (
               <button type="button" className="rl-btn on" title={tr("rk_show_editors", panes.count)} onClick={() => panes.setHidden(false)}>{tr("rk_hidden_editors", panes.count)}</button>
@@ -1375,7 +1383,12 @@ function RackList({ def: declared, slots = {} }) {
       <div key={c} className="rl-pane rl-epane" data-col={c} onMouseDown={() => { if (c !== FULL) panes.setCol(c) }} style={showEdit ? style : { display: 'none' }}>
         <RackPaneStrip panes={panes} col={c} name={tabName} />
         {pfind?.col === String(c) && <PaneFind again={pfind.n} onClose={() => setPfind(null)} />}
-        {etab && <SoloLock on={LOCKED}>{editorFor(etab)}</SoloLock>}
+        {etab && (
+          <PaneTabs.Provider value={{ tabs: panes.inCol(c).map((t) => ({ ...t, label: tabName?.(t) || t.label })),
+            active: etab.id, pick: (id) => panes.pick(c, id), leave: panes.leave }}>
+            <SoloLock on={LOCKED}>{editorFor(etab)}</SoloLock>
+          </PaneTabs.Provider>
+        )}
       </div>
     )
   }
@@ -1405,7 +1418,7 @@ function RackList({ def: declared, slots = {} }) {
           {showList && (<div className="rl-pane" style={ps.list}>
 
             {err && <p className="rl-msg">{err}</p>}
-            {!err && !doc && <p className="rl-msg">{tr("rk_loading")}</p>}
+            {!err && !doc && tab?.kind !== 'calendar' && (cols.length ? <RackSkeleton cols={cols} /> : <p className="rl-msg">{tr("rk_loading")}</p>)}
 
             {doc && tab?.kind === 'items' && (
               <>
@@ -1513,8 +1526,9 @@ function RackList({ def: declared, slots = {} }) {
               </RackTable>
             )}
 
-            {doc && tab?.kind === 'calendar' && (
-              <RackCalendar def={def} doc={doc} ctx={ctx} picked={picked} at={calAt} onMode={setCalMode} zone={def.zone ? zone : ''} onZone={setZone} zones={zones} onZones={setZones}
+            {/* Before the records have come the calendar is there already, its days alone, their numbers pulsing (`loading`). */}
+            {!err && tab?.kind === 'calendar' && (
+              <RackCalendar def={def} doc={doc} loading={!doc} ctx={ctx} picked={picked} at={calAt} onMode={setCalMode} zone={def.zone ? zone : ''} onZone={setZone} zones={zones} onZones={setZones}
                 // The records an editor is showing now: their bars outlined.
                 editing={new Set(panes.showing ? panes.cols.map((c) => panes.current(c)).filter((t) => t?.kind === 'item' && t.who).map((t) => t.who) : [])}
                 // The search box narrows the calendar as it does the table.

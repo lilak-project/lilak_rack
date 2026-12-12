@@ -78,7 +78,7 @@ export default {
   cf_progress_all: "Include cancelled",
   cf_progress_open: "Not done",
   cf_progress_done: "Done",
-  cf_import: "Import from authors",
+  cf_import: "Import",
   cf_import_hint: "Adds everyone in this set's authors who is not yet a participant",
   cf_import_none: "Could not read authors.",
   cf_import_nothing: "Nobody new to import.",

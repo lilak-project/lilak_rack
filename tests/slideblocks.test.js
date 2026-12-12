@@ -37,3 +37,27 @@ describe('slides follow their lines', async () => {
     expect(s.field(deckField).deckIn.pages.map((p) => [p.from, p.to])).toEqual([[1, 2], [3, 4], [5, 6]])
   })
 })
+
+import { slideH, deckSlides } from '../note/src-lilak/slides.jsx'
+import { withTags } from '../note/src-lilak/App.jsx'
+describe('a PDF note', () => {
+  it('is as tall as its PDF: a ratio of points, and the named ones as before', () => {
+    expect(slideH('1280x720')).toBe(563)
+    expect(slideH('595x842')).toBe(1415)
+    expect(slideH('16x9')).toBe(562)
+    expect(slideH('nonsense')).toBe(750)
+  })
+  it('has its text slides first, no title slide, then its pages', () => {
+    const pages = [{ from: 0 }, { from: 1 }, { from: 5 }]
+    expect(deckSlides(pages, { n: 2 })).toEqual([{ page: 1 }, { page: 2 }, { pdf: 1 }, { pdf: 2 }])
+    expect(deckSlides([{ from: 0 }], { n: 2 })).toEqual([{ pdf: 1 }, { pdf: 2 }])
+    expect(deckSlides([], { n: 1 })).toEqual([{ pdf: 1 }])
+    expect(deckSlides(pages, null)).toEqual([{ page: 0 }, { page: 1 }, { page: 2 }])
+  })
+  it('has its tags changed from the toolbox, in the body', () => {
+    expect(withTags('#a #b\n\ntext', ['a'])).toBe('#a\n\ntext')
+    expect(withTags('#a\n\ntext #c', ['c'])).toBe('text #c')
+    expect(withTags('text', ['x', 'y'])).toBe('#x #y\n\ntext')
+    expect(withTags('#a\n\ntext', ['a', 'z'])).toBe('#a #z\n\ntext')
+  })
+})

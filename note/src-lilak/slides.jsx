@@ -6,6 +6,7 @@ import { BlockType, Decoration, EditorView, GutterMarker, ViewPlugin, WidgetType
 import { Rendered } from './reading.jsx'
 import { notePicSize, cutPages, pageTexts, ruleLines, blankHeights, figureLine, figureList, tagLine, blankComments, dropComments, keepBlanks } from './marks.js'
 import { tr } from 'lilak-ui/i18n.jsx'
+import { pdfPage, pdfDoc } from './pdfdeck.js'
 
 /** A markdown note as slides (the `slide` mode).
  *
@@ -25,7 +26,15 @@ const W = 1000, PAD_Y = 40      // note.css `.nt-deck`
  *  `4x3` and not `4:3`: it is written in the front matter, where YAML reads
  *  4:3 as a number. */
 export const RATIOS = [['4x3', '4:3', 750], ['16x9', '16:9', 562], ['1x1', '1:1', 1000]]
-export const slideH = (ratio) => (RATIOS.find((r) => r[0] === ratio) || RATIOS[0])[2]
+/** A PDF note's ratio is its first page's size (`1280x720`, pdfdeck.js pdfRatio). */
+export const slideH = (ratio) => {
+  const r = RATIOS.find((x) => x[0] === ratio)
+  if (r) return r[2]
+  const m = /^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/.exec(String(ratio || ''))
+  return m && +m[1] > 0 && +m[2] > 0 ? Math.round(W * m[2] / m[1]) : RATIOS[0][2]
+}
+/** The `@page` name of a ratio: a PDF's (`1280x720`) is a name of its own. */
+const pageName = (ratio) => `nt-deck-${(RATIOS.find((r) => r[0] === ratio) || [String(ratio || RATIOS[0][0]).replace(/[^\w]/g, '_')])[0]}`
 
 /** What was drawn, as blocks that can start a slide: a list goes item by item,
  *  and anything written over several lines goes line by line — a run of
@@ -222,10 +231,13 @@ class Cut extends WidgetType {
   // that was there — only a slide just made opens with the line drawn across.
   // `gone`: when the slide after it was merged into the one before (Date.now()):
   // the cut stays a moment and closes, its line taken away, then is dropped.
-  constructor(gap, end = false, born = 0, gone = 0) { super(); this.gap = gap; this.end = end; this.born = born; this.gone = gone }
-  eq(other) { return other.gap === this.gap && other.end === this.end && other.gone === this.gone }
+  // `head`: above a PDF note's first slide, which has no title slide before it —
+  // the slide's top margin, with no line drawn (note.css nt-deck-head).
+  constructor(gap, end = false, born = 0, gone = 0, head = false) { super(); this.gap = gap; this.end = end; this.born = born; this.gone = gone; this.head = head }
+  eq(other) { return other.gap === this.gap && other.end === this.end && other.gone === this.gone && other.head === this.head }
   toDOM(view) {
     const box = cutBox(this.gap, this.end)
+    if (this.head) box.classList.add('nt-deck-head')
     if (this.born && Date.now() - this.born < 700) box.classList.add('nt-cut-new')
     if (this.gone) {        // drawn anew rather than kept: it still closes, from a bare band
       box.classList.add('nt-cut-gone')
@@ -240,7 +252,7 @@ class Cut extends WidgetType {
   }
   // The white under a slide changed: the same box, its gap eased to the new one (note.css).
   updateDOM(dom, view) {
-    if (dom.classList.contains('nt-deck-end') !== this.end) return false
+    if (dom.classList.contains('nt-deck-end') !== this.end || dom.classList.contains('nt-deck-head') !== this.head) return false
     if (this.gone) {
       // Closes from the height it has now (note.css nt-cut-close); then it goes.
       dom.classList.remove('nt-cut-new')
@@ -268,6 +280,25 @@ class Num extends GutterMarker {
   eq(other) { return other.n === this.n }
   toDOM() { return document.createTextNode(String(this.n)) }
 }
+
+/** A page of a PDF note, as a slide in the editor: the page the slide's size
+ *  (fitted to the pane, --nt-k), and the band under it as under a text slide. */
+class PdfSlide extends WidgetType {
+  constructor(src, k, n, h) { super(); this.src = src; this.k = k; this.n = n; this.h = h }
+  eq(o) { return o.src === this.src && o.k === this.k && o.n === this.n && o.h === this.h }
+  toDOM() {
+    const box = document.createElement('div')
+    box.className = 'nt-pdf-slide'
+    box.dataset.slide = String(this.n)
+    box.append(pdfPage(this.src, this.k), cutBox(0, true))
+    return box
+  }
+  get estimatedHeight() { return this.h * deckK + 12 }
+  // A press on a page puts the caret at the end of the text, the last line
+  // before the pages: what is typed then goes on the text's slides.
+  ignoreEvent() { return false }
+}
+export const isPdfSlide = (w) => w instanceof PdfSlide
 
 /** The dividing line, carried on across the number column. */
 class Band extends GutterMarker {
@@ -311,6 +342,19 @@ function hideRules(state) {
   return { rules: Decoration.set(marks, true), atomic: Decoration.set(atomic) }
 }
 
+/** A PDF note's tag lines (and the blanks under them): not on any slide — the
+ *  toolbox shows and edits them. Hidden, and the caret steps over them. */
+const TAGS = Decoration.replace({ block: true })
+function hideTags(state, on) {
+  const { doc } = state
+  if (!on || !tagLine(doc.line(1).text)) return Decoration.none
+  // The last line is always left: with nothing but tags it is where words are typed.
+  if (doc.lines < 2) return Decoration.none
+  let end = 1
+  while (end < doc.lines - 1 && (tagLine(doc.line(end + 1).text) || !doc.line(end + 1).text.trim())) end += 1
+  return Decoration.set([TAGS.range(0, doc.line(end + 1).from - 1)])
+}
+
 const SPACE = {
   gap: Decoration.line({ class: 'nt-deck-gap' }),
   line: Decoration.line({ class: 'nt-deck-line' }),
@@ -338,18 +382,24 @@ function spaceLines(state, pages) {
   return Decoration.set(marks, true)
 }
 
-function drawDeck(state, { pages, title, cover }, gaps, was = null, gone = null) {
+function drawDeck(state, { pages, title, cover, pdf, h }, gaps, was = null, gone = null) {
   const gap = (i) => gaps?.[i] ?? gapBefore(pages, i)
-  const marks = [Decoration.widget({ widget: new Cover(title, cover), block: true, side: -2 }).range(0)]
+  // A PDF note has no title slide: its text's slides come first, then the PDF's pages.
+  const marks = pdf ? [] : [Decoration.widget({ widget: new Cover(title, cover), block: true, side: -2 }).range(0)]
   const nums = []
   pages.slice(1).forEach((p, i) => {
     if (p.from > state.doc.lines) return
     const at = state.doc.line(p.from).from
     // A slide that was not there before this cut (`was`, the starts it had): new.
     const born = was && !was.has(p.from) ? Date.now() : 0
-    marks.push(Decoration.widget({ widget: new Cut(gap(i + 1), false, born), block: true, side: -1 }).range(at))
-    nums.push(new Num(i + 2).range(at))
+    marks.push(Decoration.widget({ widget: new Cut(gap(i + 1), false, born, 0, !!pdf && i === 0), block: true, side: -1 }).range(at))
+    nums.push(new Num(i + (pdf ? 1 : 2)).range(at))
   })
+  // side 3 on: after the last text slide's band, in order.
+  const T = Math.max(0, pages.length - 1)
+  for (let k = 1; k <= (pdf?.n || 0); k++) {
+    marks.push(Decoration.widget({ widget: new PdfSlide(pdf.src, k, T + k, h), block: true, side: 2 + k }).range(state.doc.length))
+  }
   // The last slide ends as the others do: its empty rest and the band — and
   // nothing after it, no next slide's top margin: the note ends on the band.
   // side 2: after a picture on the last line (its block, side 1), not between it and its line.
@@ -422,13 +472,15 @@ export const deckField = StateField.define({
       if (v.deckIn) next = { ...next, ...drawDeck(tr.state, next.deckIn, next.gaps, null, gone) }
     }
     return next !== v || tr.docChanged || tr.selection
-      ? { ...next, ...hideRules(tr.state), space: spaceLines(tr.state, next.pages) } : next
+      ? { ...next, ...hideRules(tr.state), space: spaceLines(tr.state, next.pages), tags: hideTags(tr.state, !!next.deckIn?.pdf) } : next
   },
   provide: (f) => [
     EditorView.decorations.from(f, (v) => v.deco),
     EditorView.decorations.from(f, (v) => v.rules),
     EditorView.decorations.from(f, (v) => v.space),
+    EditorView.decorations.from(f, (v) => v.tags || Decoration.none),
     EditorView.atomicRanges.of((view) => view.state.field(f).atomic),
+    EditorView.atomicRanges.of((view) => view.state.field(f).tags || Decoration.none),
   ],
 })
 
@@ -441,7 +493,7 @@ export const deckField = StateField.define({
  *  slides are CUT is still the renderer's: that is where the show cuts them. */
 const textTop = (b) => (Array.isArray(b.type) ? (b.type.find((x) => x.type === BlockType.Text) || b).top : b.top)
 const textBottom = (b) => (Array.isArray(b.type)
-  ? Math.max(...b.type.filter((x) => !(x.widget instanceof Cut)).map((x) => x.bottom)) : b.bottom)
+  ? Math.max(...b.type.filter((x) => !(x.widget instanceof Cut || x.widget instanceof PdfSlide)).map((x) => x.bottom)) : b.bottom)
 export const deckFit = ViewPlugin.fromClass(class {
   constructor(view) { this.ask(view) }
   update(u) {
@@ -538,7 +590,8 @@ export const deckGutter = (config) => gutter({
   ...config,
   class: 'cm-lineNumbers',
   markers: (view) => view.state.field(deckField).nums,
-  widgetMarker: (view, widget) => (widget instanceof Cover ? new Num(1) : widget instanceof Cut ? new Band(widget.gap, widget.end) : null),
+  widgetMarker: (view, widget) => (widget instanceof Cover ? new Num(1) : widget instanceof PdfSlide ? new Num(widget.n)
+    : widget instanceof Cut && !widget.head ? new Band(widget.gap, widget.end) : null),
   initialSpacer: () => new Num(99),
 })
 
@@ -556,13 +609,36 @@ function CoverText({ cover }) {
   </>)
 }
 
-export function SlideShow({ title, cover, body, pages, h, start, onClose }) {
+/** A PDF page drawn into a slide box (the show, the paper). */
+function PdfPageView({ src, k, eager = false, onReady }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const el = pdfPage(src, k, eager)
+    ref.current.replaceChildren(el)
+    el.ready.then(() => onReady?.())
+    return () => el.remove()
+  }, [src, k])   // eslint-disable-line react-hooks/exhaustive-deps
+  return <div ref={ref} className="nt-pdf-host" />
+}
+
+/** The slides as a list: the title slide (none in a PDF note), the text's, then the PDF's
+ *  pages — `{text, page}` for a text slide (its index in `pages`), `{pdf: k}` for a PDF page. */
+export const deckSlides = (pages, pdf) => {
+  const text = pages.map((_, i) => ({ page: i })).slice(pdf ? 1 : 0)
+  const out = pdf ? text : (text.length ? text : [{ page: 0 }])
+  for (let k = 1; k <= (pdf?.n || 0); k++) out.push({ pdf: k })
+  return out
+}
+
+export function SlideShow({ title, cover, body, pages, h, start, onClose, pdf = null }) {
   const slides = useMemo(() => pageTexts(keepBlanks(dropComments(body)), pages), [body, pages])
-  const total = Math.max(slides.length, 1)
+  const list = deckSlides(pages, pdf)
+  const total = Math.max(list.length, 1)
   const fit = () => Math.min(window.innerWidth / W, window.innerHeight / h)
   const [at, setAt] = useState(start)
   const [k, setK] = useState(fit)
-  const before = useMemo(() => figureList(body).filter((f) => f.line < (pages[at]?.from ?? 0)).length, [body, pages, at])
+  const one = list[at] || { page: 0 }
+  const before = useMemo(() => figureList(body).filter((f) => f.line < (pages[one.page]?.from ?? 0)).length, [body, pages, one.page])
   const last = useRef(0)
   last.current = total - 1
   const move = (by) => setAt((n) => Math.max(0, Math.min(last.current, n + by)))
@@ -599,9 +675,9 @@ export function SlideShow({ title, cover, body, pages, h, start, onClose }) {
   return createPortal(
     <div className="nt-show" style={{ '--nt-deck-h': `${h}px` }} onClick={(e) => { if (!e.target.closest('a')) move(-1) }}
       onContextMenu={(e) => { e.preventDefault(); move(1) }}>
-      <div key={at} className={`nt-deck nt-deck-page${at ? '' : ' nt-deck-cover'}`} style={page}>
-        {at ? null : <><h1>{title}</h1><CoverText cover={cover} /></>}
-        {at ? <Rendered figures={before}>{slides[at] || ''}</Rendered> : null}
+      <div key={at} className={`nt-deck nt-deck-page${one.pdf ? ' nt-deck-pdf' : one.page ? '' : ' nt-deck-cover'}`} style={page}>
+        {one.pdf ? <PdfPageView src={pdf.src} k={one.pdf} /> : one.page ? <Rendered figures={before}>{slides[one.page] || ''}</Rendered>
+          : <><h1>{title}</h1><CoverText cover={cover} /></>}
         <span className="nt-deck-no">{at + 1} / {total}</span>
       </div>
       <button type="button" className="nt-show-x" aria-label={tr('nt_show_exit')} title={tr('nt_show_exit')}
@@ -616,23 +692,30 @@ export function SlideShow({ title, cover, body, pages, h, start, onClose }) {
 /** The deck for the print page: cut exactly as the show cuts it, one slide to
  *  a sheet of paper the slide's own size (`size` below, in the page's px, so
  *  the PDF is the show and not an A4 with a picture of it). */
-export function SlidePrint({ title, cover, body, ratio, only }) {
+export function SlidePrint({ title, cover, body, ratio, only, pdf = null }) {
   const h = slideH(ratio)
   const [pages, setPages] = useState(null)
   const slides = useMemo(() => (pages ? pageTexts(keepBlanks(dropComments(body)), pages) : []), [body, pages])
   const figs = useMemo(() => figureList(body), [body])
-  const name = `nt-deck-${(RATIOS.find((r) => r[0] === ratio) || RATIOS[0])[0]}`
+  const name = pageName(ratio)
+  // A PDF note: how many pages its PDF has, asked once.
+  const [n, setN] = useState(null)
+  useEffect(() => {
+    if (pdf) pdfDoc(pdf).then((d) => setN(d.numPages), () => setN(0))
+  }, [pdf])
+  const list = pages && (!pdf || n != null) ? deckSlides(pages, pdf ? { src: pdf, n } : null) : []
   return (
     <section className="nt-deck-print" style={{ '--nt-deck-h': `${h}px`, page: name }}>
       {/* Named for a print that mixes notes; Safari knows no named pages and
           takes the plain `@page` alone, so a print of decks alone sets that too. */}
       <style>{`@page ${name} { size: ${W}px ${h}px; margin: 0; }${only ? ` @page { size: ${W}px ${h}px; margin: 0; }` : ''}`}</style>
       <DeckMeasure body={body} h={h} onPages={setPages} />
-      {slides.map((text, at) => (
-        <div key={at} className={`nt-deck nt-deck-sheet${at ? '' : ' nt-deck-cover'}`}>
-          {at ? null : <><h1>{title}</h1><CoverText cover={cover} /></>}
-          {at ? <Rendered figures={figs.filter((f) => f.line < (pages[at]?.from ?? 0)).length}>{text}</Rendered> : null}
-          <span className="nt-deck-no">{at + 1} / {slides.length}</span>
+      {list.map((one, at) => (
+        <div key={at} className={`nt-deck nt-deck-sheet${one.pdf ? ' nt-deck-pdf' : one.page ? '' : ' nt-deck-cover'}`}>
+          {one.pdf ? <PdfPageView src={pdf} k={one.pdf} eager />
+            : one.page ? <Rendered figures={figs.filter((f) => f.line < (pages[one.page]?.from ?? 0)).length}>{slides[one.page]}</Rendered>
+              : <><h1>{title}</h1><CoverText cover={cover} /></>}
+          <span className="nt-deck-no">{at + 1} / {list.length}</span>
         </div>
       ))}
     </section>

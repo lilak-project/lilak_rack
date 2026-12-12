@@ -78,7 +78,7 @@ export default {
   cf_progress_all: "취소·불참도",
   cf_progress_open: "아직",
   cf_progress_done: "끝남",
-  cf_import: "authors에서 불러오기",
+  cf_import: "불러오기",
   cf_import_hint: "이 세트의 authors에 있고 아직 참가자가 아닌 사람을 모두 더합니다",
   cf_import_none: "authors를 읽을 수 없습니다.",
   cf_import_nothing: "새로 불러올 사람이 없습니다.",

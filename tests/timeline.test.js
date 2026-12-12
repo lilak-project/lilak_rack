@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { hourOf, clockOf, talkOf, hoursFor, hourFor, scaleFor, litOf, litDays, packColumns, laneBars, levelOf, movesOf, shifted, stretched, nowIn, whenOf } from '../racklist/timeline.jsx'
+import { describe, it, expect, vi } from 'vitest'
+import { hourOf, clockOf, talkOf, hoursFor, hourFor, scaleFor, litOf, litDays, packColumns, laneBars, levelOf, movesOf, shifted, stretched, nowIn, whenOf, lastOnly } from '../racklist/timeline.jsx'
 
 const clock = { start: 'startTime', end: 'endTime', mark: 'talkTime' }
 const ev = (o) => ({ s: '2026-11-30', e: '2026-11-30', r: {}, ...o })
@@ -134,5 +134,21 @@ describe('moving on the timeline', () => {
     expect(nowIn('America/Chicago', at)).toEqual({ day: '2026-11-29', hour: 10.5 })
     // A zone the browser does not know: its own clock, not an error that takes the screen down.
     expect(nowIn('Mars/Olympus_Mons', at)).toEqual(nowIn('', at))
+  })
+})
+
+describe('a width still changing', () => {
+  it('is followed once, when it has stopped (the sidebar sliding open is a new width every frame)', () => {
+    vi.useFakeTimers()
+    const run = vi.fn()
+    const later = lastOnly(run, 120)
+    for (let i = 0; i < 20; i++) { later(i); vi.advanceTimersByTime(16) }      // twenty frames
+    expect(run).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(120)
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(run).toHaveBeenCalledWith(19)
+    later(); later.stop(); vi.advanceTimersByTime(500)
+    expect(run).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
   })
 })

@@ -5,7 +5,7 @@ import { RackField } from './fields.jsx'
 import { typeOf } from './types.jsx'
 import { ctxFor, labelOf, wornBy, valueOf, favField, isFav, withFav } from './schema.js'
 import { useRackKeys } from './hooks.js'
-import { newId, openInService, PORTAL_SERVICE } from './portal.js'
+import { newId, openInService, PORTAL_SERVICE, PORTAL_BASE, load, save as keep, whileLeaving } from './portal.js'
 import { useProjects, projectWears } from './tags.js'
 import { tr } from 'lilak-ui/i18n.jsx'
 import { chainKey, flowFor, flowSteps, withFlow } from './chain.js'
@@ -138,9 +138,13 @@ export function RackItemEditor({
   const same_ = (a, b) => JSON.stringify(a) === JSON.stringify(b)
   // The record changed in the document (a save landed, someone else saved):
   // take it — unless you are in the middle of changing it, which wins.
+  // Asked of the form as it will be, not as this render saw it: a field that fills itself in
+  // as it mounts (reports' plan picked for the same trip) patches the form in its own effect,
+  // which runs BEFORE this one — a plain setF(rec) here threw that patch away.
   useEffect(() => {
-    if (same_(fRef.current, saved.current)) setF(rec || fresh)
-    saved.current = same_(fRef.current, saved.current) ? (rec || fresh) : saved.current
+    const was = saved.current
+    setF((st) => (same_(st, was) ? (rec || fresh) : st))
+    saved.current = same_(fRef.current, was) ? (rec || fresh) : was
   }, [rec, fresh])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const tidy = (r) => {
@@ -162,7 +166,7 @@ export function RackItemEditor({
   // itself that is looked for, not an id every one of them would share.
   const same = (x) => (rec?.id ? x.id === rec.id : x === rec)
 
-  // ⌘S saves and stays; leaving is ⌘X's.
+  // ⌘S saves and stays; leaving is ⌥W's.
   useRackKeys({ onSave: () => (draft ? create() : save(false)) })
 
   // `item.autoCreate`: no 등록 — a draft becomes a record by itself once anything
@@ -228,9 +232,11 @@ export function RackItemEditor({
     Object.assign(patch, own.onSave?.(r, base, { ...doc, ...patch }) || {})
     if (await onSave(patch, auto ? tr('rk_autosaved', what, label) : tr('rk_saved_one', what, label))) {
       saved.current = snap
+      if (same_(fRef.current, snap)) dropDraft()
       onRenamed?.(r)
       return true
     }
+    holdDraft.current?.()
     return false
   }
 
@@ -251,8 +257,44 @@ export function RackItemEditor({
     return () => clearTimeout(t)
   }, [f, typed])   // eslint-disable-line react-hooks/exhaustive-deps
   const flush = useRef(null)
-  flush.current = () => { if (!draft && !why && !same_(fRef.current, saved.current)) save(true) }
+  flush.current = () => {
+    if (!draft && !why && !same_(fRef.current, saved.current)) save(true)
+    else if (typed && !made.current) create()
+  }
   useEffect(() => () => flush.current?.(), [])
+  // #36: the page can go without this editor ever being taken down — the portal drops a
+  // service's frame when you open another, the browser tab is closed or hidden — and the
+  // cleanup above never runs. So the page going away (or out of sight) saves too, its
+  // request kept alive past the page (portal.js whileLeaving), and what is typed waits in
+  // the browser as a draft until a save of it lands.
+  useEffect(() => {
+    const go = () => { holdDraft.current?.(); whileLeaving(() => flush.current?.()) }
+    const hid = () => { if (document.visibilityState === 'hidden') go() }
+    window.addEventListener('pagehide', go)
+    document.addEventListener('visibilitychange', hid)
+    return () => { window.removeEventListener('pagehide', go); document.removeEventListener('visibilitychange', hid) }
+  }, [])
+  // The draft: { f: the form, base: the record's updatedAt it was typed over }. Kept when
+  // the page goes with changes unsaved and when a save fails; gone once nothing is unsaved.
+  // Opened again, it comes back only over the same record it was typed on — a record saved
+  // since (that save itself, landed after all, or someone else's) wins, and the draft goes.
+  const draftKey = !draft && rec?.id ? `rk:draft:${PORTAL_BASE}:${key}:${rec.id}` : null
+  const holdDraft = useRef(null)
+  holdDraft.current = () => {
+    if (draftKey && !same_(fRef.current, saved.current)) keep(draftKey, { f: fRef.current, base: rec?.updatedAt || '' })
+  }
+  const dropDraft = () => { try { if (draftKey) localStorage.removeItem(draftKey) } catch { /* no storage */ } }
+  useEffect(() => {
+    const d = draftKey && load(draftKey, null)
+    if (!d?.f) return
+    const bare = (x) => JSON.stringify({ ...x, updatedAt: 0 })
+    if (d.base !== (rec.updatedAt || '') || bare(d.f) === bare(rec)) { dropDraft(); return }
+    setF(d.f)
+  }, [draftKey])   // eslint-disable-line react-hooks/exhaustive-deps
+  // Back to what is stored (a save landed, a revert): no draft. Not on opening — a draft
+  // just brought back is not yet in the form when this first runs.
+  const wasDirty = useRef(false)
+  useEffect(() => { if (wasDirty.current && !dirty) dropDraft(); wasDirty.current = dirty }, [dirty])   // eslint-disable-line react-hooks/exhaustive-deps
   // Closing saves first, by this button or the tab's ×. A save that fails, or
   // a record that fails its checks, keeps the form open: what was typed is not
   // lost, and the bar or the foot of the page says why.

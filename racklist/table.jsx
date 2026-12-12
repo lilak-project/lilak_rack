@@ -149,6 +149,24 @@ export function RackRow({ cols, cell, tone = {}, paint = {}, className, onClick,
   )
 }
 
+/** The table before its rows are in: the head and the columns as they will be,
+ *  and grey bars where the rows go, coming in one after another — in the
+ *  columns of words only: no box where a checkbox or a star will stand. */
+export function RackSkeleton({ cols, rows = 14 }) {
+  const bar = Object.fromEntries(cols.filter((c) => !['chk', 'num', 'fav'].includes(c.k)).map((c) => [c.k, <i className="rl-skel-bar" />]))
+  return (
+    <div className="rl-skel" aria-busy="true" aria-label={tr("rk_loading")}>
+      <RackTable cols={cols}>
+        {Array.from({ length: rows }, (_, i) => (
+          <div key={i} className="rl-skel-row" style={{ '--i': i }}>
+            <RackRow cols={cols} cell={bar} />
+          </div>
+        ))}
+      </RackTable>
+    </div>
+  )
+}
+
 /** A strip of tabs. `fixed` are the ones that are always there (no ×); the rest
  *  carry one, and wear a different colour so you can tell before you look. */
 export function RackTabs({ tabs, active, onPick, onClose, fixed = [], opened = false }) {

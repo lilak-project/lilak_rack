@@ -15,6 +15,9 @@ that one project and a few minutes (lilak_portal_auth.delegate), never the perso
                — only if the record is still its `snapshot`
   file_delete  POST note/api/files/unused/delete {files: [{note: noteId, name}]} — the note service moves
                to notes/.bin/files/<date>/ only those still unused then (nothing is erased)
+  note, mode todo_done  one open `- [ ] <todo>` line of note `match.id` ticked through the note's own
+            PUT /api/todos (which stamps `✓ <day>`): the line must be there once, word for word (a due
+            `» day` or `#system` tail included); already ticked → checked, missing or twice → refused
   tags      each of `items` [{service, project, id, title, add}]: a rack record's `tags` grow
             (records/update), a note's first-line tag line grows (or one is put first);
             the person may leave items out (`pick`, their indices)
@@ -44,6 +47,10 @@ GMAIL = "https://mail.google.com/mail/u/0/"
 
 class Refused(Exception):
     """What the service said, or why nothing was sent."""
+
+
+class AlreadyDone(Refused):
+    """A todo_done whose line is ticked already: nothing to do, the candidate is closed as checked."""
 
 
 def tz(k: str) -> str:
@@ -112,7 +119,7 @@ def movable(c: dict) -> bool:
     """Its place may be chosen before a yes: something new (not a change to, or deletion of, a record
     that is where it is), still open."""
     return c.get("status", "waiting") in ("waiting", "held") and c.get("target") in ("activity", "note", "job") \
-        and c.get("mode") not in ("update", "checked")
+        and c.get("mode") not in ("update", "checked", "todo_done")
 
 
 # The Authorization of the request being served (set for every request in main.py): whose
@@ -271,6 +278,8 @@ def blocked(c: dict) -> str:
         return "" if c.get("files") else "옮길 파일이 없습니다"
     if t == "tags":
         return "" if any(it["add"] for it in tag_items(c)) else "붙일 태그가 없습니다"
+    if c.get("mode") == "todo_done":
+        return "" if (c.get("match") or {}).get("id") and str(c.get("todo") or "").strip() else "체크할 노트와 할 일 줄이 필요합니다"
     if t == "job":
         return "" if c.get("recipe") and c.get("jobProject") and jobs_params(c) is not None \
             else "잡에는 recipe, project, 그리고 JSON으로 된 params가 필요합니다"
@@ -326,7 +335,8 @@ def trash(c: dict, auth: str) -> dict:
                    {"files": [{"note": note, "name": str(f.get("name") or "")} for f in c.get("files") or []]})
         n = len(got.get("deleted") or [])
         if not n:
-            raise Refused("그사이 모두 노트에서 쓰이게 되었거나 없어져 옮기지 않았습니다.")
+            raise Refused("옮기지 않았습니다: 이 파일들은 이제 쓰지 않는 파일이 아닙니다. 노트가 쓰고 있거나(휴지통에 있는 "
+                          "노트도 되살릴 수 있어 쓰는 것으로 봅니다) 파일이 없어졌습니다. 이 후보는 버림으로 닫아 주세요.")
         return {"svc": svc, "proj": proj, "id": note, "label": f".bin 으로 {n}개"}
     if c.get("target") == "record_delete":
         key, rid = str(c["key"]), str(c["recordId"])
@@ -380,11 +390,63 @@ def add_tags(c: dict, auth: str, pick=None) -> dict:
             "done": done, "failed": failed}
 
 
+# A note's checkbox line, as note's TODO_RE reads it; its done and due marks as DONE_RE and DUE_RE.
+_BOX = re.compile(r"^\s*[-*]\s+\[([ xX])\]\s(.*)$")
+_DONE = re.compile(r"\s*[✓✅]\s*\d{4}-\d{1,2}-\d{1,2}")
+_DUE = re.compile(r"\s*(?:»|📅|>>)\s*\d{4}-\d{1,2}-\d{1,2}")
+
+
+def todo_place(body: str, todo: str) -> int:
+    """The one line of `body` that is `- [ ] <todo>` word for word (its index). AlreadyDone when it is
+    only there ticked (`- [x] <todo>`, a `✓ day` after it); Refused when it is not there or twice."""
+    want = str(todo or "").strip()
+    open_, done = [], []
+    for i, ln in enumerate(str(body or "").splitlines()):
+        m = _BOX.match(ln)
+        if not m:
+            continue
+        if m.group(1) == " " and m.group(2).rstrip() == want:
+            open_.append(i)
+        elif m.group(1) != " " and _DONE.sub("", m.group(2)).rstrip() == want:
+            done.append(i)
+    if len(open_) == 1:
+        return open_[0]
+    if len(open_) > 1:
+        raise Refused(f"노트에 같은 할 일 줄이 {len(open_)}개 있어 어느 것인지 정할 수 없습니다. 노트에서 직접 체크해 주세요.")
+    if done:
+        raise AlreadyDone("이미 체크된 할 일입니다.")
+    raise Refused("그 할 일 줄이 노트에 없습니다(글이 바뀌었거나 지워졌습니다). 노트에서 확인해 주세요.")
+
+
+def todo_done(c: dict, auth: str) -> dict:
+    """Tick the candidate's todo line through note's own PUT /api/todos, which checks the line is still
+    what was read and stamps the day; a line moved by an edit in between is read again, once."""
+    svc, proj = where(c)
+    nid = str(c["match"]["id"])
+    for again in (False, True):
+        try:
+            n = call(auth, "GET", _note_path(proj, nid))
+        except Refused:
+            raise Refused("그 노트가 이제 없습니다") from None
+        i = todo_place(n.get("body"), c.get("todo"))
+        try:
+            call(auth, "PUT", f"/pp/note/{proj}/api/todos",
+                 {"id": nid, "line": i, "done": True, "text": _DUE.sub("", str(c["todo"])).strip()})
+        except Refused:
+            if again:
+                raise
+            continue                       # the note moved on between the read and the tick: read it again
+        return {"svc": svc, "proj": proj, "id": nid, "label": "할 일 체크"}
+    raise Refused("노트가 계속 바뀌어 체크하지 못했습니다")
+
+
 def approve(c: dict, auth: str, pick=None) -> dict:
     """Make it where it goes; the `made` the candidate is saved with."""
     why = blocked(c)
     if why:
         raise Refused(why)
+    if c.get("mode") == "todo_done":
+        return todo_done(c, auth)
     if c.get("target") in DELETES:
         return trash(c, auth)
     if c.get("target") == "tags":
@@ -436,12 +498,14 @@ def actions(c: dict) -> list:
         return ["check", *(hold if c.get("sender") else [])]
     if c.get("target") in DELETES:
         return ["trash", *hold, "discard"]    # a word that says it deletes, not "approve"
+    if c.get("mode") == "todo_done":
+        return ["done", *hold, "discard"]     # ticks a line, makes nothing
     return ["update" if c.get("mode") == "update" else "approve", *hold, "discard"]
 
 
 def card(c: dict) -> dict:
     """One candidate as anything that shows the inbox draws it: no field it must know."""
-    out = {"id": c.get("id"), "kind": c.get("target"), "title": title(c), "mode": c.get("mode") or "",
+    out = {"id": c.get("id"), "kind": "todo_done" if c.get("mode") == "todo_done" else c.get("target"), "title": title(c), "mode": c.get("mode") or "",
            "status": c.get("status", "waiting"), "from": c.get("from") or "", "date": c.get("date") or "",
            "subject": c.get("subject") or "", "remark": c.get("remark") or "", "actions": actions(c),
            "blocked": blocked(c) if c.get("status", "waiting") in ("waiting", "held") and c.get("mode") != "checked" else "",
@@ -477,7 +541,16 @@ def detail(c: dict, auth: str, mail: str) -> list:
     """What opening a candidate shows, as sections: {k, text} (mono text) or {k, rows: [[field, old, new]]}."""
     out = []
     try:
-        if c.get("target") == "note_delete":
+        if c.get("mode") == "todo_done":
+            todo = str(c.get("todo") or "").strip()
+            after = f"- [x] {_DUE.sub('', todo).strip()}{''.join(_DUE.findall(todo))} ✓ {date.today().isoformat()}"
+            out.append({"k": "change", "title": str(c.get("title") or (c.get("match") or {}).get("id") or ""),
+                        "rows": [["todo", f"- [ ] {todo}", after]]})
+            try:
+                todo_place(call(auth, "GET", _note_path(where(c)[1], str(c["match"]["id"]))).get("body"), todo)
+            except AlreadyDone as e:
+                out.append({"k": "remark", "text": str(e)})
+        elif c.get("target") == "note_delete":
             out.append({"k": "deletes", "title": str(c.get("title") or ""), "text": str(c.get("excerpt") or "").strip() or "—"})
         elif c.get("target") == "file_delete":
             out.append({"k": "moves", "title": f"{where(c)[1]} · {c.get('noteId') or 'files/'}",

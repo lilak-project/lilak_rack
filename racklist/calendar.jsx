@@ -25,7 +25,9 @@ const EDIT_ZONES = 'edit:zones'
  *     mark: 'talkDate',                       // its one day that matters most
  *     outline: { start: 'tripStart', end: 'tripEnd' },   // the days around it
  *     groups: [{ label, color, match: (rec) => bool }],  // colours, and the legend
- *     label: (rec, text, { time }) => string, // text(k) is field k as the table says it; time: false leaves the time out
+ *     label: (rec, text) => string,           // text(k) is field k as the table says it
+ *     at: (rec) => 'HH:MM',                   // the time of day the month writes small before the name
+ *     lead: true,                             // the calendar's tab stands before the items' and a page opens on it
  *     time: 'startTime',                      // or (rec) => 'HH:MM': a day's order in a group
  *     clock: { start: 'startTime', end: 'endTime', mark: 'talkTime' },   // the Timeline's hours
  *     inner: (rec) => bool,                   // part of a larger record: shown while the legend's 하위 목록
@@ -45,10 +47,6 @@ const EDIT_ZONES = 'edit:zones'
  * each day above, what has no time under them, another calendar's items and a
  * note's to-dos at the foot.
  *
- * The MWD mode is the month's stack with Monday to Friday only. A record wholly
- * on a weekend is not drawn there; one running over a weekend is cut as at a
- * week's end.
- *
  *   left-click a bar        picks it (as in the table)
  *   right-click a bar       opens it in the editor
  *   hover half a second     what the editor shows, in a small box
@@ -66,12 +64,11 @@ const diff = (a, b) => Math.round((parse(b) - parse(a)) / 86400000)
 const min = (...xs) => xs.filter(Boolean).sort()[0]
 const max = (...xs) => xs.filter(Boolean).sort().at(-1)
 const sunday = (s) => addDays(s, -parse(s).getDay())
-const monday = (s) => addDays(s, -((parse(s).getDay() + 6) % 7))
 const monthOf = (s) => s.slice(0, 7)
 /** The Thursday of the week a row is in; a week belongs to its Thursday's month. */
-const thursdayOf = (s, week) => (week ? addDays(monday(s), 3) : addDays(sunday(s), 4))
-/** The day that names its month: the 1st — or, with no weekends drawn, the Monday after a 1st on one. */
-export const opensMonth = (s, noWeekend) => s.slice(8) === '01' || (noWeekend && parse(s).getDay() === 1 && Number(s.slice(8)) <= 3)
+const thursdayOf = (s) => addDays(sunday(s), 4)
+/** The day that names its month: the 1st. */
+export const opensMonth = (s) => s.slice(8) === '01'
 /** What moves down a lane to give a bar one more, in a week of `total` lanes: what is
  *  under it, and what is under that — null if that runs out of lanes or meets anything but a todo. */
 export const toShove = (placed, s, total) => {
@@ -195,8 +192,8 @@ const widthOf = (t) => {
   return widths.get(key)
 }
 const textW = (t) => widthOf(t || '') + 14 + 16
-// The room the marks before a name take: its box, ↻ or the handed-in file, then the camera.
-const markW = (s) => (typeof s.ev.ext?.done === 'boolean' || s.ev.occ || s.p.key === 'submit' ? 16 : 0) + (s.ev.online && s.p.key !== 'submit' ? 16 : 0)
+// The room the marks before a name take: its time of day, its box, ↻ or the handed-in file, then the camera.
+const markW = (s) => (s.ev.at ? widthOf(s.ev.at) : 0) + (typeof s.ev.ext?.done === 'boolean' || s.ev.occ || s.p.key === 'submit' ? 16 : 0) + (s.ev.online && s.p.key !== 'submit' ? 16 : 0)
 const arranged = new Map()
 // Where a name may wrap, as the browser does it: at its spaces, and between any two Hangul syllables.
 export const wrapPieces = (t) => (t || '').match(/[가-힣]|[^가-힣\s]+\s*|\s+/g) || []
@@ -221,22 +218,21 @@ const linesOf = (t, w, mark) => {
 const kept = () => { try { return (window.top.__rackCal ||= {}) } catch { return (window.__rackCal ||= {}) } }
 const reloaded = () => performance.getEntriesByType?.('navigation')[0]?.type === 'reload'
 
-export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zone, onZone, zones, onZones, onPick, onOpen, onNew, onResize, onCopy, onOccurrence, onMode, at }) {
+export function RackCalendar({ def, doc, loading, items, query, ctx, picked, editing, zone, onZone, zones, onZones, onPick, onOpen, onNew, onResize, onCopy, onOccurrence, onMode, at }) {
   const cal = def.calendar
   const [zoneMap, setZoneMap] = useState(false)
   const idk = def.item.id || 'id'
   const today = fmt(new Date())
-  // A month's worth of weeks on screen, the same without weekends, or a week folded into two rows.
-  // (A week folded into two rows was a mode too; it gave way to the timeline.)
-  const [mode, setMode] = useState(() => { const m = load(projectKey(def.key, 'calmode'), 'month'); return m === 'week' ? 'month' : m })
-  const tl = mode === 'timeline', mwd = mode === 'mwd'
+  // A month's worth of weeks on screen, or the timeline. (A week folded into two rows and a month
+  // without its weekends — MWD — were modes too; a choice kept from then opens the month.)
+  const [mode, setMode] = useState(() => { const m = load(projectKey(def.key, 'calmode'), 'month'); return m === 'timeline' ? m : 'month' })
+  const tl = mode === 'timeline'
   useEffect(() => { onMode?.(mode) }, [mode])   // eslint-disable-line react-hooks/exhaustive-deps
-  const mondays = mwd
-  const startOf = mondays ? monday : sunday
-  const viewKey = projectKey(def.key, mwd ? 'calatd' : 'calat')
+
+  const viewKey = projectKey(def.key, 'calat')
   // { week, off }: the row at the top of the view and how far into it — or, the first time, today.
   const [was] = useState(() => (reloaded() ? null : kept()[viewKey] || null))
-  const [month, setMonth] = useState(() => monthOf(was ? thursdayOf(was.week, mondays) : today))     // the month on screen
+  const [month, setMonth] = useState(() => monthOf(was ? thursdayOf(was.week) : today))     // the month on screen
   const [hidden, setHidden] = useState(() => new Set(load(projectKey(def.key, 'calhide'), [])))
   useEffect(() => { save(projectKey(def.key, 'calhide'), [...hidden]) }, [def.key, hidden])
   // The lines from a handed-in day to its talk: drawn, or not.
@@ -301,10 +297,10 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
   }
 
   // The weeks drawn: [first, count]. Grows at either end as you scroll there.
-  const [span, setSpan] = useState(() => [addDays(startOf(was ? was.week : today), -7 * BEFORE), BEFORE + AFTER])
+  const [span, setSpan] = useState(() => [addDays(sunday(was ? was.week : today), -7 * BEFORE), BEFORE + AFTER])
   const weeks = useMemo(() => Array.from({ length: span[1] }, (_, i) => addDays(span[0], 7 * i)), [span])
   // What is drawn, one under another: a week.
-  const rows = useMemo(() => weeks.map((ws) => ({ ws, n: mwd ? 5 : 7 })), [weeks, mwd])
+  const rows = useMemo(() => weeks.map((ws) => ({ ws, n: 7 })), [weeks])
   // The timeline's days: those of the same weeks, one after another.
   const tlDays = useMemo(() => (tl ? Array.from({ length: span[1] * 7 }, (_, i) => addDays(span[0], i)) : []), [tl, span])
   const [aim, setAim] = useState(() => ({ day: was?.day || was?.week || today, n: 0 }))   // the day the timeline is sent to
@@ -347,9 +343,10 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
       // Its time of day ('HH:MM', calendar.time: a field or (rec) => …): the
       // order records of one group take on one day.
       time: String((typeof cal.time === 'function' ? cal.time(r) : r[cal.time]) || ''),
-      label: cal.label ? cal.label(r, (k) => textOf(r, k)) : labelOf(def, r),
-      // The same without its time of day, for the timeline — where it stands says the time.
-      bare: cal.label ? cal.label(r, (k) => textOf(r, k), { time: false }) : labelOf(def, r) }
+      // The time of day the month writes before the name, small (calendar.at); the timeline
+      // leaves it out — where a block stands says the time.
+      at: String(cal.at?.(r) || ''),
+      label: cal.label ? cal.label(r, (k) => textOf(r, k)) : labelOf(def, r) }
     // What is drawn: the record's days, joined to the trip when the two touch;
     // a trip or a marked day that does not touch them is a piece of its own on
     // its own days — never a bar bridging the weeks between.
@@ -417,7 +414,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
         const s = carried?.id === x.id ? carried.day : x.start
         const e = x.end && x.end >= s ? x.end : s
         out.push({ r: { name: x.title }, id: `ext:${x.id}`, ext: x, s, e, ts: '', te: '', mk: '', sb: '', to: s,
-          color: x.color || GRAY, g: -1, low: 0, label: x.time ? `${x.title} (${x.time})` : x.title,
+          color: x.color || GRAY, g: -1, low: 0, at: x.time || '', label: x.title,
           pieces: [{ key: 'main', from: s, to: e }] })
       }
     }
@@ -441,7 +438,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
   const body = useRef(null)
   // A day's width, and a name's in the bars' type: how far a name runs on.
   const [bodyW, setBodyW] = useState(0)
-  const dayW = bodyW / (mwd ? 5 : 7)
+  const dayW = bodyW / 7
   useLayoutEffect(() => {
     const el = body.current
     if (!el) return undefined
@@ -453,7 +450,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
   }, [])
   // The week to bring into view after the next draw: at the top or in the
   // middle, scrolled to or (the first time, or from far away) simply shown.
-  const goal = useRef(was ? { w: was.week, off: was.off, smooth: false } : { w: startOf(today), center: true, smooth: false })
+  const goal = useRef(was ? { w: was.week, off: was.off, smooth: false } : { w: sunday(today), center: true, smooth: false })
   const keep = useRef(null)                     // weeks added above: keep what is on screen still
   // Where it opened (today's week in the middle, or where it was left), held
   // there while the records come in — however many times, and however late
@@ -484,7 +481,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
   // weeks between are drawn first, so the way there is scrolled through;
   // further than FAR weeks it is a jump instead.
   const goTo = useCallback((ym, at = `${ym}-01`, center = false) => {
-    const w = startOf(at)
+    const w = sunday(at)
     opened.current = null
     goal.current = { w, center, smooth: true }
     heading.current = ym
@@ -504,7 +501,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
     })
     setMonth(ym)
     setAim({ day: at, n: Date.now(), smooth: true })      // the timeline goes there too
-  }, [startOf])
+  }, [])
   // The other mode: at the week in the middle of the screen, in the middle.
   const switchMode = (m) => {
     if (m === mode) return
@@ -514,8 +511,8 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
     // Today, while its week is on screen: the other mode shows today too, not the week in the middle.
     const seesToday = el && [...el.querySelectorAll('[data-week]')].some((w) => today >= w.dataset.week && today <= addDays(w.dataset.week, 6)
       && w.offsetTop + w.offsetHeight > el.scrollTop && w.offsetTop < el.scrollTop + el.clientHeight)
-    const thu = seesToday ? today : row ? thursdayOf(row.dataset.week, mondays) : (tl && tlAt.current) || today
-    const w = (m === 'month' ? sunday : monday)(thu)
+    const thu = seesToday ? today : row ? thursdayOf(row.dataset.week) : (tl && tlAt.current) || today
+    const w = sunday(thu)
     save(projectKey(def.key, 'calmode'), m)
     setMode(m)
     heading.current = monthOf(thu)
@@ -660,7 +657,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
     const y = el.scrollTop + el.clientHeight / 3
     const ws = [...el.querySelectorAll('[data-week]')].find((w) => w.offsetTop + w.offsetHeight > y)
     // A week belongs to the month its Thursday is in.
-    if (ws && !heading.current) { const m = monthOf(thursdayOf(ws.dataset.week, mondays)); if (m !== month) setMonth(m) }
+    if (ws && !heading.current) { const m = monthOf(thursdayOf(ws.dataset.week)); if (m !== month) setMonth(m) }
     // Where it is, to come back to (kept).
     const top = [...el.querySelectorAll('[data-week]')].find((w) => w.offsetTop + w.offsetHeight > el.scrollTop)
     if (top) kept()[viewKey] = { week: top.dataset.week, off: el.scrollTop - top.offsetTop }
@@ -869,7 +866,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
   const barProps = (ev) => (ev.ext ? {
     // Another calendar's: its name and where, on hover; nothing to pick or open
     // — unless its feed says what its box and the right button do.
-    title: [ev.label, ev.ext.feed, ev.ext.location].filter(Boolean).join('\n'),
+    title: [[ev.at, ev.label].filter(Boolean).join(' '), ev.ext.feed, ev.ext.location].filter(Boolean).join('\n'),
     onMouseDown: (e) => {
       if (e.button === 1) return                  // the wheel pressed: the body's, back to today
       e.stopPropagation()
@@ -908,7 +905,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
   })
 
   return (
-    <div className={`rl-cal${tl ? ' tl' : ''}`}>
+    <div className={`rl-cal${tl ? ' tl' : ''}${loading ? ' loading' : ''}`}>
       <div className="rl-cal-head">
         <h2 className="rl-cal-title">{tr('rk_month_long', tm)}<span>{tr('rk_year', ty)}</span></h2>
         <div className="rl-cal-legend">
@@ -1021,7 +1018,6 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
         <Select className="rl-btn rl-pick rl-cal-mode" value={mode} onChange={(e) => switchMode(e.target.value)}>
           <option value="month">{tr("rk_cal_mode_month")}</option>
           <option value="timeline">{tr("rk_cal_mode_timeline")}</option>
-          <option value="mwd">{tr("rk_cal_mode_mwd")}</option>
         </Select>
         {/* The zone every time here is read and written in (zone.js): stored as before, shown as chosen. */}
         {zone && (
@@ -1035,8 +1031,8 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
         {zoneMap && <ZoneMap zones={zones} onChange={onZones} onClose={() => setZoneMap(false)} />}
       </div>
       {!tl && (
-        <div className="rl-cal-days" style={{ '--cols': mwd ? 5 : 7 }}>
-          {DAYS.map((_, d) => !(mwd && [0, 6].includes(d)) && <span key={d}>{dow(d)}</span>)}
+        <div className="rl-cal-days" style={{ '--cols': 7 }}>
+          {DAYS.map((_, d) => <span key={d}>{dow(d)}</span>)}
         </div>
       )}
       {tl ? (
@@ -1045,7 +1041,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
           onAt={(d) => {
             tlAt.current = d; heading.current = null
             if (!d) return
-            kept()[viewKey] = { week: startOf(d), off: 0, day: d }      // left and come back to: the same day
+            kept()[viewKey] = { week: sunday(d), off: 0, day: d }      // left and come back to: the same day
             if (monthOf(d) !== month) setMonth(monthOf(d))
           }}
           onEdge={(dir) => setSpan(([a, n]) => (dir < 0 ? [addDays(a, -7 * MORE), n + MORE] : [a, n + MORE]))} />
@@ -1058,7 +1054,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
           // Where a name starts: at the record's first day, if two days or more
           // are left from it to the bar's end here (the trip's end); else at the bar's beginning.
           const skipOf = (ev, a, b) => (ev.s > addDays(ws, a) && ev.s <= addDays(ws, b) && b - diff(ws, ev.s) >= 1 ? diff(ws, ev.s) - a : 0)
-          const first = (d) => opensMonth(d, mwd)
+          const first = opensMonth
           const dayNum = (d) => tr('rk_day_num', Number(d.slice(8)))
           const numClass = (d) => `rl-cal-num${d === today ? ' today' : d === shown ? ' shown' : ''}${first(d) ? ' first' : ''}`
           const numText = (d) => (first(d) ? `${tr('rk_month_short', Number(d.slice(5, 7)))} ${dayNum(d)}` : dayNum(d))
@@ -1187,7 +1183,7 @@ export function RackCalendar({ def, doc, items, query, ctx, picked, editing, zon
                         width: free ? `${((n - skip + free) / n) * 100}%` : undefined }}>
                         {typeof ev.ext?.done === 'boolean' && <i className={`rl-cal-box${ev.ext.done ? '' : ' open'}`} title={tr("rk_todo_tick")}>{ev.ext.done ? '☑' : ''}</i>}
                         {ev.online && p.key !== 'submit' && <i className="rl-cal-online" />}
-                        {ev.label}</span>
+                        {ev.at && <small className="rl-cal-at">{ev.at}</small>}{ev.label}</span>
                       {sIn && (
                         <b className="rl-cal-grip" style={{ left: `${((col(ev.s) - a) / n) * 100}%` }} title={tr("rk_move_start")}
                           onMouseDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); e.preventDefault(); hoverOff(); drag.current = { kind: 'end', edge: 'start', id: ev.id, rec: ev.r, start: ev.s, end: ev.e, hadEnd: !!day(ev.r[cal.end]) } }} />

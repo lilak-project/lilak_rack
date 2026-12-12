@@ -8,7 +8,7 @@ import { markdown, markdownLanguage, markdownKeymap } from '@codemirror/lang-mar
 import { stex } from '@codemirror/legacy-modes/mode/stex'
 import { langFor, noteHighlight } from './CodeArea.jsx'
 import { livePreview, liveLook } from './livemd.js'
-import { deckField, deckFit, deckGutter, setDeck, setDeckScale } from './slides.jsx'
+import { deckField, deckFit, deckGutter, isPdfSlide, setDeck, setDeckScale } from './slides.jsx'
 import { commentFold, setFoldComments } from './comments.js'
 import { texLook } from './texlook.js'
 import { pickUnits, refreshReview, setPick } from './pick.js'
@@ -165,7 +165,7 @@ const look = EditorView.theme({
 const CUT_LINE = 12   // the band between two slides: note.css --nt-band
 
 export default function RawArea({ value, onChange, live = false, tex = false, readOnly = false, pickable = false, reviewMarks = null, pickUnit = null, review = null, vimKeys = false, at, fileSrc, onFiles, onOpenNote,
-  pins, onPin, onEdit, onCaretLine, onGutter, goto: go, openAt = 0, hold, fold = false, deck = null, numbered = false }) {
+  pins, onPin, onSlide, onEdit, onCaretLine, onGutter, goto: go, openAt = 0, hold, fold = false, deck = null, numbered = false }) {
   const host = useRef(null)
   const view = useRef(null)
   const cb = useRef(onChange)
@@ -174,6 +174,8 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
   // what they call, which is this render's.
   const hit = useRef(onPin)
   hit.current = onPin
+  const slideHit = useRef(onSlide)
+  slideHit.current = onSlide
   const typed = useRef(onEdit)
   typed.current = onEdit
   const caretAt = useRef(onCaretLine)
@@ -216,6 +218,11 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
                 if (isTailKey(e)) { toggleTail(ed); return true }
                 // In a review round, a number opens what was said on its line.
                 if (rv.current?.round) { const ln = ed.state.doc.lineAt(block.from); pk.toggleThread(ed, ln.from, ln.to); return true }
+                // A PDF note's page: its slide, by number (it has no line).
+                // The pages stand at the text's end, in one block with its last line: the one pressed.
+                const y = e.clientY - ed.documentTop
+                const part = Array.isArray(block.type) ? block.type.find((b) => b.top <= y && y < b.bottom) : block
+                if (isPdfSlide(part?.widget)) { slideHit.current?.(part.widget.n - 1); return true }
                 hit.current?.(ed.state.doc.lineAt(block.from).number)
                 return true
               },
@@ -433,7 +440,7 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
   // Where the slides were cut, and the title that is the first of them.
   useEffect(() => {
     if (deck) view.current?.dispatch({ effects: setDeck.of(deck) })
-  }, [deck?.pages, deck?.title, JSON.stringify(deck?.cover)])   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [deck?.pages, deck?.title, JSON.stringify(deck?.cover), deck?.pdf?.src, deck?.pdf?.n, deck?.h])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // The slide, fitted to this pane the way the show fits it to the screen.
   // The pane's scroll bar is kept out of it (`scrollbar-gutter`, note.css), or
@@ -496,7 +503,14 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
     // because the height map only ESTIMATES the lines it has never drawn: the
     // glide renders what it passes, and the answer sharpens under it.
     const el = v.scrollDOM
-    const place = () => Math.max(0, Math.min(el.scrollHeight - el.clientHeight,
+    // A PDF note's page (`go.pdf`, its slide number): the top of its block, half the band above it.
+    // Not drawn yet (far below): the end of the text, and the glide draws it on the way.
+    const pdfTop = () => {
+      const el = v.contentDOM.querySelector(`.nt-pdf-slide[data-slide="${go.pdf}"]`)
+      if (!el) return v.lineBlockAt(v.state.doc.length).bottom
+      return el.getBoundingClientRect().top - v.scrollDOM.getBoundingClientRect().top + v.scrollDOM.scrollTop - CUT_LINE / 2
+    }
+    const place = () => Math.max(0, Math.min(el.scrollHeight - el.clientHeight, go.pdf ? pdfTop() :
       v.lineBlockAt(line.from).top + v.documentPadding.top
         // A slide (after the cover): the box starts halfway down the band before
         // it — and the page being fitted to the box less one band, the band

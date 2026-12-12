@@ -242,6 +242,9 @@ export function itemSorters(def, doc, extra = {}) {
     // `f.sort` gets the record too: a column may show less than it sorts by.
     const by = f.sort ? (v, r) => f.sort(v, c, r) : (v) => T.sort(v, c)
     out[f.k] = (r) => by(valueOf(f, r, c), r)
+    // …but the filter offers and matches what the cell SHOWS: note's date sorts by
+    // date + version, and a value list of those read as a date and a long number.
+    if (f.sort) out[f.k].shown = (r) => T.sort(valueOf(f, r, c), c)
     // A record wears several tags, and is filtered by each of them. The same
     // holds for a column of LINKS (책임자, 저자): the filter offers each person
     // rather than the list of them as one string. A field with values of its
@@ -405,6 +408,13 @@ export function classRows(def, doc, cls, extra = {}) {
 /** The every-item tab's id. A service moved onto the kit keeps the id it had
  *  (`item.tabId`), since it is in everyone's stored view. */
 export const itemTabId = (def) => def.item.tabId || 'all'
+
+/** The tab a page opens on: a class that leads (`lead: true`, conference's tasks), else a service's own
+ *  tab that does, else the calendar when it does (`calendar.lead`, activities), else the items'. */
+export const firstTabId = (def, tabs = []) => {
+  const cls = def.classes.find((c) => c.lead && c.tab !== false)
+  return (cls && `cls:${cls.k}`) || tabs.find((t) => t.lead)?.id || (def.calendar?.lead && 'calendar') || itemTabId(def)
+}
 
 /** The tabs that are always there: every item, then one per class. */
 export function fixedTabs(def) {

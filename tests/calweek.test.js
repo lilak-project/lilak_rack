@@ -110,13 +110,8 @@ describe('where a name may wrap', () => {
 })
 
 describe('the day that names its month', () => {
-  it('is the 1st, or with no weekends the Monday after a 1st on one', () => {
-    expect(opensMonth('2026-12-01', false)).toBe(true)     // Tuesday
-    expect(opensMonth('2026-12-01', true)).toBe(true)
-    expect(opensMonth('2026-11-02', false)).toBe(false)    // 11/1 is a Sunday
-    expect(opensMonth('2026-11-02', true)).toBe(true)
-    expect(opensMonth('2026-08-03', true)).toBe(true)      // 8/1 is a Saturday
-    expect(opensMonth('2026-11-09', true)).toBe(false)     // a later Monday
-    expect(opensMonth('2026-09-07', true)).toBe(false)
+  it('is the 1st', () => {
+    expect(opensMonth('2026-12-01')).toBe(true)
+    expect(opensMonth('2026-11-02')).toBe(false)
   })
 })

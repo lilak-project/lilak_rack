@@ -396,7 +396,10 @@ def _same(name: str) -> str:
 
 
 def _names_in(text: str) -> set:
-    return {n.strip() for n in re.findall(r"!\[\[([^\]\n|]+)", text) + re.findall(r"!\[[^\]\n]*\]\(([^)\s]+)\)", text)}
+    """The files a note's text shows: `![[…]]`, `![](…)`, and — a PDF note —
+    the `pdf:` line of its front matter (so give it the whole file)."""
+    pdf = re.findall(r"(?m)^pdf:[ \t]*['\"]?([^'\"\n]+?)['\"]?[ \t]*$", text)
+    return {n.strip() for n in pdf + re.findall(r"!\[\[([^\]\n|]+)", text) + re.findall(r"!\[[^\]\n]*\]\(([^)\s]+)\)", text)}
 
 
 def _note_files(note_id: str) -> set:
@@ -404,7 +407,7 @@ def _note_files(note_id: str) -> set:
     it used to open the whole files folder, every other note's pictures and
     recordings with it."""
     p = _path(note_id)
-    return _names_in(_read(p)["body"] if p.is_file() else "")
+    return _names_in(p.read_text(encoding="utf-8") if p.is_file() else "")
 
 
 def _ticket_for(t: str) -> Optional[str]:
@@ -1402,6 +1405,61 @@ def _shown_as(rel: str) -> tuple:
 @app.get("/api/files/unused")
 def unused_files(_: dict = Depends(signed_in)) -> dict:
     return {"files": _unused()}
+
+
+# ── 도움말 (#55, #27) ─────────────────────────────────────────────────────
+# The portal's how-to and release notes, and each service's HELP.md: files in
+# the code repos, shipped with the code. The portal shows them itself (its
+# 도움말 page); here they are a read-only bundle beside the notes. Only the
+# files these globs find are served — a path is looked up, never joined.
+# The stack root is service_manager's parent, as the portal reckons it
+# (gitinfo.STACK_ROOT): ~/web_service on a Mac, /app in the image.
+HELP_ROOT = Path(os.environ.get("NOTE_HELP_ROOT") or next(
+    (d for d in Path(__file__).resolve().parents if (d / "service_manager").is_dir()),
+    Path(__file__).resolve().parents[3]))
+HELP_GLOBS = (("portal", "service_manager/docs/*.md"), ("release", "service_manager/docs/releases/*.md"),
+              ("service", "*/HELP.md"), ("service", "*/*/HELP.md"))
+
+
+def _help_docs() -> dict:
+    out = {}
+    for group, pat in HELP_GLOBS:
+        for f in sorted(HELP_ROOT.glob(pat)):
+            if not f.is_file() or any(p.startswith(".") or p == "node_modules" for p in f.relative_to(HELP_ROOT).parts):
+                continue
+            rel = f.relative_to(HELP_ROOT).as_posix()
+            try:
+                meta, body = _split(f.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError):
+                continue
+            where = f.parent.name if group == "service" else ""
+            title = str(meta.get("title") or (f"{where} 사용법" if where else f.stem))
+            out[rel] = {"path": rel, "group": group, "service": where, "title": title,
+                        "date": str(meta.get("date") or (f.stem[:10] if group == "release" else "")),
+                        "order": meta.get("order") if isinstance(meta.get("order"), (int, float)) else 999,
+                        "body": body}
+    return out
+
+
+@app.get("/api/help")
+def help_list(_: dict = Depends(signed_in)) -> dict:
+    """The help bundle: portal how-to first, then each service's, then the
+    release notes, newest first."""
+    docs = list(_help_docs().values())
+    rank = {"portal": 0, "service": 1, "release": 2}
+    docs.sort(key=lambda d: (rank[d["group"]], d["order"], "" if d["group"] != "release" else d["date"], d["title"]))
+    rel = [d for d in docs if d["group"] == "release"]
+    rel.sort(key=lambda d: d["date"], reverse=True)
+    docs = [d for d in docs if d["group"] != "release"] + rel
+    return {"docs": [{k: d[k] for k in ("path", "group", "service", "title", "date")} for d in docs]}
+
+
+@app.get("/api/help/{rel:path}")
+def help_doc(rel: str, _: dict = Depends(signed_in)) -> dict:
+    d = _help_docs().get(rel)
+    if not d:
+        raise HTTPException(404, "그런 도움말이 없습니다")
+    return {k: d[k] for k in ("path", "group", "service", "title", "date", "body")}
 
 
 @app.get("/api/files/slides")

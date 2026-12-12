@@ -10,6 +10,10 @@
  *  - `A -> B -> C`: a box for each name, an arrow between each two. A name is
  *    the words between the arrows, as written; the same words are the same box.
  *  - `A -(text)-> B`: the arrow says `text`.
+ *  - `A <- B` (B points at A), `A <-> B` (both ways), `A -- B` (a plain line);
+ *    two dashes make any of them dashed: `-->`, `<--`, `<-->`, `--`, `-(text)-->`;
+ *    `=` for the dash makes them thick: `=>`, `==>`, `<=>`, `==`.
+ *  - `(name)`: a round box (a start, an end, a state).
  *  - A line with one name and no arrow is a box on its own.
  *  - `name {red}`: that box in a colour — red orange yellow green cyan blue
  *    purple pink gray, or a `#hex`. Said once, anywhere the name is written.
@@ -42,14 +46,36 @@ const nameAndColour = (written) => {
   return open > 0 && name ? [name, written.slice(open + 1, -1).trim()] : [written, null]
 }
 
-const ARROW = /\s*-(?:\(([^)]*)\)-)?>\s*/
+/** One arrow as written: `<`?, one or two dashes, `(text)` and its dashes, `>`?
+ *  A single dash with no head is part of a name (`real-time`). */
+const ARROW = /(<?)(--?|==?)(?:\(([^)]*)\)(--?|==?))?(>?)/g
+/** A line as names and the arrows between them: [name, arrow, name, arrow, …]. */
+function tokens(line) {
+  const out = []
+  let last = 0
+  for (const m of line.matchAll(ARROW)) {
+    const [all, lt, d1, label, d2, gt] = m
+    if (!lt && !gt && label == null && d1.length < 2) continue
+    const d = label != null ? d2 : d1
+    out.push(line.slice(last, m.index), {
+      label: (label || '').trim(), dashed: d === '--', thick: d[0] === '=',
+      head: lt && gt ? 'both' : lt ? 'back' : gt ? 'end' : 'none',
+    })
+    last = m.index + all.length
+  }
+  out.push(line.slice(last))
+  return out
+}
 
 export function readFlow(text) {
   const nodes = [], edges = [], at = new Map()
   let down = false
   const node = (written) => {
-    const [name, word] = nameAndColour(written)
+    const [said, word] = nameAndColour(written)
+    const round = /^\(.+\)$/.test(said)
+    const name = round ? said.slice(1, -1).trim() : said
     if (!at.has(name)) { at.set(name, nodes.length); nodes.push({ name }) }
+    if (round) nodes[at.get(name)].round = true
     const colour = word != null ? colourOf(word) : null
     if (colour) nodes[at.get(name)].colour = colour
     return at.get(name)
@@ -58,13 +84,21 @@ export function readFlow(text) {
     const line = raw.trim()
     if (!line || line.startsWith('#')) return
     if (i === 0 && /^down$/i.test(line)) { down = true; return }
-    const parts = line.split(ARROW)          // name, label, name, label, name …
+    const parts = tokens(line)               // name, arrow, name, arrow, name …
     let prev = null
     for (let k = 0; k < parts.length; k += 2) {
       const name = (parts[k] || '').trim()
       if (!name) { prev = null; continue }
       const id = node(name)
-      if (prev != null) edges.push({ from: prev, to: id, label: (parts[k - 1] || '').trim() })
+      const a = parts[k - 1]
+      if (prev != null) {
+        // `A <- B` is B pointing at A: stored (and laid out) as B -> A.
+        const e = a.head === 'back' ? { from: id, to: prev, label: a.label } : { from: prev, to: id, label: a.label }
+        if (a.head === 'both' || a.head === 'none') e.head = a.head
+        if (a.dashed) e.dashed = true
+        if (a.thick) e.thick = true
+        edges.push(e)
+      }
       prev = id
     }
   })
@@ -93,18 +127,37 @@ export function layoutFlow({ nodes, edges, down }) {
     state[v] = 2
   }
   nodes.forEach((_, v) => { if (!state[v]) visit(v) })
+  const cols = []
+  nodes.forEach((_, v) => { (cols[step[v]] ||= []).push(v) })
+  // Within a step, each box beside the boxes it is joined to (the mean place of
+  // its neighbours one step back, then one step on, and back again): in the
+  // order first named, arrows crossed each other all over a bigger drawing.
+  const pos = []
+  const place = () => cols.forEach((c) => c.forEach((v, k) => { pos[v] = k - (c.length - 1) / 2 }))
+  const near = nodes.map(() => ({ in: [], out: [] }))
+  for (const e of edges) {
+    if (step[e.from] < step[e.to]) { near[e.to].in.push(e.from); near[e.from].out.push(e.to) }
+  }
+  const mean = (v, side) => (near[v][side].length ? near[v][side].reduce((t, u) => t + pos[u], 0) / near[v][side].length : pos[v])
+  place()
+  for (const [side, order] of [['in', 1], ['out', -1], ['in', 1]]) {
+    const idx = cols.map((_, i) => i)
+    for (const i of order > 0 ? idx : idx.reverse()) {
+      const was = new Map(cols[i].map((v) => [v, pos[v]]))
+      cols[i].sort((a, b) => mean(a, side) - mean(b, side) || was.get(a) - was.get(b))
+      place()
+    }
+  }
 
   // Roomy: a box well clear of its words, an arrow long enough to be one —
   // and to hold the longest thing an arrow says (across; down it stands beside).
   const says = Math.max(0, ...edges.map((e) => wide(e.label || '') * 0.85))
-  const PAD = 1.2, H = 2.6, GAP_MAIN = Math.max(down ? 2.6 : 3.4, down ? 0 : says + 2), GAP_CROSS = 1.2, M = 0.15
+  const PAD = 1.2, H = 2.6, GAP_MAIN = Math.max(down ? 2.6 : 3.4, down ? 0 : says + 2), GAP_CROSS = 1.8, M = 0.15
   const w = nodes.map((n) => wide(n.name) + 2 * PAD)
-  const cols = []
-  nodes.forEach((_, v) => { (cols[step[v]] ||= []).push(v) })
   // Main axis: each step as long as its longest box (across: widest; down: one height).
   const main = cols.map((c) => (down ? H : Math.max(...c.map((v) => w[v]))))
   const cross = cols.map((c) => c.reduce((s, v) => s + (down ? w[v] : H), 0) + GAP_CROSS * (c.length - 1))
-  const span = Math.max(0, ...cross)
+  let span = Math.max(0, ...cross)
   // Across the flow first: where each box stands in its step.
   const mid = [], lead = []          // a box's middle across the flow; how far into its step it begins
   cols.forEach((c, i) => {
@@ -116,6 +169,25 @@ export function layoutFlow({ nodes, edges, down }) {
       off += size + GAP_CROSS
     }
   })
+  // Then each box level with what it is joined to (the mean of them), kept
+  // apart in its step and the step moved as one to sit as near as it can: a
+  // step of eight centred against a step of two left long leaning arrows.
+  // On from the first step, back from the last, and on again.
+  const size = (v) => (down ? w[v] : H)
+  const settle = (c, side) => {
+    const want = (v) => (near[v][side].length ? near[v][side].reduce((t, u) => t + mid[u], 0) / near[v][side].length : mid[v])
+    let edge = -Infinity
+    for (const v of c) { mid[v] = Math.max(want(v), edge + size(v) / 2); edge = mid[v] + size(v) / 2 + GAP_CROSS }
+    const shift = c.reduce((t, v) => t + want(v) - mid[v], 0) / c.length
+    for (const v of c) mid[v] += shift
+  }
+  for (const [side, order] of [['in', 1], ['out', -1], ['in', 1]]) {
+    const idx = cols.map((_, i) => i)
+    for (const i of order > 0 ? idx.slice(1) : idx.reverse().slice(1)) settle(cols[i], side)
+  }
+  const top = nodes.length ? Math.min(...nodes.map((_, v) => mid[v] - size(v) / 2)) : M
+  nodes.forEach((_, v) => { mid[v] += M - top })
+  span = Math.max(0, ...nodes.map((_, v) => mid[v] + size(v) / 2)) - M
   // Then along it: a step begins a gap after the one before — and further, as
   // far as it takes for no arrow into it to lean more than 45° off the flow
   // (as far along as it goes across). Two boxes close together and far apart
@@ -167,7 +239,10 @@ export function flowSvg(text) {
     const fwd = down ? bc[1] > ac[1] : bc[0] > ac[0]
     const x1 = down ? ac[0] : (fwd ? a.x + a.w : a.x), y1 = down ? (fwd ? a.y + a.h : a.y) : ac[1]
     const x2 = down ? bc[0] : (fwd ? b.x : b.x + b.w), y2 = down ? (fwd ? b.y : b.y + b.h) : bc[1]
-    parts.push(`<line x1="${n2(x1)}" y1="${n2(y1)}" x2="${n2(x2)}" y2="${n2(y2)}" marker-end="url(#${mark})"/>`)
+    const head = e.head || 'end'
+    const ends = (head === 'end' || head === 'both' ? ` marker-end="url(#${mark})"` : '')
+      + (head === 'both' ? ` marker-start="url(#${mark})"` : '')
+    parts.push(`<line x1="${n2(x1)}" y1="${n2(y1)}" x2="${n2(x2)}" y2="${n2(y2)}"${ends}${e.dashed ? ' stroke-dasharray=".4 .3"' : ''}${e.thick ? ' class="nt-flow-thick"' : ''}/>`)
     if (e.label) {
       // ON the line, at its middle, with a halo of the page behind it (note.css):
       // the line is broken by its words rather than crowded by them.
@@ -177,7 +252,7 @@ export function flowSvg(text) {
   flow.nodes.forEach((n, v) => {
     const b = box[v]
     const c = n.colour ? ` style="stroke:${n.colour};fill:color-mix(in srgb, ${n.colour} 16%, var(--nt-deck-bg, var(--rk-panel, #fff)))"` : ''
-    parts.push(`<rect x="${n2(b.x)}" y="${n2(b.y)}" width="${n2(b.w)}" height="${n2(b.h)}"${c}/>`)
+    parts.push(`<rect x="${n2(b.x)}" y="${n2(b.y)}" width="${n2(b.w)}" height="${n2(b.h)}"${n.round ? ` rx="${n2(b.h / 2)}"` : ''}${c}/>`)
     parts.push(`<text x="${n2(b.x + b.w / 2)}" y="${n2(b.y + b.h / 2)}" text-anchor="middle" dominant-baseline="central">${esc(n.name)}</text>`)
   })
   return `<svg class="nt-flow" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n2(width)} ${n2(height)}" `

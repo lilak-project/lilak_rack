@@ -385,6 +385,32 @@ export async function addReference(rec) {
   forgetReferences()
   return { ref: row(made), had: false }
 }
+/** A record made in another service by a press here (an activity's trip plan, in Reports), and
+ *  where it is: { svc, proj, id }. A write across services as addReference is one, by the same
+ *  rule — a PUT of that service's list as this moment sees it, which its store merges record
+ *  by record against `baseVersion`, so what someone is changing there meanwhile is kept.
+ *  `same(r)` names a record that already is the one meant: then nothing is made, and that
+ *  one's place comes back with `had`. */
+export async function addRecordIn(svc, key, rec, same) {
+  const proj = linkProject(svc)
+  if (!proj) throw new Error(svc)
+  const at = `/pp/${svc}/${proj}/api/data`
+  const got = await fetch(at, { headers: authHeaders() })
+  if (!got.ok) throw new Error(`${svc} → ${got.status}`)
+  const doc = await got.json()
+  const was = same && (doc[key] || []).find(same)
+  if (was) return { svc, proj, id: was.id, had: true }
+  const now = new Date().toISOString()
+  const made = { id: newId(), createdAt: now, updatedAt: now, ...rec }
+  const r = await fetch(at, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ baseVersion: doc.version, [key]: [made, ...(doc[key] || [])] }),
+  })
+  if (r.status === 409) throw new Error('conflict')
+  if (!r.ok) throw new Error(`PUT ${svc} → ${r.status}`)
+  return { svc, proj, id: made.id }
+}
 /** The references ([] until they come). */
 export function useReferences() {
   const [list, setList] = useState([])

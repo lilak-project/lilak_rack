@@ -16,7 +16,24 @@ import { tr } from 'lilak-ui/i18n.jsx'
 const OWN = new Set(['format', 'reference', 'ratio', 'numbered', 'mode', 'readonly', 'locked_by', 'locked_at', 'locked_via',
   'reviews', 'subtitle', 'presenter', 'when', 'review_round', 'review_rounds', 'favorite'])
 
-function Body({ note, setNote, go, keep, where, read, slide, print, say, ask, tags, words, make, lock, back, star }) {
+/** Tags as one line of `#a #b`, written to the body on Enter or on leaving. */
+function TagsIn({ tags, setTags, locked }) {
+  const shown = tags.map((t) => `#${t}`).join(' ')
+  const [v, setV] = useState(null)
+  const done = () => {
+    if (v == null) return
+    const next = [...new Set(v.split(/[\s,]+/).map((w) => w.replace(/^#+/, '')).filter(Boolean))]
+    setV(null)
+    if (next.join(' ') !== tags.join(' ')) setTags(next)
+  }
+  return (
+    <input className="rl-input nt-tags-in" value={v ?? shown} placeholder={tr("rk_none")} disabled={locked} spellCheck={false}
+      onChange={(e) => setV(e.target.value)} onBlur={done}
+      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); done() } if (e.key === 'Escape') setV(null) }} />
+  )
+}
+
+function Body({ note, setNote, go, keep, where, read, slide, print, say, ask, tags, setTags, words, make, lock, back, star }) {
   const { pins, last, marks } = keep
   return (
     <div className="rl-rec nt-common">
@@ -64,11 +81,12 @@ function Body({ note, setNote, go, keep, where, read, slide, print, say, ask, ta
         </>) : null}
       </RackField>
 
-      {/* The `#tags` the body wears. They are in the text already — this is a
-          reading of it, not a field to type in. */}
+      {/* The `#tags` the body wears, to read and to change: what is typed here
+          is written into the body (App withTags), where a tag lives. A PDF
+          note's tag line is drawn on no slide, so this is where it is seen. */}
       <RackField label={tr("nt_tool_tags")}>
-        {tags.length ? <span className="nt-tagline">{tags.map((t) => `#${t}`).join(' ')}</span>
-          : <span className="rl-hint">{tr("rk_none")}</span>}
+        {note.tex || !setTags ? (tags.length ? <span className="nt-tagline">{tags.map((t) => `#${t}`).join(' ')}</span>
+          : <span className="rl-hint">{tr("rk_none")}</span>) : <TagsIn tags={tags} setTags={setTags} locked={!!lock?.on} />}
         {/* LaTeX has no `#tag` of its own: `#` is a macro's argument there. */}
         {note.tex ? <span className="rl-hint">{tr("nt_tags_tex_hint")}</span> : null}
       </RackField>

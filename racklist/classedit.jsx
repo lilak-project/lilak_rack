@@ -49,7 +49,7 @@ export function RackEditClass({
       : merging ? tr("rk_merged_into", name, named)
         : `'${name}' → '${named}'`)
   }
-  // ⌘S saves and stays; closing is ⌘X's job.
+  // ⌘S saves and stays; closing is ⌥W's job.
   useRackKeys({ onSave: save })
 
   const listId = `rl-cls-${noun}`

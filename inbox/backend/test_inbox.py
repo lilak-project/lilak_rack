@@ -354,6 +354,40 @@ class Decide(unittest.TestCase):
         x = self.status("m1")
         self.assertEqual((x["title"], x["mode"], x["subject"], x["threadId"], x["status"]), ("T2", "checked", "S", "t1", "waiting"))
 
+    def test_candidates_stamped_with_a_tokens_old_name_still_reach_it_after_the_mcp_rename(self):
+        """The portal renamed every token mcp-… (2026-12-11) and left {old: new} in senders.json:
+        a waiting or held candidate sent as "mail-task" is still mcp-mail's (my_proposals, hold, revise)."""
+        root = TMP / "root" / "_portal"
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "senders.json").write_text(json.dumps({"senders": {"5": {"token": "mail-task", "status": "approved"}}}))
+        self.addCleanup(lambda: (root / "senders.json").unlink())
+        self.put([])
+        main.DROP.mkdir(parents=True, exist_ok=True)
+        for cid, user in (("o1", ""), ("o2", "kim")):
+            (main.DROP / f"{cid}.json").write_text(json.dumps({
+                "id": cid, "target": "note", "createdAt": "2026-12-10T10:00:00+09:00",
+                "fields": {"title": "T"}, "source": {"from": "p", "subject": "S"}, "sender": {"user": user, "via": "mail-task"}}))
+        main.tick()
+        # the rename: the token is now mcp-mail, its old name an alias
+        (root / "senders.json").write_text(json.dumps({"senders": {"5": {"token": "mcp-mail", "status": "approved"}},
+                                                       "aliases": {"mail-task": "mcp-mail"}}))
+        self.as_("kim", "mcp-mail")
+        self.assertEqual(sorted(i["id"] for i in self.c.get("/api/mine").json()["items"]), ["o1", "o2"])
+        self.as_("me")
+        self.c.post("/api/inbox/o1/decide", json={"action": "hold", "text": "고쳐 주세요"})
+        self.as_("kim", "mcp-mail")
+        self.assertEqual([i["id"] for i in self.c.get("/api/mine?status=held").json()["items"]], ["o1"])
+        r = self.c.post("/api/inbox/o1/resubmit", json={"fields": {"title": "T2"}})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.as_("kim", "someone-else")                                              # another token still sees none
+        self.assertEqual(self.c.get("/api/mine").json()["count"], 0)
+        # a task that drops one more on its old name before it restarts: still its sender
+        (main.DROP / "o3.json").write_text(json.dumps({"id": "o3", "target": "note", "createdAt": "2026-12-11T10:00:00+09:00",
+            "fields": {"title": "T"}, "source": {"from": "p", "subject": "S"}, "sender": {"user": "", "via": "mail-task"}}))
+        main.tick()
+        self.as_("kim", "mcp-mail")
+        self.assertIn("o3", [i["id"] for i in self.c.get("/api/mine").json()["items"]])
+
     def test_a_sender_that_reads_nothing_back_cannot_be_held(self):
         self.as_("kim", "MCP bot")
         never = {"name": "bot", "mode": "never", "holdable": False}
@@ -460,7 +494,10 @@ class Kinds(unittest.TestCase):
         self.assertEqual((card["actions"], card["goes"]), (["trash", "hold", "discard"], "note/note"))
         sec = self.c.get("/api/inbox/fd").json()["sections"][0]
         self.assertEqual((sec["k"], sec["text"]), ("moves", "a.png  (2.0 KB)\nb.png  (10 B)"))
-        self.assertEqual(self.c.post("/api/inbox/fd/decide", json={"action": "trash"}).status_code, 502)   # all named since
+        r = self.c.post("/api/inbox/fd/decide", json={"action": "trash"})       # all named since (a binned note's too)
+        self.assertEqual(r.status_code, 502)
+        self.assertIn("휴지통에 있는", r.json()["detail"])                         # says why, and what to do
+        self.assertEqual(self.status("fd")["status"], "waiting")
         moved.append({"note": "n1", "name": "a.png"})
         r = self.c.post("/api/inbox/fd/decide", json={"action": "trash"})
         self.assertEqual(r.status_code, 200, r.text)
@@ -477,6 +514,56 @@ class Kinds(unittest.TestCase):
                        {"key": "authors", "id": "a1", "fields": {"tags": ["STARK", "ELARK"]}}), self.calls)   # STARK had it
         self.assertFalse([c for c in self.calls if "/pp/note/" in c[1]])                                    # left out
         self.assertEqual((self.status("tg")["picked"], self.status("tg")["made"]["label"]), ([0], "태그 1건"))
+
+    def test_a_todo_done_ticks_its_one_line_through_the_notes_todos(self):
+        """A sent mail did a todo (the mail task's todo_done): its line, word for word, is ticked by
+        note's own PUT /api/todos; not there or twice → refused, waiting; ticked already → checked."""
+        body = {"v": ""}
+        puts = []
+
+        def fake(auth, method, path, b=None):
+            if method == "GET" and "/api/notes/" in path:
+                return {"id": "n1", "version": "1", "body": body["v"]}
+            if method == "PUT" and path.endswith("/api/todos"):
+                puts.append(b)
+                return {"ok": True}
+            return {}
+        ap.call = fake
+        todo = "리뷰 답장 보내기 » 2026-12-20 #system"
+        with main.DOC.lock:
+            d = main.DOC.read()
+            main.DOC.write({**d, "inbox": d["inbox"] + [main._flat(
+                {"id": "td", "createdAt": "2026-12-11T00:00:00Z", "target": "note", "mode": "todo_done", "match": {"id": "n1"},
+                 "fields": {"title": "할 일 노트", "todo": todo},
+                 "source": {"from": "me", "date": "2026-12-10", "subject": "Re: review", "threadId": "abc"},
+                 "remark": "보낸 메일에서 답장함"})]}, replaces=d)
+        card = next(x for x in self.c.get("/api/pending").json()["items"] if x["id"] == "td")
+        self.assertEqual((card["kind"], card["actions"], card["title"], card["blocked"]),
+                         ("todo_done", ["done", "hold", "discard"], "할 일 노트", ""))
+        self.assertNotIn("movable", [k for k, v in (card.get("dest") or {}).items() if v is True])
+        rows = next(s for s in self.c.get("/api/inbox/td").json()["sections"] if s["k"] == "change")["rows"]
+        self.assertEqual(rows[0][1], f"- [ ] {todo}")
+        self.assertTrue(rows[0][2].startswith("- [x] 리뷰 답장 보내기 #system » 2026-12-20 ✓ "))
+        body["v"] = "# t\n- [ ] 리뷰 답장 보내기 » 2026-12-20\n"                # its tail differs: not it
+        self.assertEqual(self.c.post("/api/inbox/td/decide", json={"action": "done"}).status_code, 502)
+        body["v"] = f"- [ ] {todo}\n- [ ] {todo}\n"                           # twice: which one?
+        r = self.c.post("/api/inbox/td/decide", json={"action": "done"})
+        self.assertEqual((r.status_code, self.status("td")["status"], puts), (502, "waiting", []))
+        self.assertIn("2개", r.json()["detail"])
+        body["v"] = f"# t\n\n- [x] 다른 일\n- [ ] {todo}\n"
+        r = self.c.post("/api/inbox/td/decide", json={"action": "done"})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(puts, [{"id": "n1", "line": 3, "done": True, "text": "리뷰 답장 보내기 #system"}])
+        self.assertEqual(self.status("td")["status"], "approved")
+        # ticked already (as note writes it, with its day): closed as checked, nothing sent
+        with main.DOC.lock:
+            d = main.DOC.read()
+            n = copy.deepcopy(d)
+            next(x for x in n["inbox"] if x["id"] == "td")["status"] = "waiting"
+            main.DOC.write(n, replaces=d)
+        body["v"] = f"- [x] {todo} ✓ 2026-12-11\n"
+        r = self.c.post("/api/inbox/td/decide", json={"action": "done"})
+        self.assertEqual((r.status_code, self.status("td")["status"], len(puts)), (200, "checked", 1))
 
     def test_a_notes_tag_line_grows_or_one_is_put_first(self):
         self.assertEqual(ap.with_tags("#a #b\n\ntext", ["B", "c"]), "#a #b #c\n\ntext")

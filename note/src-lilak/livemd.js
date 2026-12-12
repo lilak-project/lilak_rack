@@ -11,8 +11,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Rendered } from './reading.jsx'
 import { holdSlide } from './slides.jsx'
-import { pdfDeck } from './pdfdeck.js'
-import { tickLine, headingNumbers, deckOf, figureOf, figureList, picSizes, notePicSize, isAudio, isProject, isAuthor, onProjChoices, onAuthorChoices, onJobChoices, jobOf, JOB_RE, mathFences, extraBlanks, overdue, commentSpans, highlightSpans, arrowSpans, MATH, FIGURE_RE, URGENT_RE } from './marks.js'
+import { tickLine, headingNumbers, figureOf, figureList, picSizes, notePicSize, isAudio, isProject, isAuthor, onProjChoices, onAuthorChoices, onJobChoices, jobOf, JOB_RE, mathFences, extraBlanks, overdue, commentSpans, highlightSpans, arrowSpans, MATH, FIGURE_RE, URGENT_RE } from './marks.js'
 
 /** Markdown drawn on top of the text that IS the file.
  *
@@ -318,8 +317,6 @@ class FileLink extends WidgetType {
       return au
     }
     // A PDF to be shown as slides (`|slides`) is shown so.
-    const deck = deckOf(this.spec)
-    if (deck) return pdfDeck(this.src(deck))
     const a = document.createElement('a')
     a.className = 'nt-file'
     a.href = this.src(this.spec)

@@ -224,8 +224,12 @@ export function usePaneSplit(key, initial = 50, { edge = 'left', min = 20, max =
 /** The three keys a rack-list service answers, wherever you are in it.
  *
  *   ⌘S / Ctrl+S   save the record you are in
- *   ⌘X / Ctrl+X   close its tab — unless there is a selection to cut, because
- *                 inside a field that is what ⌘X has always meant
+ *   ⌥W / Alt+W    close its tab — only with the focus in an editor tab
+ *                 (`.rl-epane`). It was ⌘X, which in a note's editor is
+ *                 "cut this line" (#43); then ⌘W, which a browser tab keeps
+ *                 for itself and closes the whole portal with. ⌥W is the same
+ *                 key on every system, read by its place (`e.code`: on a Mac
+ *                 ⌥W types '∑', which is kept out) and not vim's Ctrl+W.
  *   ⌘N / Ctrl+N   a new one of whatever this tab is about — and plain `n`
  *                 outside a field, because the browser keeps ⌘N for its own
  *                 new window and never hands it to a page
@@ -250,26 +254,21 @@ export function useRackKeys({ onNew, onSave, onClose } = {}) {
         n()
         return
       }
+      // ⌥W: close the editor tab the focus is in.
+      if (e.code === 'KeyW' && e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+        if (!c || !el?.closest?.('.rl-epane')) return
+        e.preventDefault()
+        e.stopPropagation()
+        c()
+        return
+      }
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
-      // Ctrl+X, Ctrl+N are vim's in its editor; Ctrl+S still saves.
+      // Ctrl+N is vim's in its editor; Ctrl+S still saves.
       if (ctrlTaken(e) && e.key.toLowerCase() !== 's') return
       switch (e.key.toLowerCase()) {
         case 's':
           if (!s) return
           break
-        case 'x': {
-          if (!c) return
-          // A selection inside a field is something to cut; leave it alone.
-          // An empty caret is not a selection — in a rich text editor, where
-          // the caret lives in the text all the time, taking ⌘X away from the
-          // whole document would mean never closing a note from the keyboard.
-          const sel = el.isContentEditable ? document.getSelection() : null
-          const cutting = field && (sel
-            ? !sel.isCollapsed
-            : el.selectionStart !== el.selectionEnd)
-          if (cutting) return
-          break
-        }
         case 'n':
           if (!n) return
           break
@@ -278,7 +277,7 @@ export function useRackKeys({ onNew, onSave, onClose } = {}) {
       }
       e.preventDefault()
       e.stopPropagation()
-      const run = { s, x: c, n }[e.key.toLowerCase()]
+      const run = { s, n }[e.key.toLowerCase()]
       run?.()
     }
     window.addEventListener('keydown', on, true)
