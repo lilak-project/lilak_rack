@@ -742,6 +742,10 @@ body.rl-resizing .rl-hit:hover { background: transparent; }
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .rl-head > .rl-c.rl-num:has(.rl-sort) .rl-sort { justify-content: flex-end; }
+/* col.head: a control of the column's own after its label; the label keeps the rest of the cell. */
+.rl-head > .rl-c:has(> .rl-colhead) { display: flex; align-items: center; }
+.rl-head > .rl-c:has(> .rl-colhead) > .rl-sort { flex: 1; min-width: 0; width: auto; }
+.rl-colhead { display: inline-flex; flex: none; padding-right: 6px; }
 .rl-sort:hover { background: var(--rk-hover); }
 .rl-sort:hover { color: var(--rk-ink); }
 .rl-arrow { font-style: normal; font-size: var(--fs-micro); color: var(--rk-cite-t); }

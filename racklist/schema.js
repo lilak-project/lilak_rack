@@ -69,6 +69,9 @@ import { tr } from 'lilak-ui/i18n.jsx'
  *                              say the same group (성 · 이름; first · middle · last)
  *   col: { when: (tab, { doc }) => bool }  a column only some tabs have (a group's core),
  *                              or only some settings show
+ *   col: { label: ({ doc }) => string }  a header worked out from the document (runboard's task names)
+ *   col: { head: (h) => node } a control beside the column's label; h = { picked() (the picked
+ *                              records), doc, reload, say } — runboard's "run the picked runs"
  *   disabled: (rec, { doc }) => bool   shown but not editable (a setting says so)
  *
  * Computed fields, cells and sorters see the tab they are drawn for (ctx.tab).
@@ -172,7 +175,7 @@ export function labelOf(def, rec) {
 const colOf = (f) => {
   const c = typeof f.col === 'object' ? f.col : { w: f.col }
   return { k: f.k, label: c.label || f.label, w: c.w || 120, min: c.min || 40, drop: c.drop,
-    num: f.type === 'number' || c.num, tone: f.tone, when: c.when }
+    num: f.type === 'number' || c.num, tone: f.tone, when: c.when, head: c.head }
 }
 
 /** The item table's columns: the checkbox, the number, then every field that

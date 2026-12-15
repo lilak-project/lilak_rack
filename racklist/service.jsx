@@ -589,7 +589,8 @@ function RackList({ def: declared, slots = {} }) {
     colsOf: L.colsOf, drag: L.drag, vw: L.vw }
 
   // A column may belong to some tabs only (a group's core on that group's tab).
-  const cols = useMemo(() => L.colsOf('').filter((c) => !c.when || c.when(tab, { doc })), [L.colsOf, tab, doc])   // eslint-disable-line react-hooks/exhaustive-deps
+  const cols = useMemo(() => L.colsOf('').filter((c) => !c.when || c.when(tab, { doc }))
+    .map((c) => (typeof c.label === 'function' ? { ...c, label: c.label({ doc }) } : c)), [L.colsOf, tab, doc])   // eslint-disable-line react-hooks/exhaustive-deps
   const [tagAgain, setTagAgain] = useState(0)
   // The other services' tags are for the tags tab (its columns, its rows, a
   // merge's names); an editor's suggestions ask on their own (useSharedTags).
@@ -1425,7 +1426,8 @@ function RackList({ def: declared, slots = {} }) {
                 <RackTable cols={cols} onDrag={drag('')} facet={filter.tableFacet} lit={filter.lit}
                   sort={order}
                   onSort={(k) => setSort((s2) => bumpSort(asSorts(s2).length ? s2 : def.item.order, k))}
-                  head={filter.mode ? null : { all: allPicked, some: somePicked, onAll: toggleAll }}>
+                  head={filter.mode ? null : { all: allPicked, some: somePicked, onAll: toggleAll, doc, reload,
+                    say: setNote, picked: () => items.filter((r) => picked.has(idOf(r))) }}>
                   <FacetRows f={filter} labels={{ empty: tr("rk_column_empty") }} />
                   {!filter.mode && rows.map((r, i) => {
                     const rid = idOf(r)

@@ -98,6 +98,8 @@ export function RackTable({ cols, onDrag, head, sort, onSort, facet, lit, childr
                 )}
               </button>
             ) : c.label}
+            {/* col.head: a control of the column's own beside its label (run the picked rows). */}
+            {c.head && head && <span className="rl-colhead">{c.head(head)}</span>}
             {!c.fix && <i className="rl-grip" onMouseDown={(e) => {
               e.preventDefault(); e.stopPropagation(); onDrag(c.k, e.clientX, c.w, c.min)
             }} />}
