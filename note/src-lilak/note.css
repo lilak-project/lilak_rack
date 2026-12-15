@@ -1126,8 +1126,11 @@ body.nt-paper #root { height: auto; min-height: 100%; }
   content: ''; display: block; margin: .125em 0 0 .125em; width: .29em; height: .17em;
   border-left: .075em solid #fff; border-bottom: .075em solid #fff; transform: rotate(-45deg);
 }
-.nt-deck .katex-display { margin: 0 0 .5em; }
-.nt-deck p > .katex-display:last-child { margin-bottom: 0; }
+/* A display equation on a slide has .4em of air above and below it, as
+   padding (it does not fold into a paragraph's margin), so the slide editor's
+   equation block (.nt-cm-math-block below) is the same height. Without it an
+   equation written straight under a line of text sat on it. */
+.nt-deck .katex-display { margin: 0; padding: .4em 0; }
 /* Slide 1: the note's title, and under it what the deck's fields say (Cover). */
 .nt-deck-cover { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .nt-deck-cover h1, .nt-deck-cover-ed h1 { margin: 0; font-size: 2.2em; font-weight: 600; color: var(--nt-deck-head); }
@@ -1272,6 +1275,7 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .nt-raw.nt-slide .nt-cm-math .katex { font-size: 1.21em; }
 .nt-raw.nt-slide .katex-display { margin: 0; }
 .nt-raw.nt-slide .nt-cm-math-flow { padding: 0; }   /* a slide's lines have no side padding */
+.nt-raw.nt-slide .nt-cm-math-flow.nt-cm-math-block { padding: .4em 0; }   /* the show's .katex-display */
 /* a diagram on a slide: the half em the block above leaves in the show (every
    block's margin-bottom), and its own under it */
 .nt-raw.nt-slide .nt-cm-flowbox { padding: 0; }
