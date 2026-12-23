@@ -234,8 +234,6 @@ export default {
   rk_filter_apply: "Apply",
   rk_filter_off: "Clear filter",
   rk_filter_edit: "Edit filter",
-  rk_filter_press_label: "Press a label to choose what to filter by.",
-  rk_filter_press_label_above: "Press a label above to choose what to filter by.",
   rk_column_empty: "This column has no values.",
   rk_no_match_value: "No value matches.",
   rk_pick_value: (a0) => `Pick ${a0}`,

@@ -58,6 +58,15 @@ export function RackBar({ box, spread, menu = null, open = false, tabs = null, t
   )
 }
 
+/** A button of the title bar that is an icon, standing with the menu's: +new, the filter. `n`: a number in its corner, which takes no room. */
+export function BarIcon({ icon, title, n = 0, lit = false, disabled = false, onClick }) {
+  return (
+    <button type="button" className={`rl-btn rl-new rl-ib${lit ? ' rl-lit' : ''}`} title={title} aria-label={title} disabled={disabled} onClick={onClick}>
+      <KitIcon name={icon} size={16} />{n > 0 && <span>{n}</span>}
+    </button>
+  )
+}
+
 /** The search at the foot's left: an icon, and a field that slides out of it while it is in use —
  *  focused (the icon, ⌘F by useFindKey(inputRef), the portal's /) or holding a word. Shut it is only
  *  0 wide (rack.css), so whatever focuses it opens it; a foot's search without this icon can't be seen. */

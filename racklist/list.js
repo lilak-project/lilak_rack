@@ -97,11 +97,11 @@ export function useRackList(cfg) {
   const filter = useFacetFilter(scope, sorters, { sel: view.fsel, on: view.fon })
 
   const rows = useMemo(() => {
-    const kept = filter.on ? scope.filter(filter.passes) : scope
+    const kept = filter.live ? scope.filter(filter.passes) : scope
     const q = query.trim().toLowerCase()
     if (!q || !search) return kept
     return kept.filter((r) => search(r, q))
-  }, [scope, filter.on, filter.passes, query, search])
+  }, [scope, filter.live, filter.passes, query, search])
 
   // What a selection holds is whatever names a record — `id` usually, but an
   // asset is known by its 자산번호 and has no other.

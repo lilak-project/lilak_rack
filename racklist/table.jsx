@@ -3,6 +3,7 @@ import { asSorts } from './sort.js'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { colId } from './hooks.js'
 import { tr } from 'lilak-ui/i18n.jsx'
+import KitIcon from 'lilak-ui/icons.jsx'
 
 /**
  * The table shell: one column template, a sticky head, draggable edges, and
@@ -125,7 +126,11 @@ export function RackTable({ cols, onDrag, head, sort, onSort, facet, lit, childr
             title={onDrag?.move && !c.fix ? tr('rk_col_move') : undefined}
             className={`${c.k === 'num' ? 'rl-gut' : 'rl-c'}`
               + `${c.num ? ' rl-num' : ''}${c.k === 'chk' ? ' rl-chk' : ''}${lit?.includes(c.k) ? ' rl-lit-head' : ''}`}>
-            {c.k === 'chk' && head ? (
+            {facet && i === 0 && c.fix ? (
+              // Where every row was picked from: while a filter is chosen, what clears it.
+              <button type="button" className="rl-fclear" title={tr("rk_filter_off")} aria-label={tr("rk_filter_off")}
+                onClick={facet.onClear}><KitIcon name="x" size={15} /></button>
+            ) : c.k === 'chk' && head ? (
               <input type="checkbox" checked={head.all}
                 ref={(el) => { if (el) el.indeterminate = !head.all && head.some }}
                 onChange={head.onAll} aria-label={tr("rk_select_all")} />

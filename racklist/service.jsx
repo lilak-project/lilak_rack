@@ -6,14 +6,14 @@ import { RackTable, RackRow, RackTabs, RackSkeleton } from './table.jsx'
 import { RackFrame } from './frame.jsx'
 import { RackPaneStrip, RackPaneTools, paneLayout, paneStyles, useTabSpread, FULL, LEFT, colInUse, IC, PaneTabs } from './panes.jsx'
 import KitIcon from 'lilak-ui/icons.jsx'
-import { RackBar, useReloadKey, FootFind } from './bar.jsx'
+import { RackBar, useReloadKey, FootFind, BarIcon } from './bar.jsx'
 import { RackMenu, RackRail, MenuRow, useRackMenu, useMenuGroups } from './menu.jsx'
 import { PaneFind } from './panefind.jsx'
 import { RackCalendar } from './calendar.jsx'
 import { RackTrash, TRASH_COLS } from './trash.jsx'
 import { occurrences, parseRule, withUntil, withCount } from './rrule.js'
 import { RackEditClass } from './classedit.jsx'
-import { FilterBar, FacetRows, useFacetFilter } from './filter.jsx'
+import { FilterBar, FilterIcons, FilteredRows, FacetRows, useFacetFilter } from './filter.jsx'
 import { RackListing } from './listing.jsx'
 import { RackStar, STAR, RackItemEditor, cloneOf } from './editor.jsx'
 import { chainKey, flowFor, withFlow, isFlowTag } from './chain.js'
@@ -327,7 +327,7 @@ function RackList({ def: declared, slots = {} }) {
   // ⌘Enter: whatever the search has left on screen, take it all — or put it
   // all back — and say which.
   useToggleKey(() => {
-    if (!rows.length) return
+    if (!rows.length || filter.mode) return
     toggleAll()
     setNote(allPicked ? tr("rk_deselect_n", rows.length, def.unit) : tr("rk_select_n", rows.length, def.unit))
   })
@@ -701,7 +701,7 @@ function RackList({ def: declared, slots = {} }) {
   const clsFilter = useFacetFilter(classes, clsSorters)
   const kindOf = (name) => (isFlowTag(name) ? 'flow' : projOf(name) ? 'project' : 'tag')
   const clsKinded = !cls || cls.stored || tagKind === 'all' ? classes : classes.filter((r) => kindOf(r.name) === tagKind)
-  const clsShown = clsFilter.on ? clsKinded.filter(clsFilter.passes) : clsKinded
+  const clsShown = clsFilter.live ? clsKinded.filter(clsFilter.passes) : clsKinded
   // A tags tab is an outline: `agent/rack` under `agent`, which opens and shuts.
   // Looking for something opens everything, or the match would stay hidden.
   const [tagOpen, setTagOpen] = useState(() => new Set(load(projectKey(def.key, 'tagopen'), [])))
@@ -712,7 +712,7 @@ function RackList({ def: declared, slots = {} }) {
     return n
   }), [])
   const outline = !!cls && !cls.stored && caseFree(clsField)
-  const clsLooking = !!query.trim() || clsFilter.on
+  const clsLooking = !!query.trim() || clsFilter.live
   const clsRowsNow = useMemo(() => (!outline ? clsShown : tagTree(clsShown, (k) => clsLooking || tagOpen.has(k),
     (a, b) => (isFavTag(b.name) - isFavTag(a.name)) || byKeys(clsSort, clsSorters)(a, b))),
   [outline, clsShown, clsLooking, tagOpen, isFavTag, clsSort, clsSorters])
@@ -732,10 +732,10 @@ function RackList({ def: declared, slots = {} }) {
   const tgShown = useMemo(() => {
     if (!tgRows) return null
     const q = query.trim().toLowerCase()
-    return tgRows.filter((r) => (!tgFilter.on || tgFilter.passes(r))
+    return tgRows.filter((r) => (!tgFilter.live || tgFilter.passes(r))
       && (!q || [r.svc, r.kind, r.date, r.what, r.sub].some((v) => String(v || '').toLowerCase().includes(q))))
       .sort(byKeys(tgSort, TAGGED_SORTERS))
-  }, [tgRows, tgFilter.on, tgFilter.passes, query, tgSort])
+  }, [tgRows, tgFilter.live, tgFilter.passes, query, tgSort])
   // A filter is the tab's own: another tab starts without it.
   useEffect(() => { clsFilter.clear(); tgFilter.clear() }, [tab?.id])   // eslint-disable-line react-hooks/exhaustive-deps
   const fNow = tab?.kind === 'items' ? filter : tab?.kind === 'tagged' ? tgFilter : cls && !merge.mode ? clsFilter : null
@@ -1181,9 +1181,10 @@ function RackList({ def: declared, slots = {} }) {
   // title bar, right of the menu, whether the column is open or not, and first
   // in the menu too. What makes something new says so with a + (+new, +daily).
   // `item.canAdd(doc)` false: no +new for items here (a service setting says so).
+  const newTitle = tr("rk_add_new_x", cls?.stored ? cls.noun : def.item.noun)
+  const makeNew = () => (cls?.stored ? openClass(cls, null) : newItem())
   const newButton = LOCKED || (!cls?.stored && def.item.canAdd && !def.item.canAdd(doc)) ? null : (
-    <button type="button" className="rl-btn rl-new" title={tr("rk_add_new_x", cls?.stored ? cls.noun : def.item.noun)}
-      onClick={() => (cls?.stored ? openClass(cls, null) : newItem())}>+new</button>
+    <button type="button" className="rl-btn rl-new" title={newTitle} onClick={makeNew}>+new</button>
   )
   const menuRows = (
     <>
@@ -1337,14 +1338,14 @@ function RackList({ def: declared, slots = {} }) {
   )
   const menuButton = (
     <RackMenu m={railOpen ? menuState : { ...menuState, open: false }} label={tr("rk_menu")} count={tab?.kind === 'frame' ? 0 : picked.size}
-      lit={!!(fNow?.mode || fNow?.on || quick.length || slots.keepOn)} off={noMenu}
+      lit={!!(quick.length || slots.keepOn)} off={noMenu}
       onToggle={tab?.kind === 'frame' ? () => toFrame({ rackMenu: 'toggle' }) : undefined}
-      beside={tab?.kind !== 'frame' && newButton}>{menuRows}</RackMenu>
+      beside={tab?.kind !== 'frame' && <>{newButton && <BarIcon icon="plus" title={newTitle} onClick={makeNew} />}<FilterIcons f={fNow} /></>}>{menuRows}</RackMenu>
   )
   // The search, at the foot's left (bar.jsx, FootFind).
   const [findText, setFind, findHint] = tab?.kind === 'frame'
     ? [frameFind, (v) => { setFrameFind(v); toFrame({ rackFind: v }) }, tr("rk_find_in_list")]
-    : fNow?.mode ? [fNow.find, fNow.setFind, tr("rk_find_value")]
+    : fNow?.mode && fNow.col ? [fNow.find, fNow.setFind, tr("rk_find_value")]
       : [query, setQuery, cls ? tr("rk_find_in_list") : (def.item.findHint || tr("rk_find_x", def.item.noun))]
   const findField = <FootFind inputRef={findRef} value={findText} onChange={setFind} hint={findHint} />
 
@@ -1454,7 +1455,8 @@ function RackList({ def: declared, slots = {} }) {
                   head={filter.mode ? null : { all: allPicked, some: somePicked, onAll: toggleAll, doc, reload, commit,
                     say: setNote, picked: () => items.filter((r) => picked.has(idOf(r))) }}>
                   <FacetRows f={filter} labels={{ empty: tr("rk_column_empty") }} />
-                  {!filter.mode && rows.map((r, i) => {
+                  <FilteredRows f={filter}>
+                  {rows.map((r, i) => {
                     const rid = idOf(r)
                     const on = picked.has(rid)
                     const edited = panes.tabs.some((t) => (t.kind === 'item' && t.who === rid) || t.ids?.includes(rid))
@@ -1487,9 +1489,10 @@ function RackList({ def: declared, slots = {} }) {
                         }} />
                     )
                   })}
-                  {!filter.mode && rows.length === 0 && (
+                  {rows.length === 0 && (
                     <p className="rl-msg">{items.length ? tr("rk_no_matching_x", def.item.noun) : tr("rk_no_x_yet", def.item.noun, def.item.noun)}</p>
                   )}
+                  </FilteredRows>
                 </RackTable>
                 {def.listing?.render && def.listing.render({
                   list: chosen.length ? chosen : scope, picked: chosen.length > 0, doc, tab,
@@ -1510,7 +1513,8 @@ function RackList({ def: declared, slots = {} }) {
                 head={merge.mode ? merge.head(clsShown.map((r) => r.name))
                   : clsPick && !clsFilter.mode ? { all: clsSel.all, some: clsSel.some, onAll: clsSel.toggleAll } : null}>
                 <FacetRows f={clsFilter} labels={{ empty: tr("rk_column_empty") }} />
-                {!clsFilter.mode && clsRowsNow.map((r, i) => {
+                <FilteredRows f={clsFilter}>
+                {clsRowsNow.map((r, i) => {
                   const on = merge.mode ? merge.has(r.name) : clsPick && clsSel.picked.has(r.id)
                   return (
                     <RackRow key={r.id || r.key || r.name} cols={merge.mode || clsPick ? mergeCols : clsCols} tone={tone} mark={query.trim()}
@@ -1552,7 +1556,8 @@ function RackList({ def: declared, slots = {} }) {
                       }} />
                   )
                 })}
-                {!clsFilter.mode && clsShown.length === 0 && <p className="rl-msg">{tr(classes.length ? "rk_none" : "rk_none_yet")}</p>}
+                {clsShown.length === 0 && <p className="rl-msg">{tr(classes.length ? "rk_none" : "rk_none_yet")}</p>}
+                </FilteredRows>
               </RackTable>
             )}
 

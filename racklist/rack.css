@@ -410,18 +410,22 @@ body.rl-page {
 .rl-rail .rl-menu-btns .rl-btn { justify-content: flex-start; text-align: left; height: 28px; padding-inline: 10px 2px;
   border-width: 0 0 1px; border-style: solid; border-color: var(--rk-line); border-radius: 0;
   font-size: var(--rk-fs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rl-rail .rl-menu-btns .rl-btn:last-child, .rl-rail .rl-menu-btns > :last-child .rl-btn { border-bottom: 0; }
+.rl-rail .rl-menu-btns > .rl-btn:last-child, .rl-rail .rl-menu-btns > :last-child .rl-btn:last-child { border-bottom: 0; }
 .rl-rail .rl-menu-btns .rl-btn:hover:not(:disabled) { background: var(--rk-hover); border-color: var(--rk-line); }
 .rl-rail .rl-menu-extra .rl-menu-btns .rl-btn { padding-left: 7px; }
 .rl-rail .rl-menu-btns button.rl-btn { display: block; }   /* a flex box does not end its text in … */
 /* Its words start a little in from the group's name; a bar in the service's colour stands before
    the row pointed at and the one chosen, nothing before the rest. */
-.rl-rail .rl-menu-btns button.rl-btn:not(.rl-pick, .rl-pair > *) { position: relative; padding-left: 21px; }
-.rl-rail .rl-menu-extra .rl-menu-btns button.rl-btn:not(.rl-pick, .rl-pair > *) { padding-left: 18px; }   /* the amber edge is 3px */
-.rl-rail .rl-menu-btns button.rl-btn:not(.rl-pick, .rl-pair > *):is(.on, :hover:not(:disabled), :focus-visible)::before { content: ''; position: absolute; left: 12px; top: 7px; width: 3px; height: 14px; background: var(--rl-name); }
-.rl-rail .rl-menu-extra .rl-menu-btns button.rl-btn:not(.rl-pick, .rl-pair > *):is(.on, :hover:not(:disabled), :focus-visible)::before { left: 9px; }
+.rl-rail .rl-menu-btns button.rl-btn:not(.rl-pick, .rl-pair > *) { position: relative; padding-left: calc(21px + var(--rl-in, 0px)); }
+.rl-rail .rl-menu-extra .rl-menu-btns button.rl-btn:not(.rl-pick, .rl-pair > *) { padding-left: calc(18px + var(--rl-in, 0px)); }   /* the amber edge is 3px */
+.rl-rail .rl-menu-btns button.rl-btn:not(.rl-pick, .rl-pair > *):is(.on, :hover:not(:disabled), :focus-visible)::before { content: ''; position: absolute; left: calc(12px + var(--rl-in, 0px)); top: 7px; width: 3px; height: 14px; background: var(--rl-name); }
+.rl-rail .rl-menu-extra .rl-menu-btns button.rl-btn:not(.rl-pick, .rl-pair > *):is(.on, :hover:not(:disabled), :focus-visible)::before { left: calc(9px + var(--rl-in, 0px)); }
+/* A row that belongs to the one over it (what cancels it, what it asks for): a step in, no line between. */
+.rl-rail .rl-sub { --rl-in: 14px; }
+.rl-rail .rl-menu-btns .rl-btn:has(+ .rl-sub) { border-bottom-color: transparent; }
 /* A field among the rows (a group to add to, a name to type) keeps its own box, inset. */
-.rl-rail .rl-menu-btns > .rl-in, .rl-rail .rl-menu-btns > .lk-select { margin: 4px 8px; width: auto; }
+.rl-rail .rl-menu-btns > .rl-in, .rl-rail .rl-menu-btns > .lk-select { margin: 4px 8px 4px calc(8px + var(--rl-in, 0px)); width: auto; min-width: 0; }
+.rl-rail .rl-menu-btns > .rl-hint { padding: 2px 8px 2px calc(18px + var(--rl-in, 0px)); }
 /* Two that go together share a row, half each (‹ ›), a line between. */
 .rl-pair { display: contents; }
 .rl-rail .rl-pair { display: flex; gap: 0; border-bottom: 1px solid var(--rk-line); }
@@ -437,7 +441,7 @@ body.rl-page {
 .rl-rail .rl-rows, .rl-rail .rl-rrow { min-width: 0; width: 100%; }
 .rl-rail .rl-rrow { flex-direction: column; align-items: stretch; gap: 3px; }
 .rl-rail .rl-rrow .rl-in { width: 100%; min-width: 0; box-sizing: border-box; flex: none !important; height: 22px; }   /* its inline basis (120px) is a height here */
-.rl-rail .rl-seg .rl-btn + .rl-btn { margin: -1px 0 0; }
+.rl-rail .rl-seg .rl-btn + .rl-btn { margin: 0; }
 /* Always equal shares. `min-width: 0`: without it a long word keeps its button
    wider than the others. */
 .rl-seg .rl-btn { flex: 1 1 0; min-width: 0; justify-content: center; padding-inline: 2px; }
@@ -486,8 +490,13 @@ body.rl-page {
 /* A tab with nothing for it (the calendar has its own column). */
 .rl-bar .rl-btn.rl-more:disabled { opacity: .45; }
 .rl-bar .rl-btn.rl-more:disabled:hover { background: color-mix(in srgb, #fff 16%, transparent); }
-/* Shut, with a filter on in it: it wears the mark of a filtered column. */
-.rl-bar .rl-btn.rl-more.rl-lit:not(.on) {
+.rl-bar .rl-btn.rl-ib { position: relative; width: 28px; padding: 0; justify-content: center; }   /* +new and the filter: an icon, as tall as the menu's button */
+.rl-bar .rl-btn.rl-ib svg { flex: none; }
+.rl-bar .rl-btn.rl-ib > span { position: absolute; right: 3px; bottom: 1px; font: 700 10px/1 var(--rk-mono, monospace); }
+.rl-bar .rl-btn.rl-ib:disabled { opacity: .45; }
+.rl-bar .rl-btn.rl-ib:disabled:hover { background: color-mix(in srgb, #fff 16%, transparent); }
+/* With something on in it that holds the list back: the mark of a filtered column. */
+.rl-bar .rl-btn.rl-more.rl-lit:not(.on), .rl-bar .rl-btn.rl-ib.rl-lit {
   background: var(--rl-hatch), color-mix(in srgb, var(--rk-cite-t) 14%, var(--rk-panel));
   border-color: var(--rk-cite-t); color: var(--rk-cite-t);
 }
@@ -789,6 +798,16 @@ body.rl-resizing .rl-hit:hover { background: transparent; }
 /* Filter mode: the label you are picking values from, and how many are picked. */
 .rl-facet.on { color: var(--rk-cite-t); }
 .rl-head:has(.rl-facet) { background: var(--rk-tab); }
+/* What clears it, in the head's first cell: the whole cell is the button. */
+.rl-fclear { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; background: none; color: var(--rk-ink); cursor: pointer; }
+.rl-fclear:hover { background: var(--rk-hover); color: #dc2626; }
+/* The values of the column chosen slide in over the list and push it down; a long lot scrolls in itself,
+   so the list they are filtering stays in sight. The list is only looked at meanwhile (`inert`). */
+.rl-fpick { position: sticky; left: 0; display: grid; grid-template-rows: 1fr; border-bottom: 2px solid var(--rk-cite-t); background: var(--rk-tab); animation: rl-fpush .18s ease; }
+.rl-fpick > div { min-height: 0; max-height: 40vh; overflow: hidden auto; }
+@keyframes rl-fpush { from { grid-template-rows: 0fr; } }
+@media (prefers-reduced-motion: reduce) { .rl-fpick { animation: none; } }
+.rl-fview { display: contents; }
 /* One value on offer, and how many rows it would keep. */
 .rl-row.rl-frow { grid-template-columns: 26px 34px minmax(160px, 1fr) 80px; }
 .rl-row.rl-frow.no { background: var(--rk-hover); }

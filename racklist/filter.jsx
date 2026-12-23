@@ -1,24 +1,29 @@
 import './strings.js'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { NOT, RANGE, facetOf, passesFilter, rangeValue } from './sort.js'
 import { tr } from 'lilak-ui/i18n.jsx'
+import { BarIcon } from './bar.jsx'
 
 /**
  * Filtering, the RACK way, in one place so every list service does it the same.
  *
  * It has a MODE. In it the column labels stop sorting and start choosing which
- * column you are picking values from; the values arrive as rows of the same
- * table, with how many each would keep, and the picks pile up across columns
- * until they are applied. AND across columns, OR inside one. Pressing a value
+ * column you are picking values from; the values come in above the list and push
+ * it down, with how many each would keep (the label again takes them away). The
+ * list below follows every pick, to look at only: nothing in it can be pressed
+ * until the picks are applied, or cancelled, which puts back what was. AND across columns, OR inside one. Pressing a value
  * again turns it into an exclusion (-), and once more takes it off.
  *
  * The one search box searches the values on offer while the mode is on — a
  * column with two thousand values is not a list you scroll.
  *
  *   const f = useFacetFilter(scope, SORTERS, { sel: VIEW.fsel, on: VIEW.fon })
- *   <FilterBar f={f} />                     // on the command line
+ *   rows = f.live ? scope.filter(f.passes) : scope
+ *   <FilterBar f={f} />                     // in the menu
+ *   <FilterIcons f={f} />                   // the same on the title bar
  *   <RackTable facet={f.tableFacet} …>      // labels become value pickers
- *     <FacetRows f={f} />                   // the values, while the mode is on
+ *     <FacetRows f={f} />                   // the values, while a column is chosen
+ *     <FilteredRows f={f}>…rows…</FilteredRows>
  */
 const NONE = []
 
@@ -61,21 +66,24 @@ export function useFacetFilter(scope, sorters, initial = {}) {
   const dropRange = useCallback((v) => setSel((s) => ({ ...s, [col]: (s[col] || []).filter((x) => x !== v),
     [NOT(col)]: (s[NOT(col)] || []).filter((x) => x !== v) })), [col])
 
-  const start = useCallback(() => { setMode(true); setFind('') }, [])
-  const pick = useCallback((k) => { setCol(k); setFind('') }, [])
+  const was = useRef({})
+  const start = useCallback(() => { was.current = sel; setMode(true); setCol(null); setFind('') }, [sel])
+  const pick = useCallback((k) => { setCol((c) => (c === k ? null : k)); setFind('') }, [])
   const apply = useCallback(() => { setMode(false); setFind(''); setOn(total > 0) }, [total])
-  const cancel = useCallback(() => { setMode(false); setFind('') }, [])
-  const clear = useCallback(() => { setOn(false); setSel({}); setCol(null); setFind('') }, [])
+  const cancel = useCallback(() => { setMode(false); setSel(was.current); setFind('') }, [])
+  const clear = useCallback(() => { setMode(false); setOn(false); setSel({}); setCol(null); setFind('') }, [])
 
-  /** Does this record pass what has been applied? */
+  /** Is the list held back — by what was applied, or, in the mode, by the picks so far? */
+  const live = mode ? total > 0 : on
+  /** Does this record pass the picks? */
   const passes = useCallback((r) => passesFilter(r, sel, sorters), [sel, sorters])
   /** What RackTable needs to turn its labels into value pickers. */
-  const tableFacet = mode ? { col, count: (k) => chosen(k).length + excluded(k).length, onPick: pick } : null
+  const tableFacet = mode ? { col, count: (k) => chosen(k).length + excluded(k).length, onPick: pick, onClear: clear } : null
   /** The columns what has been applied is holding the list back by. */
   const lit = useMemo(() => (on && !mode ? Object.keys(sel).filter((k) => sel[k].length).map((k) => k.replace(/!$/, '')) : NONE),
     [on, mode, sel])
 
-  return { mode, col, sel, on, find, setFind, setSel, setOn, facet, total, chosen, excluded,
+  return { mode, live, col, sel, on, find, setFind, setSel, setOn, facet, total, chosen, excluded,
            toggle, start, pick, apply, cancel, clear, passes, tableFacet, lit, dated, addRange, dropRange }
 }
 
@@ -83,7 +91,7 @@ export function useFacetFilter(scope, sorters, initial = {}) {
 export function FilterBar({ f, labels = {} }) {
   const L = {
     choose: tr("rk_filter_choose"), apply: tr("rk_filter_apply"), cancel: tr("rk_cancel"),
-    off: tr("rk_filter_off"), edit: tr("rk_filter_edit"), hint: tr("rk_filter_press_label"),
+    off: tr("rk_filter_off"), edit: tr("rk_filter_edit"),
     ...labels,
   }
   if (f.mode) {
@@ -92,8 +100,7 @@ export function FilterBar({ f, labels = {} }) {
         <button type="button" className="rl-btn rl-go" onClick={f.apply}>
           {L.apply}{f.total ? ` (${f.total})` : ''}
         </button>
-        <button type="button" className="rl-btn" onClick={f.cancel}>{L.cancel}</button>
-        <span className="rl-hint">{L.hint}</span>
+        <button type="button" className="rl-btn rl-sub" onClick={f.cancel}>{L.cancel}</button>
       </>
     )
   }
@@ -108,20 +115,28 @@ export function FilterBar({ f, labels = {} }) {
   return <button type="button" className="rl-btn" title={tr("rk_filter_choose_hint")} onClick={f.start}>{L.choose}</button>
 }
 
-/** The values on offer, as rows of the table they will filter. */
+/** The same on the title bar, as one icon that keeps its size: filter (again to change it), and while
+ *  choosing, apply. What clears it stands at the head's left meanwhile (table.jsx).
+ *  `f` null: this tab has nothing to filter. */
+export function FilterIcons({ f }) {
+  if (f?.mode) return <BarIcon icon="check" title={tr("rk_filter_apply")} n={f.total} onClick={f.apply} />
+  return <BarIcon icon="filter" title={tr(f?.on ? "rk_filter_edit" : "rk_filter_choose_hint")} lit={!!f?.on} n={f?.on ? f.total : 0} disabled={!f} onClick={f?.start} />
+}
+
+/** The list a filter is over. While values are being chosen it is only looked at: no press, no focus. */
+export function FilteredRows({ f, children }) {
+  return <div className="rl-fview" inert={f.mode}>{children}</div>
+}
+
+/** The values on offer, over the list they filter. */
 export function FacetRows({ f, labels = {} }) {
   const L = {
-    pickCol: tr("rk_filter_press_label_above"),
     empty: tr("rk_column_empty"),
     none: tr("rk_no_match_value"),
     ...labels,
   }
-  if (!f.mode) return null
-  if (!f.col) return <p className="rl-msg">{L.pickCol}</p>
-  if (f.facet.length === 0) {
-    return <p className="rl-msg">{f.find.trim() ? L.none : L.empty}</p>
-  }
-  return <>{f.dated && <RangeRow key={f.col} f={f} />}{f.facet.map(({ v, count }, i) => {
+  if (!f.mode || !f.col) return null
+  return <div className="rl-fpick"><div>{f.facet.length === 0 && <p className="rl-msg">{f.find.trim() ? L.none : L.empty}</p>}{f.facet.length > 0 && f.dated && <RangeRow key={f.col} f={f} />}{f.facet.map(({ v, count }, i) => {
     const on = f.chosen(f.col).includes(v)
     const no = f.excluded(f.col).includes(v)
     return (
@@ -137,7 +152,7 @@ export function FacetRows({ f, labels = {} }) {
         <span className="rl-c rl-num">{count}</span>
       </div>
     )
-  })}</>
+  })}</div></div>
 }
 
 /** Over a column of dates: a range from one day to another, either end open,

@@ -2,7 +2,7 @@ export { useRackList } from './list.js'
 // The declared service: a definition in, the whole screen out.
 export { RackService } from './service.jsx'
 export { RackStar } from './editor.jsx'
-export { RackBar, FootFind, useReloadKey } from './bar.jsx'
+export { RackBar, BarIcon, FootFind, useReloadKey } from './bar.jsx'
 export { RackMenu, RackRail, MenuRow, useRackMenu } from './menu.jsx'
 export { RackCalendar } from './calendar.jsx'
 export { RackItemEditor, dropItems } from './editor.jsx'
@@ -31,7 +31,7 @@ export {
   useNote, useViewState, usePaneSplit, useRackKeys,
 } from './hooks.js'
 export { bySome, fill, facetOf, passesFilter, asSorts, bumpSort, byKeys } from './sort.js'
-export { useFacetFilter, FilterBar, FacetRows } from './filter.jsx'
+export { useFacetFilter, FilterBar, FilterIcons, FilteredRows, FacetRows } from './filter.jsx'
 export {
   PORTAL_BASE, PORTAL_PROJECT, PORTAL_SERVICE, PROJECT_LINKED, linkProject, brandStyle, onColor, projectKey, load, save,
   portalToken, portalUser, isManager, authHeaders, newId, fetchDoc, putDoc, openInService, takeOpenRequest, serviceColor, showFilteredInCalendar,

@@ -2,7 +2,7 @@ import './strings.js'
 import { useEffect, useState } from 'react'
 import { RackField } from './fields.jsx'
 import { RackTable, RackRow } from './table.jsx'
-import { FacetRows } from './filter.jsx'
+import { FacetRows, FilteredRows } from './filter.jsx'
 import { loadTagged, loadMentions } from './tags.js'
 import { tr } from 'lilak-ui/i18n.jsx'
 
@@ -130,13 +130,13 @@ export function RackTaggedTab({ rows, cols, onDrag, onOpen, onList, sort, onSort
   return (
     <RackTable cols={cols} onDrag={onDrag} sort={sort} onSort={onSort} facet={filter.tableFacet} lit={filter.lit}>
       <FacetRows f={filter} labels={{ empty: tr('rk_column_empty') }} />
-      {!filter.mode && rows.map((r, i) => (
+      <FilteredRows f={filter}>{rows.map((r, i) => (
         <RackRow key={i} cols={cols} tone={{ what: 'ink', sub: 'dim', svc: 'dim', date: 'dim' }} paint={{ svc: r.from }} className="rl-hit" mark={mark}
           onClick={() => { if (r.list && onList) onList(r.list) }}
           onContextMenu={(e) => { e.preventDefault(); if (r.open) onOpen(r.open) }}
           cell={{ num: i + 1, svc: r.svc, kind: r.kind, date: r.date || '·', what: r.what, sub: r.sub || '·' }} />
       ))}
-      {!filter.mode && rows.length === 0 && <p className="rl-msg">{tr('rk_none')}</p>}
+      {rows.length === 0 && <p className="rl-msg">{tr('rk_none')}</p>}</FilteredRows>
     </RackTable>
   )
 }

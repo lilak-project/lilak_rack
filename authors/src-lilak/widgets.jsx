@@ -629,14 +629,14 @@ export function AuthorCommands({ api }) {
         onClick={() => setForm((g) => (g ? null : {}))}>+make group</button>
       {form && (
         <>
-          <input className="rl-in" style={{ width: 130 }} placeholder="short name *" autoFocus
+          <input className="rl-in rl-sub" placeholder="short name *" autoFocus
             value={form.shortName || ''} onChange={(e) => setForm((g) => ({ ...g, shortName: e.target.value }))} />
-          <input className="rl-in" style={{ width: 200 }} placeholder="full name"
+          <input className="rl-in rl-sub" placeholder="full name"
             value={form.fullName || ''} onChange={(e) => setForm((g) => ({ ...g, fullName: e.target.value }))} />
-          <button type="button" className="rl-btn rl-go"
+          <button type="button" className="rl-btn rl-go rl-sub"
             onClick={() => { if (makeGroup(form)) setForm(null) }}>save</button>
-          <button type="button" className="rl-btn" onClick={() => setForm(null)}>cancel</button>
-          <span className="rl-hint">{tr("am_selected_core", chosen.length)}</span>
+          <button type="button" className="rl-btn rl-sub" onClick={() => setForm(null)}>cancel</button>
+          <span className="rl-hint rl-sub">{tr("am_selected_core", chosen.length)}</span>
         </>
       )}
       {/* Only on a group's own tab: it is that group you would take them out of. */}

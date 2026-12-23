@@ -234,8 +234,6 @@ export default {
   rk_filter_apply: "적용",
   rk_filter_off: "필터 풀기",
   rk_filter_edit: "필터 고치기",
-  rk_filter_press_label: "레이블을 눌러 종류를 고르세요.",
-  rk_filter_press_label_above: "위의 레이블을 눌러 어떤 종류로 걸를지 고르세요.",
   rk_column_empty: "이 열에는 값이 없습니다.",
   rk_no_match_value: "찾는 값이 없습니다.",
   rk_pick_value: (a0) => `${a0} 고르기`,

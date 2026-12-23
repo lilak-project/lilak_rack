@@ -17,7 +17,7 @@ import { useEffect, useRef, useState } from 'react'
 
 const seen = (n) => !!n && n.offsetParent !== null
 const listPane = () => [...document.querySelectorAll('.rl-pane:not(.rl-epane)')].find(seen) || document
-const rows = () => [...listPane().querySelectorAll('.rl-tab-body .rl-row.rl-hit')].filter(seen)
+const rows = () => [...listPane().querySelectorAll('.rl-tab-body .rl-row.rl-hit:not([inert] *)')].filter(seen)
 const tabs = () => [...listPane().querySelectorAll('.rl-tabs .rl-tab')].filter(seen)
 
 export function useCmdKeys({ findRef, onMenu } = {}) {
