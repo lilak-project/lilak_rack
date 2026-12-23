@@ -26,12 +26,12 @@ import { ctrlTaken } from './hooks.js'
  * not the portal around it (after a sync, a new build). ⇧⌘R is left to the
  * browser: everything, the hard way.
  */
-export function RackBar({ box, spread, menu = null, open = false, keepNew = false, tabs = null, tools = null, tabCount = 0, onCloseTabs, canCloseTabs, beforeReload = null, last = null, children }) {
+export function RackBar({ box, spread, menu = null, open = false, tabs = null, tools = null, tabCount = 0, onCloseTabs, canCloseTabs, beforeReload = null, last = null, children }) {
   useReloadKey(true)
   const { all, setAll, over } = spread
   return (
-    <header className={`rl-bar${all && tabs ? ' rl-bar-all' : ''}${open ? ' rl-bar-open' : ''}${keepNew ? ' rl-bar-keepnew' : ''}`} ref={box}>
-      {menu}
+    <header className={`rl-bar${all && tabs ? ' rl-bar-all' : ''}${open ? ' rl-bar-open' : ''}`} ref={box}>
+      {menu && <span className="rl-bar-lead">{menu}</span>}
       {/* Before the tabs, so they can flow round it; `order` puts it at the right. */}
       {!open && <span className="rl-bar-end">
         {tools}
@@ -55,6 +55,24 @@ export function RackBar({ box, spread, menu = null, open = false, keepNew = fals
       {tabs}
       {children}
     </header>
+  )
+}
+
+/** The search at the foot's left: an icon, and a field that slides out of it while it is in use —
+ *  focused (the icon, ⌘F by useFindKey(inputRef), the portal's /) or holding a word. Shut it is only
+ *  0 wide (rack.css), so whatever focuses it opens it; a foot's search without this icon can't be seen. */
+export function FootFind({ inputRef, value, onChange, hint }) {
+  return (
+    <span className="rl-foot-find">
+      {/* The press keeps the focus where it is, so a second one can shut the field. */}
+      <button type="button" className="rl-foot-ic" title={hint} onMouseDown={(e) => e.preventDefault()}
+        onClick={() => { const el = inputRef.current; if (document.activeElement === el) el.blur(); else el.focus() }}>
+        <KitIcon name="search" size={IC} />
+      </button>
+      <input ref={inputRef} type="search" className="rl-find" value={value} placeholder={hint} aria-label={hint}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.stopPropagation(); onChange(''); e.currentTarget.blur() } }} />
+    </span>
   )
 }
 

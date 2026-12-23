@@ -85,7 +85,11 @@ export const dropComments = (text) => replaceOutsideCode(text, COMMENT_RE, (c) =
 /** `$x^2$` and `$$…$$` on one line. No space just inside the dollars, which is
  *  what keeps "$5 and $10" out of it — what is between those two ends with a
  *  space. Money is the only thing a lone `$` is for. */
-export const MATH = /(\$\$?)(?!\s)((?:[^$\n\\]|\\.)+?)(?<!\s)\1(?!\$)/g
+export const MATH = /(\$\$?)(?!\s)((?:[^$\n\\]|\\.)+?)(?<!\s)\1(?!\$)|\\\((.+?)\\\)|\\\[(.+?)\\\]/g
+/** LaTeX's own spellings, `\(x\)` and `\[x\]` (one line or several), as the
+ *  dollars a markdown renderer reads. The file keeps what was written. */
+export const dollarMath = (text) => replaceOutsideCode(text, /\\\(([^\n]+?)\\\)|\\\[([\s\S]+?)\\\]/g,
+  (all, a, b) => (a != null ? `$${a.trim()}$` : `$$${b}$$`))
 /** `==형광==`: on one line, nothing but `=` and words touching its marks, so
  *  `a == b` and a `=====` underline stay what they are. */
 const HIGHLIGHT_RE = /(?<!=)==(?![=\s])[^\n]*?(?<![=\s])==(?!=)/g
@@ -317,8 +321,10 @@ export function mathFences(body) {
   const out = []
   let from = 0
   outsideCode(body).split('\n').forEach((l, i) => {
-    if (!/^ {0,3}\$\$\s*$/.test(l)) return
-    if (from) { out.push([from, i + 1]); from = 0 } else from = i + 1
+    // `$$ … $$`, or LaTeX's `\[ … \]`.
+    const m = /^ {0,3}(\$\$|\\\[|\\\])\s*$/.exec(l)
+    if (!m) return
+    if (from) { if (m[1] !== '\\[') { out.push([from, i + 1]); from = 0 } } else if (m[1] !== '\\]') from = i + 1
   })
   return out
 }
@@ -327,7 +333,7 @@ export function mathFences(body) {
  *  formula, html or indented code — what a line of space can be joined to
  *  without changing what either side is. */
 const plainLine = (t) => !!t.trim() && !/^( {4}|\t)/.test(t)
-  && !/^\s{0,3}([-*+](\s|$)|\d{1,9}[.)](\s|$)|>|#{1,6}(\s|$)|\||!\[|\$\$|```|~~~|<|=+\s*$|[-*_](\s*[-*_]){2,}\s*$)/.test(t)
+  && !/^\s{0,3}([-*+](\s|$)|\d{1,9}[.)](\s|$)|>|#{1,6}(\s|$)|\||!\[|\$\$|\\\[|```|~~~|<|=+\s*$|[-*_](\s*[-*_]){2,}\s*$)/.test(t)
   && !/^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/.test(t)
 /** The block of lines `i` (0-based) is in, walking `step` (-1 up, 1 down) to an
  *  empty line, a heading or a ```: those are blocks of their own, the `&nbsp;` beside

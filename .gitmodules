@@ -1,0 +1,8 @@
+[submodule "paperwork"]
+	path = paperwork
+	url = https://github.com/lilak-project/lilak_paperwork.git
+	branch = main
+[submodule "mail"]
+	path = mail
+	url = https://github.com/lilak-project/lilak_mail.git
+	branch = main

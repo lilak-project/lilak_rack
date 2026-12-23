@@ -143,6 +143,7 @@ export default {
   aa_program_count: (a0) => `Program · ${a0} items`,
   aa_kind_other: 'Other',
   aa_kind_event: 'Event',
+  aa_kind_holiday: 'Holiday',
   aa_proposal: 'Proposal',
   aa_preset_talks: 'Talks',
   aa_preset_trips: 'Trips',

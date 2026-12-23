@@ -97,11 +97,13 @@ const GROUPS = [
     roles: ['submit', 'contribution', 'corresponding author', 'spokesperson', 'co-spokesperson', 'oral'],
     kinds: [['보고서', 'Report'], ['제안서', 'Proposal'], ['PAC', 'PAC']] },
   // 행사: what came in from the 행사 Google calendar with no kind yet (to be
-  // given one); it syncs with that calendar, as everything but 기타 does.
+  // given one); it syncs with that calendar, as everything but 기타 and 휴일 does.
+  // 휴일: a day off of one's own (leave taken, an institute's, a day the year decided) — on the
+  // calendar its days carry the mark a public holiday has, in orange (calendar.dayoff).
   { label: tr('aa_g_other'), color: '#9aa1ad', paper: true, bottom: 1, fields: null,
-    kinds: [['기타', 'Activity'], ['행사', 'Event']] },
+    kinds: [['기타', 'Activity'], ['행사', 'Event'], ['휴일', 'Holiday']] },
 ]
-const ETC_KINDS = GROUPS.find((g) => g.paper).kinds.map(([k]) => k)   // 기타, 행사
+const ETC_KINDS = GROUPS.find((g) => g.paper).kinds.map(([k]) => k)   // 기타, 행사, 휴일
 const KINDS = GROUPS.flatMap((g) => g.kinds)
 /** A kind is STORED in Korean (학회, 미팅 …) — records, file names and the
  *  Google calendars all carry that word — and SHOWN in the active language. */
@@ -113,7 +115,7 @@ const noTrip = (r) => isOnline(r) || r.role === 'absence'
 const PREFIX = Object.fromEntries(KINDS)
 const PREFIX_KEY = { 학회: 'conference', 워크샵: 'workshop', 학술미팅: 'academic_meeting', 연구출장: 'research_trip',
   미팅: 'meeting', 세미나: 'seminar', 강연: 'lecture', 교육: 'education', 발표: 'presentation', 실험: 'experiment',
-  보고서: 'report', 제안서: 'proposal', PAC: 'pac', 기타: 'other', 행사: 'event' }
+  보고서: 'report', 제안서: 'proposal', PAC: 'pac', 기타: 'other', 행사: 'event', 휴일: 'holiday' }
 const groupOf = (kind) => GROUPS.find((g) => g.kinds.some(([k]) => k === kind))
 
 /** Academic_20131207_HIM2013 — the kind's word, the start date, the name. */
@@ -210,7 +212,7 @@ export default {
       // The trip plans and reports (in Reports) written for this one. Theirs is the
       // only copy of the link; each opens there.
       { k: 'reports', label: tr('aa_reports'), type: 'backlinks', search: false,
-        from: { svc: 'reports', item: 'reports', field: 'activity',
+        from: { svc: 'paperwork', item: 'reports', field: 'activity',
           label: (r) => `${tr(r.kind === 'trip_report' ? 'aa_rp_report' : 'aa_rp_plan')} · ${r.title || ''}` } },
       { k: 'link', label: 'Link', type: 'url', short: 'link', col: 44 },
       // Left empty, a new activity (a copy too) is named by the rule when saved; 생성하기 names it so now.
@@ -277,6 +279,11 @@ export default {
       noteTodos(),
     ],
     outline: { start: 'tripStart', end: 'tripEnd' },
+    // The public holidays of the country the chosen time zone stands for (backend/dayoff.py).
+    holidays: (country, years, lang) => fetch(`${PORTAL_BASE}/api/holidays?country=${country}&years=${years.join(',')}&lang=${lang}`,
+      { headers: authHeaders() }).then((r) => (r.ok ? r.json() : [])),
+    // 구분 휴일: its days are marked as a holiday of one's own.
+    dayoff: (r) => r.kind === '휴일',
     // A talk inside a larger event: on the timeline at its time, not among the month's bars.
     inner: (r) => !!r.parent,
     // Registered, not gone: struck through.

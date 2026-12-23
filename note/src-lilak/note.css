@@ -859,7 +859,11 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 }
 /* a slide's line has no padding: the border comes out of the line's height */
 .nt-raw.nt-slide .nt-math-in { padding: 0 7px; line-height: calc(1.45em / .9 - 4px); }
-.nt-cm-math-flow { display: block; }
+/* flow-root, not block: KaTeX's .katex-display has a 1em margin top and bottom, and a plain block
+   with no padding lets it through — the box measured 37px while taking 67px, and CodeMirror's height
+   map (which reads the box) fell 30px behind per $$ block. A click then landed lines below where it
+   was made, more the further down (2026-12-17). Contained, the same room is drawn and measured. */
+.nt-cm-math-flow { display: flow-root; }
 
 /* Where the words begin: nothing to see, nothing to measure — the caret
    stands on it (see livemd.js). */
@@ -1653,3 +1657,6 @@ textarea.nt-rr-in.rl-in { font-family: var(--rk-sans); font-size: calc(var(--rk-
 /* A slide file dropped in a note that has words: asked in place (App.jsx slideDrop). */
 .nt-ask { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--rk-dim); font-size: var(--fs-small); }
 .nt-ask span { flex: 1 1 auto; }
+/* The figure bar's copy icons: the file's name, the picture. */
+.nt-fig-copy { display: inline-flex; align-items: center; padding: 0 6px; }
+.nt-fig-copy svg { display: block; }

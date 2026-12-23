@@ -6,6 +6,9 @@
 //                  size when the caret arrives)
 //   behaviours()   the Enter / typing cases that have regressed before, each
 //                  as pass / fail with the numbers
+//   clicks()       down the whole note: a click on line n's words puts the caret on
+//                  line n (posAtCoords and the drawn line agree — 2026-12-17: every $$
+//                  block put the height map 30px behind, and a click landed lines below)
 //
 // Both leave the note's text as they found it (behaviours() undoes its edits).
 // The pane must be tall enough to hold the whole note: lines outside the
@@ -194,4 +197,29 @@
     v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: before }, selection: { anchor: 0 } })
     return { mode: slide ? 'slide' : 'md', results: out, failed: out.filter((r) => !r.pass).map((r) => r.name) }
   }
+
+  window.clicks = async () => {
+    const v = view(), d = v.state.doc, bad = []
+    let tried = 0
+    for (let n = 1; n <= d.lines; n += 1) {
+      const ln = d.line(n)
+      if (!ln.text.trim()) continue
+      v.dispatch({ effects: EditorView_scrollIntoView(v, ln.from) })
+      await settle(v)
+      v.measure?.()                       // a hidden tab gets no animation frames: measure now
+      const at = v.domAtPos(ln.from).node
+      const el = (at.nodeType === 3 ? at.parentElement : at).closest?.('.cm-line')
+      if (!el || !el.getBoundingClientRect().height) continue          // inside a drawn block: not a line to click
+      const r = el.getBoundingClientRect()
+      // its first row and, for a line that wraps, its last row too
+      for (const y of r.height > 40 ? [r.top + 8, r.bottom - 8] : [r.top + Math.min(8, r.height / 2)]) {
+        const pos = v.posAtCoords({ x: r.left + Math.min(40, r.width / 2), y })
+        tried += 1
+        if (pos == null || d.lineAt(pos).number !== n) bad.push([n, pos == null ? null : d.lineAt(pos).number, Math.round(y - r.top)])
+      }
+    }
+    return { lines: d.lines, tried, wrong: bad.length, first: bad.slice(0, 10) }
+  }
+  // the view's own scrollIntoView effect, found on the instance (the page's CodeMirror, not a copy)
+  const EditorView_scrollIntoView = (v, pos) => v.constructor.scrollIntoView(pos, { y: 'center' })
 })()

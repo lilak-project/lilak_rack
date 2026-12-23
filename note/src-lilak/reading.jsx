@@ -9,7 +9,7 @@ import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 import { remarkSoftBreaks } from 'lilak-ui/log/Markdown.jsx'
 import { tr } from 'lilak-ui/i18n.jsx'
-import { TAG_RE, PROJ_RE, AUTH_RE, JOB_RE, jobOf, URGENT_RE, FIGURE_RE, embedSpec, figureOf, isAudio, isPicture, isProject, isAuthor, authorShow, overdue, plainRules, replaceOutsideCode, dropComments, highlightSpans, withArrows } from './marks.js'
+import { TAG_RE, PROJ_RE, AUTH_RE, JOB_RE, jobOf, URGENT_RE, FIGURE_RE, embedSpec, figureOf, isAudio, isPicture, isProject, isAuthor, authorShow, overdue, plainRules, replaceOutsideCode, dropComments, dollarMath, highlightSpans, withArrows } from './marks.js'
 import { fileSrc, openJob } from './api.js'
 
 /** The body, rendered — with `#태그` drawn as a tag and `» 2026-12-24` as the
@@ -270,7 +270,7 @@ export function Rendered({ children, lines = false, figures }) {
   // markdown image it means. Only on the way to the page: the file keeps its
   // own spelling.
   let n = figures
-  const md = replaceOutsideCode(plainRules(highlighted(withArrows(dropComments(children)))), FIGURE_RE, (all, spec, alt) => {
+  const md = replaceOutsideCode(plainRules(highlighted(withArrows(dollarMath(dropComments(children))))), FIGURE_RE, (all, spec, alt) => {
     const f = figureOf(all)
     const cap = figures != null && f.picture ? ` "${tr('nt_fig_n', n += 1)}"` : ''
     return `![${spec ?? alt}](${f.url((x) => fileSrc(x, note))}${cap})`

@@ -17,6 +17,12 @@ export const ZONES = [
   { zone: 'Asia/Seoul', name: '서울' }, { zone: 'Asia/Tokyo', name: '도쿄' }, { zone: 'Asia/Shanghai', name: '베이징' },
   { zone: 'America/Chicago', name: '텍사스' }, { zone: 'America/Detroit', name: '미시간' },
 ]
+/** The country a zone stands for, where the calendar shows that country's holidays: Korea, Japan,
+ *  China and the United States. Any other zone has none ('' — no holidays drawn). */
+const COUNTRY = { 'Asia/Seoul': 'KR', 'Asia/Tokyo': 'JP', 'Asia/Shanghai': 'CN',
+  ...Object.fromEntries(['America/New_York', 'America/Detroit', 'America/Chicago', 'America/Denver', 'America/Phoenix',
+    'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu'].map((z) => [z, 'US'])) }
+export const countryOf = (zone) => COUNTRY[zone] || ''
 /** The places on the map: [zone, name, lat, lon]. A place is how a person finds a zone. */
 export const CITIES = [
   ['Asia/Seoul', '서울', 37.57, 126.98], ['Asia/Tokyo', '도쿄', 35.68, 139.69], ['Asia/Shanghai', '베이징', 39.9, 116.4],

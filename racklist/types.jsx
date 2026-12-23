@@ -205,28 +205,32 @@ registerType('check', {
 })
 
 /** One of a fixed set — `options: ['paper', 'thesis']` or [[value, label]];
- *  `{ group, options }` among them is a run of options under a heading. */
+ *  `{ group, options }` among them is a run of options under a heading.
+ *  `options: (doc) => [...]`: what the document says they are. */
 const flatOptions = (opts) => (opts || []).flatMap((o) => (o?.group ? o.options : [o]))
+const optionsIn = (field, ctx) => (typeof field.options === 'function' ? field.options(ctx?.doc) : field.options)
 const option = (o) => {
   const [v, l] = Array.isArray(o) ? o : [o, o]
   return <option key={v} value={v}>{l}</option>
 }
 registerType('select', {
   text(v, ctx) {
-    const o = flatOptions(ctx.field.options).find((x) => (Array.isArray(x) ? x[0] : x) === v)
+    const o = flatOptions(optionsIn(ctx.field, ctx)).find((x) => (Array.isArray(x) ? x[0] : x) === v)
     return Array.isArray(o) ? o[1] : str(v)
   },
   // A value no longer among the options (a kind since taken out) still shows,
   // marked, rather than reading as empty.
-  Edit: ({ value, onChange, field }) => {
-    const gone = str(value) && !flatOptions(field.options).some((o) => (Array.isArray(o) ? o[0] : o) === str(value))
+  Edit: ({ value, onChange, field, ctx }) => {
+    const options = optionsIn(field, ctx)
+    const gone = str(value) && !flatOptions(options).some((o) => (Array.isArray(o) ? o[0] : o) === str(value))
     return (
       <>
         {/* `selectWidth`: one width whatever is chosen, so a row of them does not shift (conference's field types) */}
         <Select className="rl-in" value={str(value)} onChange={(e) => onChange(e.target.value)}
           style={field.selectWidth ? { width: field.selectWidth } : undefined}>
-          {!field.required && <option value="">—</option>}
-          {(field.options || []).map((o) => (o?.group
+          {/* An option that is itself the empty value ('' = "every one") stands in for the dash. */}
+          {!field.required && !flatOptions(options).some((o) => Array.isArray(o) && o[0] === '') && <option value="">—</option>}
+          {(options || []).map((o) => (o?.group
             ? <optgroup key={o.group} label={o.group}>{o.options.map(option)}</optgroup>
             : option(o)))}
           {gone && <option value={str(value)}>{str(value)}</option>}

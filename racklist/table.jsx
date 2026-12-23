@@ -1,10 +1,12 @@
 import './strings.js'
 import { asSorts } from './sort.js'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { colId } from './hooks.js'
 import { tr } from 'lilak-ui/i18n.jsx'
 
 /**
- * The table shell: one column template, a sticky head, draggable edges.
+ * The table shell: one column template, a sticky head, draggable edges, and
+ * labels that drag their column to another place.
  *
  * The head and every row read the SAME `cols`, so a column is a column all the
  * way down, whatever the reader drags it to. Nothing here knows what the rows
@@ -54,6 +56,52 @@ export function RackTable({ cols, onDrag, head, sort, onSort, facet, lit, childr
     // drop on the floor, and then the arrow does nothing at all.
     el.scrollLeft = Math.max(0, next ?? at)
   }
+  // A label pressed and dragged takes its whole column along (onDrag.move, hooks.js); the columns it
+  // passes step aside, and the place it will land in is coloured. The rows are the caller's, so
+  // the cells are moved by their place in the row, from one <style>.
+  // ponytail: within what is on screen; a column scrolled out of sight is reached in two drags.
+  const [mv, setMv] = useState(null)         // { from, at, w, left, h }: cols' index, and the index it goes before
+  const grab = (e, from) => {
+    if (!onDrag?.move || cols[from].fix || e.button || e.target.closest('.rl-colhead')) return
+    const el = body.current, x0 = e.clientX
+    const room = el.getBoundingClientRect().left - el.scrollLeft
+    // Where the free columns stand before anything moves: what the pointer is measured against.
+    const box = [...e.currentTarget.parentNode.children].slice(0, cols.length)
+      .map((c, i) => ({ i, l: c.getBoundingClientRect().left - room, w: c.getBoundingClientRect().width })).filter((b) => !cols[b.i].fix)
+    const me = box.find((b) => b.i === from), first = box[0], last = box.at(-1)
+    let at
+    const move = (ev) => {
+      if (at === undefined && Math.abs(ev.clientX - x0) < 6) return    // still a click: it sorts
+      const x = ev.clientX - room
+      at = box.find((b) => x < b.l + b.w / 2)?.i ?? last.i + 1
+      const dx = Math.min(last.l + last.w - me.w - me.l, Math.max(first.l - me.l, ev.clientX - x0))
+      el.style.setProperty('--rl-dx', `${dx}px`)
+      document.body.classList.add('rl-moving')
+      const left = at > from + 1 ? box.filter((b) => b.i < at).reduce((n, b) => n + b.w, first.l) - me.w
+        : at < from ? box.find((b) => b.i === at).l : me.l
+      const next = { from, at, w: me.w, left, h: el.scrollHeight }
+      setMv((m) => (m?.at === at ? m : next))
+    }
+    const up = () => {
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+      if (at === undefined) return
+      document.body.classList.remove('rl-moving')
+      el.style.removeProperty('--rl-dx')
+      setMv(null)
+      // The click that ends a drag is not a click on the label.
+      const eat = (ev) => { ev.stopPropagation(); ev.preventDefault() }
+      window.addEventListener('click', eat, { capture: true, once: true })
+      setTimeout(() => window.removeEventListener('click', eat, { capture: true }), 0)
+      if (at !== from && at !== from + 1) {
+        onDrag.move(cols.filter((x) => !x.fix).map(colId), colId(cols[from]), at > last.i ? null : colId(cols[at]))
+      }
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }
+  const nth = '.rl-tab-body[data-mv] .rl-row:not(.rl-frow) > :nth-child'
+  const aside = mv && (mv.at > mv.from + 1 ? [mv.from + 2, mv.at, -mv.w] : [mv.at + 1, mv.from, mv.w])
   return (
     <div className="rl-tab-wrap">
       {edge.left && (
@@ -64,10 +112,17 @@ export function RackTable({ cols, onDrag, head, sort, onSort, facet, lit, childr
         <button type="button" className="rl-edge rl-edge-r" title={tr("rk_right_column")}
           onClick={() => slide(1)}>›</button>
       )}
-      <div className="rl-tab-body" ref={body}>
+      <div className="rl-tab-body" ref={body} data-mv={mv ? '' : undefined}>
+      {mv && <>
+        <style>{`${nth}(${mv.from + 1}) { transform: translateX(var(--rl-dx)); transition: none; position: relative; z-index: 1;
+            background: var(--rk-panel); box-shadow: 0 0 6px rgb(0 0 0 / .25); }
+          ${nth}(n+${aside[0]}):nth-child(-n+${aside[1]}) { transform: translateX(${aside[2]}px); }`}</style>
+        <i className="rl-land" style={{ left: mv.left, width: mv.w, height: mv.h }} />
+      </>}
       <div className="rl-row rl-head" style={{ gridTemplateColumns: tmpl }}>
-        {cols.map((c) => (
-          <span key={c.k}
+        {cols.map((c, i) => (
+          <span key={c.k} data-col={c.fix ? undefined : colId(c)} onMouseDown={(e) => grab(e, i)}
+            title={onDrag?.move && !c.fix ? tr('rk_col_move') : undefined}
             className={`${c.k === 'num' ? 'rl-gut' : 'rl-c'}`
               + `${c.num ? ' rl-num' : ''}${c.k === 'chk' ? ' rl-chk' : ''}${lit?.includes(c.k) ? ' rl-lit-head' : ''}`}>
             {c.k === 'chk' && head ? (
@@ -106,6 +161,7 @@ export function RackTable({ cols, onDrag, head, sort, onSort, facet, lit, childr
           </span>
         ))}
         <span className="rl-c" />
+        {mv && <i className="rl-land" style={{ left: mv.left, width: mv.w, height: '100%' }} />}
       </div>
       {children}
       </div>
@@ -137,6 +193,7 @@ export function RackRow({ cols, cell, tone = {}, paint = {}, className, onClick,
   const show = (v) => (mark && typeof v === 'string' ? lit(v, mark) : v)
   return (
     <div className={`rl-row ${className || ''}`} style={{ gridTemplateColumns: tmpl }}
+      onMouseDown={(e) => { if (e.shiftKey && onClick) e.preventDefault() }}   // shift-click picks a range of rows, not their text
       onClick={onClick} onContextMenu={onContextMenu}>
       {cols.map((c) => (
         <span key={c.k}

@@ -10,7 +10,7 @@ import { tr } from 'lilak-ui/i18n.jsx'
 import { InboxActions, MailField, MakesField, MatchName } from './inbox.jsx'
 
 // The kinds an activity is stored with (Korean in the data) — as activities/src-lilak/def.js GROUPS has them.
-const KINDS = ['학회', '워크샵', '학술미팅', '연구출장', '미팅', '세미나', '강연', '교육', '발표', '실험', '보고서', '제안서', 'PAC', '기타', '행사']
+const KINDS = ['학회', '워크샵', '학술미팅', '연구출장', '미팅', '세미나', '강연', '교육', '발표', '실험', '보고서', '제안서', 'PAC', '기타', '행사', '휴일']
 const isAct = (r) => r.target === 'activity'
 const isNote = (r) => r.target === 'note'
 const isJob = (r) => r.target === 'job'

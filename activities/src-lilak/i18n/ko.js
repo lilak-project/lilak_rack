@@ -143,6 +143,7 @@ export default {
   aa_program_count: (a0) => `하위 목록 · ${a0}개`,
   aa_kind_other: '기타',
   aa_kind_event: '행사',
+  aa_kind_holiday: '휴일',
   aa_proposal: '제안서',
   aa_preset_talks: '발표 목록',
   aa_preset_trips: '출장 목록',

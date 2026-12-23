@@ -262,7 +262,7 @@ const dayIdx = (days, d) => {
   return i >= 0 && i < days.length ? i : -1
 }
 
-export function RackTimeline({ days, events, cal, zone, today, barProps, picked, editing, aim, onEdge, onAt, onMove, onNew, onToday, per = 4, dim = true }) {
+export function RackTimeline({ days, events, cal, zone, holidays = {}, ownDays, today, barProps, picked, editing, aim, onEdge, onAt, onMove, onNew, onToday, per = 4, dim = true }) {
   const clock = cal.clock
   // What time it is: looked at again each minute.
   const [now, setNow] = useState(() => nowIn(zone))
@@ -574,9 +574,10 @@ export function RackTimeline({ days, events, cal, zone, today, barProps, picked,
           {days.map((d, i) => {
             const dt = new Date(`${d}T00:00:00`), first = dt.getDate() === 1
             return (
-              <span key={d} className={`rl-tl-day${d === today ? ' today' : ''}${[0, 6].includes(dt.getDay()) ? ' rest' : ''}${first ? ' first' : ''}`}
-                style={{ left: left(i), width: dayW }}>
+              <span key={d} className={`rl-tl-day${d === today ? ' today' : ''}${[0, 6].includes(dt.getDay()) ? ' rest' : ''}${first ? ' first' : ''}${holidays[d] ? ' hol' : ''}${ownDays?.has(d) ? ' own' : ''}`}
+                style={{ left: left(i), width: dayW }} title={holidays[d] || undefined}>
                 {first ? tr('rk_tl_month_day', dt.getMonth() + 1, dt.getDate()) : dt.getDate()} <small>{tr('rk_tl_dow', dt.getDay())}</small>
+                {holidays[d] && <small className="rl-tl-hol"> {holidays[d]}</small>}
               </span>
             )
           })}

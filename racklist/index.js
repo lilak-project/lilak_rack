@@ -2,7 +2,7 @@ export { useRackList } from './list.js'
 // The declared service: a definition in, the whole screen out.
 export { RackService } from './service.jsx'
 export { RackStar } from './editor.jsx'
-export { RackBar, useReloadKey } from './bar.jsx'
+export { RackBar, FootFind, useReloadKey } from './bar.jsx'
 export { RackMenu, RackRail, MenuRow, useRackMenu } from './menu.jsx'
 export { RackCalendar } from './calendar.jsx'
 export { RackItemEditor, dropItems } from './editor.jsx'

@@ -371,6 +371,59 @@ class FigNum extends WidgetType {
   ignoreEvent() { return true }
 }
 
+// The figure bar's two copy buttons: a file's name, a picture.
+const svg = (d) => `<svg viewBox="0 0 16 16" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">${d}</svg>`
+const ICON_NAME = svg('<path d="M4 1.5h5.5L13 5v9.5H4z"/><path d="M9.5 1.5V5H13M6 8.5h5M6 11h5"/>')
+const ICON_PICTURE = svg('<rect x="1.5" y="2.5" width="13" height="11"/><circle cx="5.5" cy="6" r="1.2"/><path d="M2 12.5l4-4 3 3 2-2 3.5 3.5"/>')
+
+/** The browser's copy of what `fill` puts in a box made for it, when the
+ *  clipboard API is not there: it is given only to a secure page (https,
+ *  localhost), and a portal opened by its address on http is
+ *  not one. The press is still a press. */
+function copyByHand(fill) {
+  const box = document.body.appendChild(document.createElement('div'))
+  box.contentEditable = 'true'
+  box.style.cssText = 'position:fixed;left:-9999px;top:0;white-space:pre'
+  fill(box)
+  const r = document.createRange()
+  r.selectNodeContents(box)
+  const sel = window.getSelection()
+  sel.removeAllRanges(); sel.addRange(r)
+  let ok = false
+  try { ok = document.execCommand('copy') } catch { ok = false }
+  sel.removeAllRanges()
+  box.remove()
+  return ok
+}
+export async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    try { await navigator.clipboard.writeText(text); return true } catch { /* the hand way below */ }
+  }
+  return copyByHand((box) => { box.textContent = text })
+}
+/** The picture as a PNG, to paste into a mail, a chat, a slide. Only a secure
+ *  page may put an image on the clipboard; elsewhere the picture is copied as
+ *  a selection is, its pixels written into it — a mail, a document or a chat
+ *  that takes pasted HTML takes it; an app that wants only an image may not. */
+async function copyPicture(img) {
+  if (!img) return false
+  const canvas = () => {
+    const c = document.createElement('canvas')
+    c.width = img.naturalWidth; c.height = img.naturalHeight
+    c.getContext('2d').drawImage(img, 0, 0)
+    return c
+  }
+  if (navigator.clipboard?.write && window.ClipboardItem) {
+    const png = new Promise((ok, no) => canvas().toBlob((b) => (b ? ok(b) : no(new Error('png'))), 'image/png'))
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); return true } catch { /* the hand way below */ }
+  }
+  // The pixels themselves (a data: address): the file's own address is behind
+  // the portal's sign-in, which the app it is pasted into does not have.
+  let src
+  try { src = canvas().toDataURL('image/png') } catch { src = img.currentSrc || img.src }
+  return copyByHand((box) => { box.appendChild(document.createElement('img')).src = src })
+}
+
 class Bar extends WidgetType {
   constructor(markup, n) { super(); this.markup = markup; this.n = n }
   eq(other) { return other.markup === this.markup && other.n === this.n }
@@ -405,13 +458,21 @@ class Bar extends WidgetType {
       view.focus()
     })
     cell('nt-fig-name', name.split('/').pop(), name)
-    // The figure's code as written (`![…](…)`), to paste it somewhere else.
-    const copy = button('nt-fig-copy', tr('nt_fig_copy'), tr('nt_fig_copy_hint'), () => {
-      navigator.clipboard?.writeText(this.markup).then(() => {
-        copy.textContent = tr('nt_fig_copied')
-        setTimeout(() => { copy.textContent = tr('nt_fig_copy') }, 1200)
-      }, () => {})
-    })
+    // Two copies, as icons: the file's name, and the picture itself. Each says
+    // ✓ a moment when it took, ✕ when the browser would not.
+    const copier = (cls, icon, hint, run) => {
+      const b = button(cls, '', hint, () => {
+        run().then((ok) => {
+          b.textContent = ok ? '✓' : '✕'
+          setTimeout(() => { b.innerHTML = icon }, 1200)
+          view.focus()
+        })
+      })
+      b.innerHTML = icon
+      return b
+    }
+    copier('nt-fig-copy', ICON_NAME, tr('nt_fig_copy_name_hint'), () => copyText(name))
+    copier('nt-fig-copy', ICON_PICTURE, tr('nt_fig_copy_pic_hint'), () => copyPicture(pictureUnder(bar)))
     /** How wide the picture is NOW: as written, or as drawn under the bar. */
     const wide = () => w || Math.round((pictureUnder(bar)?.getBoundingClientRect().width || 0) / zoomOf(view)) || 400
     // On a slide the slide stays as tall (holdSlide): the picture is drawn at
@@ -873,8 +934,39 @@ function linkAt(state, pos) {
   return /^https?:\/\//.test(url) ? url : null
 }
 
+/** While the mouse button is down, the lines stay open (or shut) as they were when it went down.
+ *  A press that moves the caret shuts the line it left and opens the one it lands on, and either can
+ *  change height — a long link or `$…$` written out takes another row. The text then moved under the
+ *  pointer while the button was still down, and CodeMirror re-reads the position on every mousemove
+ *  of the press (a hand is never still): the selection ran on to the line below, one or more lines
+ *  down from the one clicked (2026-12-17). Held, nothing moves until the button comes up; then the
+ *  lines open and shut, and the caret is already where it was put. */
+const holdOpen = StateEffect.define()
+const heldOpen = StateField.define({
+  create: () => null,
+  update(v, tr) {
+    for (const e of tr.effects) if (e.is(holdOpen)) return e.value
+    return tr.docChanged ? null : v        // typing during a press: line numbers moved, let go
+  },
+})
+export const pressHold = [heldOpen, EditorView.domEventHandlers({
+  mousedown(e, view) {
+    if (e.button !== 0 || view.state.field(heldOpen, false)) return false
+    view.dispatch({ effects: holdOpen.of(openLines(view.state, true)) })
+    const up = () => {
+      view.dom.ownerDocument.removeEventListener('mouseup', up, true)
+      // after CodeMirror's own mouseup has set the selection
+      setTimeout(() => { if (view.state.field(heldOpen, false)) view.dispatch({ effects: holdOpen.of(null) }) })
+    }
+    view.dom.ownerDocument.addEventListener('mouseup', up, true)
+    return false
+  },
+})]
+
 /** The lines any caret or selection sits in: there the text shows itself. */
-const openLines = (state) => {
+export const openLines = (state, live = false) => {
+  const held = live ? null : state.field(heldOpen, false)
+  if (held) return held
   const open = new Set()
   for (const r of state.selection.ranges) {
     const first = state.doc.lineAt(r.from).number
@@ -888,8 +980,21 @@ const openLines = (state) => {
   return open
 }
 
+/** The headings' numbers, an empty `# ` the caret is on counted as the heading it is becoming.
+ *  Its number's room is there from the `# `, so the first letter changes nothing around it. It
+ *  used to arrive WITH that letter: the `#` went over to its absolute place while a 한글
+ *  syllable was still being composed, and the browser keeps a composing line's DOM as it is — no
+ *  room was drawn, and the words sat on the `#` until the caret left (2026-12-17). */
+export function typedNumbers(state) {
+  const lines = state.doc.toString().split('\n')
+  for (const n of openLines(state)) {
+    if (/^ {0,3}#{1,3}[ \t]+$/.test(lines[n - 1] ?? '')) lines[n - 1] += '_'
+  }
+  return headingNumbers(lines.join('\n'))
+}
+
 function build(view, fileSrc, numbered) {
-  const nos = numbered ? headingNumbers(view.state.doc.toString()) : null
+  const nos = numbered ? typedNumbers(view.state) : null
   const marks = []
   const bars = []                // the bars alone: these are what the caret skips (atomicRanges)
   const figAt = new Map(figureList(view.state.doc.toString()).map((f) => [f.at, f.n]))
@@ -1091,7 +1196,7 @@ function build(view, fileSrc, numbered) {
       // Not in code, and not while the caret is on that line — there the
       // dollars and the TeX are what you came to edit.
       if (inCode(start) || shown(start)) continue
-      marks.push(Decoration.replace({ widget: new Formula(m[2], m[1] === '$$') })
+      marks.push(Decoration.replace({ widget: new Formula(m[2] ?? m[3] ?? m[4], m[1] === '$$' || m[4] != null) })
         .range(start, start + m[0].length))
     }
     for (const m of text.matchAll(WIKI)) {
@@ -1276,7 +1381,7 @@ const tableBlocks = StateField.define({
     // …or the parser getting further: it reads only the top of a long note at
     // once and the rest a moment later, in a transaction that changes nothing
     // else — a note opened half way down stood undrawn until the first click.
-    return tr.docChanged || tr.selection || tr.effects.some((e) => e.is(redrawBlocks))
+    return tr.docChanged || tr.selection || tr.effects.some((e) => e.is(redrawBlocks) || e.is(holdOpen))
       || syntaxTree(tr.startState) !== syntaxTree(tr.state) ? blockDecorations(tr.state) : deco
   },
   provide: (f) => EditorView.decorations.from(f),
@@ -1298,6 +1403,7 @@ const paint = (fileSrc, onOpenNote, numbered) => ViewPlugin.fromClass(class {
   take({ marks, bars }) { this.decorations = marks; this.bars = bars }
   update(u) {
     if (u.docChanged || u.selectionSet || u.viewportChanged || u.focusChanged || this.again
+      || u.startState.field(heldOpen, false) !== u.state.field(heldOpen, false)
       || syntaxTree(u.startState) !== syntaxTree(u.state)) {
       this.again = false
       this.take(build(u.view, fileSrc, numbered))
@@ -1388,7 +1494,7 @@ const paint = (fileSrc, onOpenNote, numbered) => ViewPlugin.fromClass(class {
 export const livePreview = (fileSrc, onOpenNote, numbered = false) => {
   const painter = paint(fileSrc, onOpenNote, numbered)
   return [
-    raw, tableBlocks, tableSkip, pictureBlocks(fileSrc), painter,
+    raw, ...pressHold, tableBlocks, tableSkip, pictureBlocks(fileSrc), painter,
     // The bars are one thing each: the caret steps over them, and Backspace
     // beside one takes the whole of it.
     EditorView.atomicRanges.of((v) => v.plugin(painter)?.bars || Decoration.none),

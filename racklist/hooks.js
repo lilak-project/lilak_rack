@@ -5,12 +5,38 @@ import { tr } from 'lilak-ui/i18n.jsx'
 
 /** Column widths, dragged by the edge and remembered per project. `prefix`
  *  separates two tables in one service (the records and their classes). */
+/** What a column is known by in a dragged order: its key, or `id` where the key is only a slot
+ *  (runboard's columns read from its document), so taking one out does not shift the others. */
+export const colId = (c) => c.id || c.k
+/** `cols` in the order they were dragged to. One the order does not name (new, or hidden when
+ *  it was made) comes after the column declared before it; the fixed ones keep their ends. */
+export function placeCols(cols, order) {
+  if (!order?.length) return cols
+  const free = cols.filter((c) => !c.fix)
+  const out = order.map((id) => free.find((c) => colId(c) === id)).filter(Boolean)
+  free.forEach((c, i) => { if (!out.includes(c)) out.splice(i ? out.indexOf(free[i - 1]) + 1 : 0, 0, c) })
+  const lead = cols.findIndex((c) => !c.fix)
+  return [...cols.filter((c, i) => c.fix && i < lead), ...out, ...cols.filter((c, i) => c.fix && i > lead)]
+}
+/** The order after `id` is dropped before `to` (null: at the end); `shown`: the ids on screen, as they
+ *  stand. What the order names and the screen does not (another tab's columns) stays in it. */
+export function moveCol(order, shown, id, to) {
+  const all = [...(order || [])]
+  shown.forEach((k, i) => { if (!all.includes(k)) all.splice(i ? all.indexOf(shown[i - 1]) + 1 : 0, 0, k) })
+  if (to === id) return all
+  const rest = all.filter((k) => k !== id)
+  rest.splice(to == null ? rest.length : rest.indexOf(to), 0, id)
+  return rest
+}
+
+/** Widths and order, kept in this browser per `key`. `drag(prefix)` is a table's `onDrag`: called, it
+ *  drags an edge; its `.move` drops a column elsewhere, so every table that has the one has the other. */
 export function useColumnWidths(key, allCols) {
   const [widths, setWidths] = useState(() => load(key, {}))
   useEffect(() => { save(key, widths) }, [key, widths])
   // `min` comes from the table, which holds the column being dragged: a tab of
   // a service's own has columns this hook was never given.
-  const drag = useCallback((prefix) => (k, startX, startW, min) => {
+  const drag = useCallback((prefix) => Object.assign((k, startX, startW, min) => {
     const move = (e) => {
       const col = allCols.find((c) => c.k === k)
       const w = Math.max(min ?? col?.min ?? 34, Math.round(startW + (e.clientX - startX)))
@@ -24,10 +50,10 @@ export function useColumnWidths(key, allCols) {
     document.body.classList.add('rl-resizing')
     window.addEventListener('mousemove', move)
     window.addEventListener('mouseup', up)
-  }, [allCols])
-  /** Columns at their current width, minus the ones this window is too narrow
+  }, { move: (shown, id, to) => setWidths((s) => ({ ...s, [`${prefix}:order`]: moveCol(s[`${prefix}:order`], shown, id, to) })) }), [allCols])
+  /** Columns in their order, at their current width, minus the ones this window is too narrow
    *  for (a column leaves rather than the table scrolling sideways). */
-  const sized = useCallback((cols, vw, prefix = '') => cols
+  const sized = useCallback((cols, vw, prefix = '') => placeCols(cols, widths[`${prefix}:order`])
     .filter((c) => !(c.drop && vw < c.drop))
     .map((c) => ({ ...c, w: widths[prefix + c.k] ?? c.w })), [widths])
   return { widths, drag, sized }

@@ -626,7 +626,7 @@ export function AuthorCommands({ api }) {
         {groupChoices.map(([id, n]) => <option key={id} value={id}>{n}</option>)}
       </Select>
       <button type="button" className="rl-btn rl-go" disabled={!picked.size}
-        onClick={() => setForm((g) => (g ? null : {}))}>make group</button>
+        onClick={() => setForm((g) => (g ? null : {}))}>+make group</button>
       {form && (
         <>
           <input className="rl-in" style={{ width: 130 }} placeholder="short name *" autoFocus

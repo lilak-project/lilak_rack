@@ -108,12 +108,12 @@ function Body({ note, edit, files, seeFiles, say, go, tex }) {
   const step = GAL[Math.min(Math.max(z, 0), GAL.length - 1)]
   const src = (x) => fileSrc(x.name, note.id)
   const all = Array.isArray(files) ? files : []
-  // A markdown note's folder is the vault's: only what this note embeds is
-  // its own. A tex note's folder IS its own, all of it.
+  // Every note's folder is its own (notes/<id>/, 2026-12-02): all of it is
+  // listed, a markdown note's in the order it shows them, the rest after.
   const mine = note.tex ? all : (() => {
     const want = embedded(note.body, false)
-    return all.filter((x) => want.includes(x.name))
-      .sort((a, b) => want.indexOf(a.name) - want.indexOf(b.name))
+    const at = (x) => (want.includes(x.name) ? want.indexOf(x.name) : want.length)
+    return [...all].sort((a, b) => at(a) - at(b))
   })()
   const pics = mine.filter((x) => isImage(x.name))
   // Which figure a file is in THIS note (its first embedding), for the number

@@ -1,14 +1,14 @@
 import Select from 'lilak-ui/components/Select.jsx'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import './strings.js'
-import { tr } from 'lilak-ui/i18n.jsx'
+import { tr, currentLang } from 'lilak-ui/i18n.jsx'
 import { typeOf, FlowChip } from './types.jsx'
 import { isFlowTag } from './chain.js'
 import { ctxFor, labelOf, valueOf, favField } from './schema.js'
 import { tagKey, tagWithin, nameKey, useProjects, projectWears, useAuthors } from './tags.js'
 import { load, save, projectKey } from './portal.js'
 import { occurrences, DAYS, dow } from './rrule.js'
-import { zoneChoices } from './zone.js'
+import { zoneChoices, countryOf } from './zone.js'
 import { ZoneMap } from './zonemap.jsx'
 import { RackTimeline, levelOf, missOf } from './timeline.jsx'
 
@@ -32,6 +32,9 @@ const EDIT_ZONES = 'edit:zones'
  *     clock: { start: 'startTime', end: 'endTime', mark: 'talkTime' },   // the Timeline's hours
  *     inner: (rec) => bool,                   // part of a larger record: shown while the legend's 하위 목록
  *                                             // is on — off to begin with in the month, on in the Timeline
+ *     holidays: (country, years, lang) => Promise<[{ day, name }]>,   // the public holidays of the zone's country
+ *     dayoff: (rec) => bool,       // a day off of one's own: its days marked as a holiday's are, in orange
+ *                                             // (zone.js countryOf): the day's number red, the name beside it
  *   }
  *
  * One bar: the days around (the trip) light gray, the record's own days light
@@ -55,6 +58,29 @@ const EDIT_ZONES = 'edit:zones'
  *   right-click lit days    a new record over them (right-click any other
  *                           day: a new record starting that day)
  */
+const NO_HOLIDAYS = {}
+const NO_DAYS = new Set()
+/** The days of the events that are days off of one's own (`isOff(rec)`) named among the
+ *  holidays (unless `show` is off); `ownDays`: those no public holiday falls on. The event
+ *  itself stays drawn, as any other is — unless its group is turned off (`!drawn(ev)`): its
+ *  days are the legend's 휴일 to turn off, its bar its group's. */
+export function daysOff(built, isOff, publicHol, show, drawn = () => true) {
+  const holidays = { ...publicHol }, ownDays = new Set()
+  const events = built.filter((ev) => {
+    if (ev.ext || !isOff(ev.r)) return true
+    if (show && !ev.copy) for (let d = ev.s; d <= ev.e; d = addDays(d, 1)) {
+      if (!publicHol[d]) ownDays.add(d)
+      holidays[d] = holidays[d] ? `${holidays[d]} · ${ev.label}` : ev.label
+    }
+    return drawn(ev)
+  })
+  return { events, holidays, ownDays }
+}
+/** { day: name } of a list of { day, name }; two holidays on one day are both named. */
+export const holidayNames = (list) => (Array.isArray(list) ? list : []).reduce((m, h) => {
+  if (h?.day && h.name) m[h.day] = m[h.day] ? `${m[h.day]} · ${h.name}` : h.name
+  return m
+}, {})
 const pad = (n) => String(n).padStart(2, '0')
 const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const day = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : '')
@@ -338,7 +364,8 @@ export function RackCalendar({ def, doc, loading, items, query, ctx, picked, edi
     if (te < ts) te = ts
     const mk = at(cal.mark ? day(r[cal.mark]) : '')
     const g = groupOf(r)
-    if (hidden.has(g) || !tagged(tagsOf(r), r)) return null
+    // A day off of one's own (calendar.dayoff) is built though its group is off: its days stay marked (daysOff).
+    if ((hidden.has(g) && !cal.dayoff?.(r)) || !tagged(tagsOf(r), r)) return null
     const ev = { r, id: occ ? `${id}@${occ}` : shift ? `${id}:copy` : id, copy: !!shift && !occ, occ, base: id, s, e, ts, te, mk, sb, to: mk || s, color: g >= 0 ? cal.groups[g].color : GRAY, paper: g >= 0 && !!cal.groups[g].paper, framed: g >= 0 && !!cal.groups[g].framed, g, low: (g >= 0 && Number(cal.groups[g].bottom)) || 0, hatch: !!cal.hatch?.(r), online, inner: !!cal.inner?.(r),
       // Its time of day ('HH:MM', calendar.time: a field or (rec) => …): the
       // order records of one group take on one day.
@@ -380,7 +407,23 @@ export function RackCalendar({ def, doc, loading, items, query, ctx, picked, edi
     return () => { on = false }
   }, [cal])
   const feeds = useMemo(() => [...new Map(ext.map((x) => [x.feed, x.color])).entries()], [ext])
-  const events = useMemo(() => {
+  // The public holidays of the country the chosen zone stands for (calendar.holidays): the
+  // year on screen and the ones beside it, asked again when either changes. A zone that
+  // stands for no country has none. The legend's 휴일 turns them off.
+  const country = cal.holidays ? countryOf(zone) : ''
+  const [showHol, setShowHol] = useState(() => load(projectKey(def.key, 'calhol'), true))
+  useEffect(() => { save(projectKey(def.key, 'calhol'), showHol) }, [def.key, showHol])
+  const holYear = Number(month.slice(0, 4))
+  const [holGot, setHolGot] = useState({ key: '', days: {} })
+  useEffect(() => {
+    if (!country || !showHol) return undefined
+    let on = true
+    Promise.resolve(cal.holidays(country, [holYear - 1, holYear, holYear + 1], currentLang()))
+      .then((x) => { if (on) setHolGot({ key: country, days: holidayNames(x) }) }).catch(() => {})
+    return () => { on = false }
+  }, [cal, country, holYear, showHol])
+  const publicHol = country && showHol && holGot.key === country ? holGot.days : NO_HOLIDAYS
+  const built = useMemo(() => {
     // A record that repeats (calendar.repeat: { rule, ex }) is drawn on each of
     // its days in the weeks drawn — but not on a day that has a record of its
     // own (one occurrence changed: calendar.series → it, calendar.seriesDate).
@@ -423,6 +466,10 @@ export function RackCalendar({ def, doc, loading, items, query, ctx, picked, edi
     if (c) out.push(c)
     return out
   }, [items, over, hidden, tagSel, projects, people, doc, copying, ext, carried, query, weeks])   // eslint-disable-line react-hooks/exhaustive-deps
+  // A day off of one's own (calendar.dayoff): each of its days is named as a holiday is, and it
+  // is drawn as well. `ownDays`: the days that are one's own only, in orange (a public one stays red).
+  const { events, holidays, ownDays } = useMemo(() => (cal.dayoff ? daysOff(built, cal.dayoff, publicHol, showHol, (ev) => !hidden.has(ev.g))
+    : { events: built, holidays: publicHol, ownDays: NO_DAYS }), [built, cal, publicHol, showHol, hidden])
   // The days a carried copy would land on, lit.
   const drop = events.find((ev) => ev.copy)?.pieces[0]
   const inDrop = (d) => drop && d >= drop.from && d <= drop.to
@@ -949,6 +996,12 @@ export function RackCalendar({ def, doc, loading, items, query, ctx, picked, edi
               onClick={() => (tl ? setShowInnerTl : setShowInner)((v) => !v)}>
               <i className="rl-cal-key-inner" /><span className="rl-cal-key-t">{tr("rk_cal_inner")}</span></button>
           )}
+          {(country || cal.dayoff) && (
+            <button type="button" className={`rl-cal-key${showHol ? '' : ' off'}`}
+              title={`${country ? tr("rk_cal_holidays_of", tr(`rk_country_${country}`)) : tr("rk_cal_holidays")} · ${showHol ? tr("rk_hide") : tr("rk_show")}`}
+              onClick={() => setShowHol((v) => !v)}>
+              <i className="rl-cal-key-hol" /><span className="rl-cal-key-t">{tr("rk_cal_holidays")}</span></button>
+          )}
         </div>
         {(allTags.length > 0 || allPeople.length > 0) && (
           <div className="rl-cal-tags">
@@ -1036,7 +1089,7 @@ export function RackCalendar({ def, doc, loading, items, query, ctx, picked, edi
         </div>
       )}
       {tl ? (
-        <RackTimeline days={tlDays} events={tlEvents} per={tlPer} dim={tlDim} cal={cal} zone={zone} onMove={onResize} onNew={onNew} onToday={toToday} today={today} picked={picked} editing={editing}
+        <RackTimeline days={tlDays} events={tlEvents} per={tlPer} dim={tlDim} cal={cal} zone={zone} holidays={holidays} ownDays={ownDays} onMove={onResize} onNew={onNew} onToday={toToday} today={today} picked={picked} editing={editing}
           barProps={barProps} aim={aim}
           onAt={(d) => {
             tlAt.current = d; heading.current = null
@@ -1056,7 +1109,8 @@ export function RackCalendar({ def, doc, loading, items, query, ctx, picked, edi
           const skipOf = (ev, a, b) => (ev.s > addDays(ws, a) && ev.s <= addDays(ws, b) && b - diff(ws, ev.s) >= 1 ? diff(ws, ev.s) - a : 0)
           const first = opensMonth
           const dayNum = (d) => tr('rk_day_num', Number(d.slice(8)))
-          const numClass = (d) => `rl-cal-num${d === today ? ' today' : d === shown ? ' shown' : ''}${first(d) ? ' first' : ''}`
+          const holClass = (d) => (holidays[d] ? ` hol${ownDays.has(d) ? ' own' : ''}` : '')
+          const numClass = (d) => `rl-cal-num${d === today ? ' today' : d === shown ? ' shown' : ''}${first(d) ? ' first' : ''}${holClass(d)}`
           const numText = (d) => (first(d) ? `${tr('rk_month_short', Number(d.slice(5, 7)))} ${dayNum(d)}` : dayNum(d))
           const we = addDays(ws, count - 1)
           const days = Array.from({ length: count }, (_, i) => addDays(ws, i))
@@ -1131,7 +1185,7 @@ export function RackCalendar({ def, doc, loading, items, query, ctx, picked, edi
             <div key={ws} className="rl-cal-week" data-week={ws} data-n={count} style={{ '--cols': count }}>
               <div className="rl-cal-cells">
                 {days.map((d) => (
-                  <div key={d} className={`rl-cal-cell${[0, 6].includes(parse(d).getDay()) ? ' rest' : ''}${inSweep(d) ? ' sweep' : ''}${inDrop(d) ? ' drop' : ''}${monthOf(addDays(d, -7)) !== monthOf(d) ? ' m-top' : ''}${open[col(d)] && !first(d) ? ' big' : ''}`}
+                  <div key={d} className={`rl-cal-cell${[0, 6].includes(parse(d).getDay()) ? ' rest' : ''}${inSweep(d) ? ' sweep' : ''}${inDrop(d) ? ' drop' : ''}${monthOf(addDays(d, -7)) !== monthOf(d) ? ' m-top' : ''}${open[col(d)] ? ' big' : ''}`}
                     onMouseDown={(e) => {
                       // The left button lights days: one, or as many as it drags across.
                       if (e.button !== 0) return
@@ -1149,14 +1203,16 @@ export function RackCalendar({ def, doc, loading, items, query, ctx, picked, edi
                       } else onNew({ [cal.start]: d })
                       setSweep(null)
                     }}>
-                    <span className={numClass(d)}>{open[col(d)] && first(d) ? dayNum(d) : numText(d)}</span>
+                    {/* The holiday's name: on the number's line, and not in the way of the press that lights the day. */}
+                    {holidays[d] && <span className={`rl-cal-hol${ownDays.has(d) ? ' own' : ''}`} title={holidays[d]}>{holidays[d]}</span>}
+                    <span className={numClass(d)}>{numText(d)}</span>
                   </div>
                 ))}
               </div>
               <div className="rl-cal-events" style={{ gridTemplateRows: `repeat(${total}, 22px)`, rowGap: gap }}>
                 {days.map((d) => open[col(d)] && (
-                  // On the 1st the month is large and the day stays small in its corner.
-                  <span key={d} data-big={d} className={`${first(d) ? 'rl-cal-num first' : numClass(d)} big${inSweep(d) ? ' sweep' : ''}`}
+                  // On the 1st it is the month that is large; the corner's number is gone, as on any such day.
+                  <span key={d} data-big={d} className={`${first(d) ? `rl-cal-num first${holClass(d)}` : numClass(d)} big${inSweep(d) ? ' sweep' : ''}`}
                     style={{ gridColumn: col(d) + 1, gridRow: '1 / span 2' }}>{first(d) ? tr('rk_month_short', Number(d.slice(5, 7))) : numText(d)}</span>
                 ))}
                 {placed.map(({ ev, p, a, b, lane, rows, free }) => {

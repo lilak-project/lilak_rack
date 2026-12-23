@@ -59,6 +59,11 @@ import { tr } from 'lilak-ui/i18n.jsx'
  *   tone: 'ink' | 'dim'        the column's colour: the record's own words, or about it
  *   search: false              not read by the search box
  *
+ * `item.tabs`: [{ id, label, keep: (rec) => bool, seed? }] — the items in several tabs rather than
+ *   one with them all: each lists what its `keep` lets through, and +new there starts from its
+ *   `seed`. Every record must belong to one of them; the first is `item.tabId`.
+ *   Or a function of the document (null until it is read) that returns them, or undefined for one tab.
+ * A class's `clone: (rec) => rec` — a clone button on its (stored) records' editor: the copy opens as a new one.
  * `item.canAdd(doc) => bool` — false: no +new or clone for items (a service setting).
  * `item.now: { start: 'start', end: 'end' }` — records with dates: while the
  * table is sorted by `start`, what is on today is lit, and a red line marks
@@ -71,7 +76,8 @@ import { tr } from 'lilak-ui/i18n.jsx'
  *                              or only some settings show
  *   col: { label: ({ doc }) => string }  a header worked out from the document (runboard's task names)
  *   col: { head: (h) => node } a control beside the column's label; h = { picked() (the picked
- *                              records), doc, reload, say } — runboard's "run the picked runs"
+ *                              records), doc, reload, say, commit(patch, said) } — runboard's
+ *                              "run the picked runs", and "set this column on the picked runs"
  *   disabled: (rec, { doc }) => bool   shown but not editable (a setting says so)
  *
  * Computed fields, cells and sorters see the tab they are drawn for (ctx.tab).
@@ -175,7 +181,7 @@ export function labelOf(def, rec) {
 const colOf = (f) => {
   const c = typeof f.col === 'object' ? f.col : { w: f.col }
   return { k: f.k, label: c.label || f.label, w: c.w || 120, min: c.min || 40, drop: c.drop,
-    num: f.type === 'number' || c.num, tone: f.tone, when: c.when, head: c.head }
+    num: f.type === 'number' || c.num, tone: f.tone, when: c.when, head: c.head, id: c.id }
 }
 
 /** The item table's columns: the checkbox, the number, then every field that
@@ -420,9 +426,13 @@ export const firstTabId = (def, tabs = []) => {
 }
 
 /** The tabs that are always there: every item, then one per class. */
-export function fixedTabs(def) {
+export const itemTabs = (def, doc) => (typeof def.item.tabs === 'function' ? def.item.tabs(doc) : def.item.tabs)
+export function fixedTabs(def, doc) {
   return [
-    { id: itemTabId(def), kind: 'items', label: def.item.allLabel || def.item.key },
+    // `item.tabs`: the items split into tabs of their own instead of one with them all (runboard's sources);
+    // a function of the document (null until it is read) when the document says which.
+    ...(itemTabs(def, doc) || [{ id: itemTabId(def), label: def.item.allLabel || def.item.key }])
+      .map((t) => ({ id: t.id, kind: 'items', label: t.label })),
     // `tab: false` keeps a class out of the strip: its records are reached
     // from the items that point at them, not from a list of their own.
     ...def.classes.filter((c) => c.tab !== false)

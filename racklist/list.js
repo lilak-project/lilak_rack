@@ -56,8 +56,9 @@ export function useRackList(cfg) {
   } = cfg
 
   const [view, saveView] = useViewState(projectKey(key, 'view'))
-  const [tabs, setTabs] = useState(() => [...fixed,
-    ...(view.tabs || []).filter((t) => t?.id && !fixed.some((f) => f.id === t.id))])
+  // The ones a person opened; the fixed ones may change while the page is open (a def's item.tabs).
+  const [own, setOwn] = useState(() => (view.tabs || []).filter((t) => t?.id))
+  const tabs = useMemo(() => [...fixed, ...own.filter((t) => !fixed.some((f) => f.id === t.id))], [fixed, own])
   const [active, setActive] = useState(view.active || firstTab)
   const [sort, setSort] = useState(view.sort ?? sort0)
   const [clsSort, setClsSort] = useState(view.clsSort || clsSort0)
@@ -123,25 +124,25 @@ export function useRackList(cfg) {
   // A tab you opened for something the document no longer has cannot be shown,
   // and neither can one of a KIND this service no longer has. The service says
   // which survive; until its data is in, nothing is pruned.
-  const keepTabs = useCallback((alive) => setTabs((ts) => {
-    const left = ts.filter((t) => fixed.some((f) => f.id === t.id) || alive(t))
+  const keepTabs = useCallback((alive) => setOwn((ts) => {
+    const left = ts.filter(alive)
     return left.length === ts.length ? ts : left
-  }), [fixed])
+  }), [])
   useEffect(() => {
     if (!tabs.some((t) => t.id === active)) setActive(firstTab)
   }, [tabs, active, firstTab])
 
   const openTab = useCallback((t) => {
-    setTabs((ts) => (ts.some((x) => x.id === t.id) ? ts : [...ts, t]))
+    setOwn((ts) => (ts.some((x) => x.id === t.id) ? ts : [...ts, t]))
     setActive(t.id)
   }, [])
   /** Closing the tab you are on lands on `to` — the first tab unless the
    *  service knows a better one (a list's own tab goes back to the lists). */
   const closeTab = useCallback((id, to = firstTab) => {
-    setTabs((ts) => ts.filter((t) => t.id !== id))
+    setOwn((ts) => ts.filter((t) => t.id !== id))
     setActive((a) => (a === id ? to : a))
   }, [firstTab])
-  const closeOpened = useCallback(() => { setTabs(fixed); setActive(firstTab) }, [fixed, firstTab])
+  const closeOpened = useCallback(() => { setOwn([]); setActive(firstTab) }, [firstTab])
 
   // The editor takes half when there is room for it and the list; below that it
   // has the width to itself while it is open, and so do editors on both sides.

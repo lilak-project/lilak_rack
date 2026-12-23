@@ -492,7 +492,7 @@ export default function App() {
   }, [])
 
   const slots = useMemo(() => ({
-    commands: (a) => <button type="button" className="rl-btn rl-go" title={tr("nt_today_hint")} onClick={() => openDaily(a)}>daily</button>,
+    commands: (a) => <button type="button" className="rl-btn rl-go" title={tr("nt_today_hint")} onClick={() => openDaily(a)}>+daily</button>,
     show: (a) => <TodoScopes a={a} tscope={tscope} setTscope={setTscope} />,
     tabs: [
       { id: 'todos', label: tr('nt_tab_todos'), render: (a) => <Todos a={a} tscope={tscope} /> },
@@ -1322,7 +1322,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
     + (frame ? '#toolbar=0&navpanes=0' : '')
   // The folders (공용 names them). Asked once per note — `whereIs` answers
   // every tab of it from the same promise.
-  useEffect(() => { whereIs(tex ? id : '').then(setWhere) }, [id, tex])
+  useEffect(() => { whereIs(id).then(setWhere) }, [id])
   /** What is in the note's folder. Asked when the tab opens and after
    *  anything puts a file there — an import, an upload, a generated .bib. */
   // `null` not asked yet · `false` asked and could not be read · [] the folder
@@ -1331,7 +1331,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
   // there, which was a lie about the note. (A backend too old for /api/files
   // answers 200 with the SPA's own HTML, which is how this was found.)
   const seeFiles = useCallback(() => {
-    ask(`/files${noteQ(tex ? id : '')}`).then(({ body }) => setFiles(body.files || []))
+    ask(`/files${noteQ(id)}`).then(({ body }) => setFiles(body.files || []))
       .catch(() => setFiles(false))
   }, [id, tex])
   useEffect(() => { seeFiles() }, [seeFiles, imp])
@@ -1881,7 +1881,8 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
     },
     edit,
     recording,
-    go: jump,
+    // A slide note: to the slide the line is on, the whole slide on screen.
+    go: (ln) => (isDeck ? toSlide(slideOf(ln)) : jump(ln)),
     print: onPrint,
     say,
     ask,
@@ -2039,9 +2040,11 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
                   <button type="button" className="rl-btn nt-pin-go nt-pin-tmp" title={tr("nt_pin_last")}
                     {...press(() => jump(last))}>{last}</button>
                 ) : null}
+                {/* On a slide note a bookmark is named by its slide, and goes to it. */}
                 {pins.map((ln) => (
-                  <button key={ln} type="button" className="rl-btn nt-pin-go" title={tr("nt_pin_go", ln)}
-                    {...press(() => jump(ln))}>{ln}</button>
+                  <button key={ln} type="button" className="rl-btn nt-pin-go"
+                    title={isDeck ? tr("nt_pin_slide", slideOf(ln) + 1) : tr("nt_pin_go", ln)}
+                    {...press(() => (isDeck ? toSlide(slideOf(ln)) : jump(ln)))}>{isDeck ? `#${slideOf(ln) + 1}` : ln}</button>
                 ))}
                 {pins.length ? (
                   <button type="button" className="rl-btn" title={tr("nt_pin_clear_hint")}
@@ -2168,8 +2171,16 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
             pins={gutter} goto={go} openAt={openAt}
             onGutter={setGut}
             // A number pressed means whichever the ribbon says it means.
-            onPin={(ln) => (isDeck ? toSlide(slideOf(ln)) : marking ? setPins(togglePin(id, ln))
-              : setGo({ line: ln, n: Date.now() }))}
+            onPin={(ln) => {
+              // A slide's number: bookmark the slide (its first line) in bookmark
+              // mode, else go to it. The title slide and a PDF's pages have no line.
+              if (isDeck) {
+                const i = slideOf(ln), p = pages[isPdf ? i + 1 : i]
+                if (marking && p && (isPdf || i)) setPins(togglePin(id, p.from))
+                else toSlide(i)
+              } else if (marking) setPins(togglePin(id, ln))
+              else setGo({ line: ln, n: Date.now() })
+            }}
             onEdit={(ln) => { sawEdit(id, ln); setLast(ln) }}
             onCaretLine={isDeck ? setCaretLn : undefined}
             fileSrc={(name) => fileSrc(name, id)} onOpenNote={onOpenNote}

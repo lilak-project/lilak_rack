@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { tr } from 'lilak-ui/i18n.jsx'
 import { addRecordIn, linkProject, PORTAL_PROJECT } from 'racklist'
 
-const REPORTS = 'reports'
+const REPORTS = 'paperwork'
 
 /** What a trip plan or report (a record in Reports, `kind` trip_plan | trip_report) starts with:
  *  its kind and the link back, nothing else. Reports reads the activity through that link when

@@ -12,6 +12,8 @@ kept as dense tables (racks) that share one set of tags.
 | `note/` | notes and to-dos (markdown, `#tags`, `+projects`) |
 | `project_manager/` | projects: a set of tags gathered across every service |
 | `inbox/` | candidates (mail, agents' proposals, jobs) waiting for a person's yes before they are made |
+| `paperwork/` | purchases, and trip plans and reports filled into the office's hwpx forms ([`lilak_paperwork`](https://github.com/lilak-project/lilak_paperwork), a submodule; installed on its own) |
+| `mail/` | one person's mailbox, managers only ([`lilak_mail`](https://github.com/lilak-project/lilak_mail), a submodule; installed on its own) |
 | `racklist/` | the frame every service above is drawn with (table, editors, calendar, tags, trash) |
 | `rackstore/` | the backend they share: one record per file, trash, tags, folders (`pip install -e rackstore`) |
 | `seed/` | each service's portal manifest |

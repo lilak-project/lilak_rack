@@ -103,7 +103,8 @@ body.rl-page {
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 12px 14px;
+  /* Edge to edge: no grey ground around the module (2026-12-22, the user's ask) — the page is the module. */
+  padding: 0;
   /* RACK is a light design, and a native control must not flip with the OS:
      in a browser set to dark, an unchecked checkbox rendered as a black
      square. Also pins the text colour, since the rack may be borrowed into a
@@ -119,7 +120,7 @@ body.rl-page {
   display: flex;
   flex-direction: column;
   background: var(--rk-panel);
-  border: 1px solid var(--rk-edge);
+  border: 0;
   overflow: clip;      /* not a box that scrolls: see .rl-epane */
 }
 
@@ -220,7 +221,7 @@ body.rl-page {
 /* One line like a row of the table, however narrow: a message wrapped onto a
    second line stuck out of the bar and made it read twice as tall. */
 .rl-foot > * { flex-shrink: 0; white-space: nowrap; }
-.rl-foot > span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rl-foot > span:first-child:not(.rl-foot-find), .rl-foot > .rl-foot-note { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rl-foot-who { color: var(--rk-dim); }
 .rl-foot-name { color: var(--rk-ink); }
 /* service command mode on: a plate in ink, as a pressed foot button */
@@ -333,7 +334,7 @@ body.rl-page {
   /* Under it, the menu rows a tab adds to the ones always there. */
   --rl-extra: color-mix(in srgb, #f3c96b 22%, var(--rk-panel));
 }
-.rl-btn.rl-more { padding: 0 7px; gap: 4px; }
+.rl-btn.rl-more { padding: 0 6px; gap: 4px; }
 .rl-more-n {
   min-width: 14px; height: 14px; padding: 0 3px;
   border-radius: 7px; background: var(--rk-cite-t); color: var(--rk-panel);
@@ -351,7 +352,7 @@ body.rl-page {
 .rl-menu-row:first-child { padding-left: 0; }
 .rl-menu-row + .rl-menu-row { border-left: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
 .rl-menu-keep { display: contents; }
-.rl-menu-btns { display: contents; }
+.rl-menu-fold, .rl-menu-btns { display: contents; }
 .rl-menu-t { display: none; }
 .rl-mod-rail {
   /* As wide as the calendar's head (.rl-cal below): 10px of its padding and two
@@ -366,32 +367,66 @@ body.rl-page {
   /* White below the last row: the rows wear the menu's grey, the rest is page. */
   background: var(--rk-panel); transition: width .16s ease, visibility 0s .16s;
 }
-/* A firm line where the menu ends and the list begins. */
-.rl-rail.on { width: var(--rl-rail); visibility: visible; border-right: 2px solid var(--rk-mute); transition: width .16s ease; }
+/* One line round it, the same at the top and where the list begins. 1px up: its top line takes
+   the place of the bar's own pale one, which showed as a gap between the bar and the menu. */
+.rl-rail.on { width: var(--rl-rail); visibility: visible; margin-top: -1px; border-right: 1px solid var(--rk-mute); transition: width .16s ease; }
 .rl-rail-in { flex-flow: column nowrap; align-items: stretch; gap: 0; box-sizing: border-box; width: var(--rl-rail); height: 100%; overflow: hidden auto; scrollbar-width: thin; }
-.rl-rail .rl-menu-row { display: block; flex: none; padding: 5px 6px 6px 8px; border-left: 0; border-bottom: 1px solid var(--rk-edge); background: var(--rl-side); }
-/* The service itself, at the foot of the column. */
-/* What this tab adds, under what is always there: a ground of its own. */
-.rl-rail .rl-menu-extra { background: var(--rl-extra); }
-.rl-rail .rl-menu-t { display: block; margin-bottom: 3px; font-weight: 400; font-size: var(--fs-tiny); color: var(--rk-dim); }
-/* A group's title opens it: the whole width, the caret at the right. */
-.rl-rail .rl-menu-head { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 20px; padding: 0;
-  border: 0; background: none; font: inherit; font-size: var(--fs-body); color: var(--rk-dim); cursor: pointer; text-align: left; }
-.rl-rail .rl-menu-head:hover, .rl-rail .rl-menu-head[aria-expanded="true"] { color: var(--rk-ink); }
-.rl-rail .rl-menu-row.shut .rl-menu-head { margin-bottom: 0; }
-.rl-rail .rl-menu-caret { font-size: var(--fs-micro); }
-.rl-rail .rl-menu-btns[hidden] { display: none; }
-.rl-rail .rl-menu-btns { display: flex; flex-direction: column; align-items: stretch; gap: 3px; }
-/* One button a line, as wide as the column, like the calendar's head. */
-.rl-rail .rl-menu-btns .rl-btn { justify-content: center; text-align: center; }
-/* One line each, in the small size: a label too long for the column is cut short
+/* A list, as mail's side column (2026-12-22): a group is a caption on the menu's grey, as large as its
+   buttons white rows one under another, a line between each — no box around any of them. */
+/* A line between Menu on the bar and the first row. */
+.rl-rail-in { background: var(--rl-side); border-top: 1px solid var(--rk-mute); }
+.rl-rail .rl-menu-row { display: block; flex: none; padding: 0 0 8px; border: 0; background: none; }
+.rl-rail .rl-menu-t { display: block; margin: 0; padding: 6px 10px 3px; font-weight: 400; font-size: var(--fs-tiny); color: var(--rk-dim); }
+/* The service's own colour to write in — its hue, no lighter than can be read on the menu's grey
+   (dark theme: no darker). */
+.rl-rail { --rl-name: oklch(from var(--rk-brand, var(--rk-ink)) min(l, .48) c h); }
+:root[data-lilak-theme="dark"] .rl-rail { --rl-name: oklch(from var(--rk-brand, var(--rk-ink)) max(l, .78) c h); }
+/* A group's title opens it: the whole width, the caret at the right. Bold, in that colour. */
+.rl-rail .rl-menu-head { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 28px;
+  border: 0; background: none; font: inherit; font-size: var(--rk-fs); font-weight: 600; color: var(--rl-name); cursor: pointer; text-align: left; }
+.rl-rail .rl-menu-head:hover { background: var(--rk-hover); }
+.rl-rail .rl-menu-row { transition: padding-bottom .18s ease; }
+.rl-rail .rl-menu-row.shut { padding-bottom: 0; }
+/* A group opens and shuts by sliding: its rows' track goes between its own height and none. */
+.rl-rail .rl-menu-fold { display: grid; grid-template-rows: 1fr; overflow: hidden; transition: grid-template-rows .18s ease, visibility .18s; }
+.rl-rail .rl-menu-row.shut > .rl-menu-fold { grid-template-rows: 0fr; visibility: hidden; }
+.rl-rail .rl-menu-head > .rl-menu-caret { transition: transform .18s ease; }
+.rl-rail .rl-menu-row.shut > .rl-menu-head > .rl-menu-caret { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) { .rl-rail :is(.rl-menu-row, .rl-menu-fold, .rl-menu-caret) { transition: none !important; } }
+.rl-rail .rl-menu-caret, .rl-rail .rl-menu-i { flex: none; }
+/* Icon, name, and the caret at the far right; a name too long is cut, not wrapped. */
+.rl-rail .rl-menu-head { gap: 4px; padding-right: 5px; }
+.rl-rail .rl-menu-head > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Above the groups: open them all, or shut them all. */
+.rl-rail .rl-menu-all { display: flex; align-items: center; justify-content: space-between; flex: none; width: 100%; height: 30px; margin: 0 0 4px; padding: 0 5px 0 10px;
+  border: 0; border-bottom: 1px solid var(--rk-edge); background: var(--rk-panel); color: var(--rk-ink); font: inherit; font-size: var(--rk-fs); text-align: left; cursor: pointer; }
+.rl-rail .rl-menu-all:hover { background: var(--rk-hover); }
+.rl-rail .rl-menu-btns { display: flex; flex-direction: column; align-items: stretch; gap: 0; min-height: 0; min-width: 0; overflow: hidden;
+  background: var(--rk-panel); border-block: 1px solid var(--rk-edge); }
+/* What this tab adds, under what is always there: an amber edge on its rows. */
+.rl-rail .rl-menu-extra .rl-menu-btns { border-left: 3px solid #d97706; }
+/* A row: as wide as the column, its words from the left; one line, a label too long is cut short
    (its title says it whole) rather than taking a second line (menu.jsx, the rule). */
-.rl-rail .rl-menu-btns .rl-btn { height: 22px; padding-inline: 6px; font-size: var(--rk-fs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rl-rail .rl-menu-btns .rl-btn { justify-content: flex-start; text-align: left; height: 28px; padding-inline: 10px 2px;
+  border-width: 0 0 1px; border-style: solid; border-color: var(--rk-line); border-radius: 0;
+  font-size: var(--rk-fs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rl-rail .rl-menu-btns .rl-btn:last-child, .rl-rail .rl-menu-btns > :last-child .rl-btn { border-bottom: 0; }
+.rl-rail .rl-menu-btns .rl-btn:hover:not(:disabled) { background: var(--rk-hover); border-color: var(--rk-line); }
+.rl-rail .rl-menu-extra .rl-menu-btns .rl-btn { padding-left: 7px; }
 .rl-rail .rl-menu-btns button.rl-btn { display: block; }   /* a flex box does not end its text in … */
-/* Two that go together share a line, half each (‹ ›). */
+/* Its words start a little in from the group's name; a bar in the service's colour stands before
+   the row pointed at and the one chosen, nothing before the rest. */
+.rl-rail .rl-menu-btns button.rl-btn:not(.rl-pick, .rl-pair > *) { position: relative; padding-left: 21px; }
+.rl-rail .rl-menu-extra .rl-menu-btns button.rl-btn:not(.rl-pick, .rl-pair > *) { padding-left: 18px; }   /* the amber edge is 3px */
+.rl-rail .rl-menu-btns button.rl-btn:not(.rl-pick, .rl-pair > *):is(.on, :hover:not(:disabled), :focus-visible)::before { content: ''; position: absolute; left: 12px; top: 7px; width: 3px; height: 14px; background: var(--rl-name); }
+.rl-rail .rl-menu-extra .rl-menu-btns button.rl-btn:not(.rl-pick, .rl-pair > *):is(.on, :hover:not(:disabled), :focus-visible)::before { left: 9px; }
+/* A field among the rows (a group to add to, a name to type) keeps its own box, inset. */
+.rl-rail .rl-menu-btns > .rl-in, .rl-rail .rl-menu-btns > .lk-select { margin: 4px 8px; width: auto; }
+/* Two that go together share a row, half each (‹ ›), a line between. */
 .rl-pair { display: contents; }
-.rl-rail .rl-pair { display: flex; gap: 4px; }
-.rl-rail .rl-pair > .rl-btn { flex: 1 1 0; justify-content: center; }
+.rl-rail .rl-pair { display: flex; gap: 0; border-bottom: 1px solid var(--rk-line); }
+.rl-rail .rl-pair > .rl-btn { flex: 1 1 0; justify-content: center; text-align: center; border-bottom: 0; }
+.rl-rail .rl-pair > .rl-btn + .rl-btn { border-left: 1px solid var(--rk-line); }
 .rl-rail .rl-hint { flex-basis: 100%; }
 /* One of a few, all in sight: side by side in a strip, one a line in the column. */
 .rl-seg { display: flex; flex-basis: 100%; }
@@ -410,53 +445,44 @@ body.rl-page {
 .rl-seg .rl-btn.rl-seg-long { font-size: var(--fs-body); }
 .rl-seg .rl-btn + .rl-btn { margin-left: -1px; }
 .rl-seg .rl-btn.on { position: relative; z-index: 1; }
-/* The tabs go as far as the column, and +new goes into it. */
-.rl-bar > .rl-more { transition: margin-right .16s ease; }
-.rl-bar > .rl-new { max-width: 90px; overflow: hidden; transition: max-width .16s ease, padding .16s ease, margin .16s ease, visibility 0s; }
-.rl-bar-open > .rl-more, .rl-bar-all.rl-bar-open > .rl-more { margin-right: calc(var(--rl-rail) - 99px); }
-.rl-bar-open > .rl-new, .rl-bar-all.rl-bar-open > .rl-new {
-  max-width: 0; margin-left: -9px; margin-right: 0; padding: 0; border-width: 0; visibility: hidden;
-  transition: max-width .16s ease, padding .16s ease, margin .16s ease, visibility 0s .16s;
-}
-/* …unless the column's service group (where +new goes) is shut: then it stays,
-   and Menu gives up the room it kept to put the tabs at the column's edge. */
-.rl-bar-open.rl-bar-keepnew > .rl-more { margin-right: max(0px, calc(var(--rl-rail) - 160px)); }
-.rl-bar-open.rl-bar-keepnew > .rl-new { max-width: 90px; margin-left: 0; padding: 0 9px; border-width: 1px; visibility: visible; transition: none; }
+/* Menu and +new, side by side, each as wide as its words. Open, the two keep at least the column's
+   width (less the bar's 6px and the gap), so the tabs start at its edge where there is room. */
+.rl-bar-lead { flex: none; align-self: flex-start; display: flex; gap: 9px; margin-top: 6.5px; min-width: 0; transition: min-width .16s ease; }
+.rl-bar-open > .rl-bar-lead { min-width: calc(var(--rl-rail) - 15px); }
 /* Too narrow to give up the room: over the page instead of pushing it. */
 @media (max-width: 900px) {
   .rl-rail.on { position: absolute; top: 0; bottom: 0; left: 0; z-index: 5; grid-column: 1 / -1; }
-  .rl-bar-open > .rl-more, .rl-bar-all.rl-bar-open > .rl-more { margin-right: 0; }
 }
-/* The search, at the foot beside the bin. */
-/* As tall as the bar lets it (#52): 2px clear above and below, the bar itself unchanged. */
-.rl-foot .rl-find { flex: 0 1 300px; min-width: 130px; max-width: 300px; height: calc(var(--rk-row) - 4px); }
-/* The menu: one button, as wide in every service, in the bar's own colour —
-   a sheet like the tabs not chosen. */
+/* The search, at the foot's left: its icon, and the field that slides out of it while it is focused
+   or holds a word (service.jsx, findField). As tall as the bar lets it (#52): 2px clear each side. */
+.rl-foot-find { display: flex; align-items: center; }
+.rl-foot-ic { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: -4px; padding: 0; border: 0; background: none; color: var(--rk-dim); cursor: pointer; }
+.rl-foot-ic:hover, .rl-foot-find:focus-within .rl-foot-ic { color: var(--rk-ink); }
+.rl-foot .rl-find { flex: none; box-sizing: border-box; width: 0; min-width: 0; max-width: none; height: calc(var(--rk-row) - 4px); margin: 0; padding: 0; border-width: 0; opacity: 0;
+  transition: width .2s ease, margin .2s ease, padding .2s ease, opacity .2s ease; }
+.rl-foot .rl-find:is(:focus, :not(:placeholder-shown)) { width: min(280px, 45cqw); margin-left: 5px; padding: 0 8px; border-width: 1px; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .rl-foot .rl-find { transition: none; } }
 /* They stay where they are when the menu opens and the bar grows a row, or the
    press that shuts the menu lands on the bar where the button was. */
-.rl-bar > .rl-more, .rl-bar > .rl-new { align-self: flex-start; margin-top: 6.5px; }
-.rl-bar > .rl-new { flex: none; white-space: nowrap; }
 .rl-bar-end { order: 1; flex: none; align-self: flex-start; display: flex; align-items: center; gap: 9px; height: 35px; margin-left: auto; }
 /* One row that scrolls; shown all, what the buttons leave of the first row, and
    the whole width below. Row one stands on the bar's floor, 10px down, and the
    buttons stay exactly where they were. */
 .rl-bar-all { display: flow-root; padding-top: 10px; }
-.rl-bar-all > .rl-more, .rl-bar-all > .rl-new { float: left; margin: -3.5px 9px 0 0; }
+.rl-bar-all > .rl-bar-lead { float: left; margin: -3.5px 9px 0 0; }
 .rl-bar-all > .rl-bar-end { float: right; margin-top: -10px; height: calc(10px + var(--rk-row)); }
 /* ↑ ends exactly where row one's tabs end: 1px short, the next tab slipped in beside the
    buttons at the right instead of starting row two at the left (2026-12-08). */
-.rl-btn.rl-more { width: 84px; justify-content: flex-start; letter-spacing: 0; font-weight: 400; }
+/* The menu's button, in the bar's own colour — a sheet like the tabs not chosen. */
+.rl-btn.rl-more { letter-spacing: 0; font-weight: 400; }
 .rl-bar .rl-btn.rl-more:not(.on), .rl-bar .rl-btn.rl-new {
   background: color-mix(in srgb, #fff 16%, transparent);
   border-color: color-mix(in srgb, #000 18%, transparent);
   color: var(--rk-brand-t, var(--rk-panel));
 }
 .rl-bar .rl-btn.rl-more:not(.on):hover, .rl-bar .rl-btn.rl-new:hover { background: color-mix(in srgb, #fff 28%, transparent); }
-/* Open, it is the tab of the column under it: the same white, running into it. */
-.rl-btn.rl-more.on, .rl-btn.rl-more.on:hover { position: relative; background: var(--rl-side); border-color: var(--rl-side); color: var(--rk-ink); }
-.rl-bar:not(.rl-bar-all) > .rl-btn.rl-more.on::after {
-  content: ''; position: absolute; top: 100%; left: -1px; right: -1px; height: 10px; background: var(--rl-side);
-}
+/* Open, it wears the column's grey, at the size it has shut: the bar shows under it. */
+.rl-btn.rl-more.on, .rl-btn.rl-more.on:hover { background: var(--rl-side); border-color: var(--rl-side); color: var(--rk-ink); }
 /* A tab with nothing for it (the calendar has its own column). */
 .rl-bar .rl-btn.rl-more:disabled { opacity: .45; }
 .rl-bar .rl-btn.rl-more:disabled:hover { background: color-mix(in srgb, #fff 16%, transparent); }
@@ -465,8 +491,8 @@ body.rl-page {
   background: var(--rl-hatch), color-mix(in srgb, var(--rk-cite-t) 14%, var(--rk-panel));
   border-color: var(--rk-cite-t); color: var(--rk-cite-t);
 }
-.rl-more-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
-.rl-more-c { flex: none; font-size: var(--fs-micro); opacity: .7; }
+.rl-more-i { flex: none; }
+.rl-more-c { flex: none; opacity: .8; }
 /* The tabs on the bar: the chosen one is the table's own white, the rest a
    lighter sheet of the bar's colour — the front sheet of a folder. */
 .rl-bar > .rl-tabs { flex: 0 1 auto; min-width: 0; align-self: flex-end; background: transparent; border-bottom: 0; flex-wrap: nowrap; max-height: none; overflow: auto hidden; }
@@ -611,6 +637,13 @@ button.rl-fold:hover { color: var(--rk-ink, inherit); }
   z-index: 2;
 }
 .rl-grip:hover { background: var(--rk-cite-t); opacity: .35; }
+/* A column dragged by its label (table.jsx): it goes with the pointer, the ones it passes step
+   aside, and .rl-land colours the place it will take (one in the head, one down the rows). */
+.rl-tab-body[data-mv] { position: relative; }
+.rl-tab-body[data-mv] > .rl-head { z-index: 3; }
+.rl-tab-body[data-mv] .rl-row > * { transition: transform .12s; }
+.rl-land { position: absolute; top: 0; pointer-events: none; background: color-mix(in srgb, var(--rk-cite-t) 22%, transparent); box-shadow: inset 0 0 0 1px var(--rk-cite-t); }
+body.rl-moving, body.rl-moving * { cursor: grabbing !important; user-select: none; }
 /* While a column is being dragged nothing else should select or hover. */
 body.rl-resizing { cursor: col-resize; user-select: none; }
 /* An iframe swallows the pointer; while the line is moving, nothing in the
@@ -722,9 +755,6 @@ body.rl-resizing .rl-hit:hover { background: transparent; }
 /* The settings tab: the kit's, then the service's own, one scroll. */
 .rl-settings { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
 .rl-settings > *, .rl-settings > .rl-edit { flex: none; min-height: auto; overflow: visible; }
-/* The way to the bin, in the foot's corner: small, and lit while it is open. */
-.rl-foot-btn { height: calc(var(--rk-row) - 8px); padding: 0 9px; font-size: var(--fs-small); }
-.rl-foot-btn.on { background: var(--rk-ink); color: var(--rk-panel); border-color: var(--rk-ink); }
 
 /* Deleting is the one thing here that cannot be undone. */
 .rl-btn.rl-danger { border-color: #b91c1c; color: #b91c1c; }
@@ -1274,10 +1304,10 @@ button.rl-auth { cursor: pointer; }
 .rl-tl-days > span small { color: var(--rk-dim); }
 .rl-tl-days > span.rest { color: var(--rk-dim); }
 .rl-tl-days > span.first { font-weight: 700; border-left-color: var(--rk-ink); }
-.rl-tl-days > span.today { color: #ef4444; font-weight: 700; }
+.rl-tl-days > span.today { color: var(--rk-ink); font-weight: 700; }
 .rl-tl-cols > i { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--rk-line); }
-/* Today: a red line along the top of its name's cell — no background, there or down the column. */
-.rl-tl-days > span.today { box-shadow: inset 0 3px 0 #ef4444; }
+/* Today: an ink line along the top of its name's cell — no background, there or down the column. */
+.rl-tl-days > span.today { box-shadow: inset 0 3px 0 var(--rk-ink); }
 /* An hour's line. Opening or closing the early and late hours slides them, and the blocks with them.
    Those at 09, 13 and 18 part the morning, the afternoon and the evening. */
 .rl-tl-hour { position: absolute; left: 0; right: 0; border-top: 1px dotted var(--rk-line); pointer-events: none; }
@@ -1350,7 +1380,7 @@ button.rl-auth { cursor: pointer; }
 .rl-tl-item.done { text-decoration: line-through; background: var(--rk-panel); border-color: color-mix(in srgb, var(--c) 35%, var(--rk-panel)); }
 .rl-tl-item.urgent { color: #c2410c; border-color: #c2410c; }
 /* Days picked by a click or a drag: a light wash, and each day's number
-   painted blue the way today's is red — the number is never under a bar, so it
+   painted blue the way today's is ink — the number is never under a bar, so it
    shows however full the day is. Today and an asked-for day keep their own. */
 .rl-cal-cell.sweep { background: color-mix(in srgb, var(--rk-cite-t, #2563eb) 10%, var(--rk-panel)); }
 .rl-cal-cell.sweep .rl-cal-num:not(.today):not(.shown) { background: var(--rk-cite-t, #2563eb); color: var(--rk-panel); }
@@ -1359,12 +1389,13 @@ button.rl-auth { cursor: pointer; }
    drawn over the week line above, so it is no thicker than the others. */
 .rl-cal-num.first { font-weight: 700; }
 .rl-cal-cell.m-top { box-shadow: 0 -1px 0 var(--rk-ink); }
-.rl-cal-num.today { background: #ef4444; color: #fff; font-weight: 600; }
-.rl-cal-num.shown { background: var(--rk-ink); color: var(--rk-panel); font-weight: 600; }   /* the day a date's label asked for */
+/* Today in ink, not red: red is a holiday's. The day a date's label asked for is ringed, so the two differ. */
+.rl-cal-num.today { background: var(--rk-ink); color: var(--rk-panel); font-weight: 600; }
+.rl-cal-num.shown { box-shadow: inset 0 0 0 1.5px var(--rk-ink); font-weight: 600; }
 /* A day whose top two lanes are free: its number large, in the middle of them,
-   and the small one in the corner gone (on the 1st, the month large and the 1 kept). */
+   and the small one in the corner gone (on the 1st it is the month that is large). */
 .rl-cal-cell.big .rl-cal-num { visibility: hidden; }
-.rl-cal-num.big { place-self: center; translate: 0 -14px;   /* half the events' 28px top: the middle of the number's row and the two lanes */
+.rl-cal-num.big { place-self: center;   /* the middle of the two lanes, under the number's row: a holiday's name is on that row */
   font-size: var(--fs-display); line-height: 1.15; padding: 1px 12px; border-radius: 999px; white-space: nowrap; }
 /* Large, so lighter: the slate of secondary text, and not bold (but the 1st's month). */
 .rl-cal-num.big { font-weight: 400; }
@@ -1470,6 +1501,20 @@ button.rl-auth { cursor: pointer; }
 /* The records have not come yet (`loading`): the days are there, their numbers pulsing as the table's waiting rows do. */
 .rl-cal.loading :is(.rl-cal-num, .rl-tl-days > span) { animation: rl-skel-pulse 1.2s ease-in-out infinite; }
 /* Its time of day, before the name: small and faint, no brackets. */
+/* A public holiday (calendar.holidays): the day's number red, its name on the number's line — text only,
+   so the line stays the place a press lights the day. */
+.rl-cal-num.hol:not(.today), .rl-cal-num.big.hol:not(.today) { color: #ef4444; }
+.rl-cal-cell:has(> .rl-cal-hol) { display: flex; justify-content: flex-end; align-items: baseline; gap: 4px; }
+.rl-cal-hol { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fs-micro); color: #ef4444; pointer-events: none; }
+.rl-cal-cell > .rl-cal-num { flex: none; }
+.rl-cal-cell.big:has(> .rl-cal-hol) > .rl-cal-num { display: none; }   /* the name alone, at the edge */
+/* A day off of one's own (calendar.dayoff), where no public holiday is: orange. */
+.rl-cal-num.hol.own:not(.today), .rl-cal-num.big.hol.own:not(.today), .rl-cal-hol.own,
+.rl-tl-days > span.hol.own:not(.today), .rl-tl-days > span.hol.own small { color: #f97316; }
+.rl-cal-key i.rl-cal-key-hol { background: #ef4444; border-radius: 50%; }
+.rl-tl-days > span.hol:not(.today), .rl-tl-days > span.hol small { color: #ef4444; }
+.rl-tl-days > span.hol { overflow: hidden; text-overflow: ellipsis; }
 .rl-cal-at { margin-right: 4px; font-size: var(--fs-micro); font-variant-numeric: tabular-nums; opacity: .7; }
 /* A bar that grew into the lanes below: its name wraps, as many lines as fit. */
 .rl-cal-bar.tall .rl-cal-label {

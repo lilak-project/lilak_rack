@@ -232,6 +232,13 @@ assert not [u for u in _unused() if u["note"] == "dk"], _unused()      # done.od
 # A PDF note: its `pdf:` names the file (and so its odp), with nothing in the body.
 (_N / "dk.md").write_text("---\ntitle: d\npdf: done.pdf\nratio: 1280x720\n---\n![[talk.pptx]]\n", encoding="utf-8")
 assert not [u for u in _unused() if u["note"] == "dk"], _unused()
+# A markdown note's file list is its own folder (not the old shared one), with an old
+# shared picture it still shows (#: "없는 파일 12개" on a note whose files were all there).
+(_N / "dk.md").write_text("---\ntitle: d\n---\n![[done.pdf]] ![[legacy.png]]\n", encoding="utf-8")
+(FILES / "legacy.png").write_bytes(b"L")
+_names = [f["name"] for f in _c.get("/api/files", params={"note": "dk"}).json()["files"]]
+assert {"done.pdf", "talk.pptx", "legacy.png"} <= set(_names) and "shared.png" not in _names, _names
+(FILES / "legacy.png").unlink()
 (_N / "dk.md").unlink()
 
 # 도움말: only the files the globs find, looked up, never joined; release notes newest first.
@@ -252,6 +259,11 @@ assert _docs[1]["title"] == "note 사용법" and _docs[2]["date"] == "2026-12-10
 assert _c.get("/api/help/note/HELP.md").json()["body"] == "# note\n"
 for bad in ("secret.md", "../secret.md", "note/../secret.md", "service_manager/docs/../../secret.md"):
     assert _c.get(f"/api/help/{bad}").status_code == 404, bad
+# 폴더 열기 only for a page on the portal's own computer (the proxy's x-lilak-same-host).
+assert _c.get("/api/where", headers={"x-lilak-same-host": "0"}).json()["local"] is False
+assert _c.get("/api/where", headers={"x-lilak-same-host": "1"}).json()["local"] is True
+assert _c.get("/api/where").json()["local"] is True          # a portal that does not say yet
+assert _c.post("/api/reveal", headers={"x-lilak-same-host": "0"}).status_code == 403
 print("note folders ok")
 
 # Two "+new" at once: both notes are made, under different names, and both

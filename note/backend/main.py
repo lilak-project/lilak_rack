@@ -1353,6 +1353,14 @@ def list_files(note: str = "", _: dict = Depends(signed_in)) -> dict:
            for f in root.rglob("*")
            if f.is_file() and not f.name.startswith(".")
            and f.relative_to(root).parts[0] not in mine]
+    # A markdown note made before 2026-12-02 may still show a picture from the
+    # old shared folder (`get_file` reads it there): that one is its too.
+    if note and not _is_tex(note):
+        have = {x["name"] for x in out}
+        for n in _note_files(note) - have:
+            f = FILES / n
+            if "/" not in n and f.is_file():
+                out.append({"name": n, "bytes": f.stat().st_size})
     out.sort(key=lambda x: x["name"])
     return {"files": out}
 
@@ -1622,18 +1630,27 @@ def get_pdf(note_id: str, _: dict = Depends(signed_in)):
 
 
 @app.get("/api/where")
-def where(note: str = "", _: dict = Depends(signed_in)) -> dict:
+def where(request: Request, note: str = "", _: dict = Depends(signed_in)) -> dict:
     """Where this project keeps what it is made of — the folders behind the
-    notes and their files, so the app can say it rather than make you guess."""
-    return {"project": PROJECT, "notes": str(NOTES), "files": str(_files(note))}
+    notes and their files, so the app can say it rather than make you guess.
+    `local`: the page is open on this same computer, so 폴더 열기 opens a
+    window the reader can see. The portal says so (`x-lilak-same-host`, set by
+    its proxy from the caller's address, 1 or 0; a browser cannot send it
+    through). A portal that does not say yet is taken as yes, as activities'
+    폴더 보기 (rackstore reveal) does."""
+    return {"project": PROJECT, "notes": str(NOTES), "files": str(_files(note)),
+            "local": request.headers.get("x-lilak-same-host") != "0"}
 
 
 @app.post("/api/reveal")
-def reveal(note: str = "", _: dict = Depends(manager)) -> dict:
+def reveal(request: Request, note: str = "", _: dict = Depends(manager)) -> dict:
     """Show the files folder in the host's own file manager. The portal spawns
     this service on the machine it runs on, so 'the host' is that machine — in
     a container, or behind a portal somewhere else, there is nothing to open
     and the caller is told so rather than left waiting."""
+    if request.headers.get("x-lilak-same-host") == "0":
+        # A window opened on a screen nobody here is looking at (/api/where `local`).
+        raise HTTPException(403, "같은 컴퓨터에서 볼 때만 폴더를 열 수 있습니다.")
     folder = _files(note)
     folder.mkdir(parents=True, exist_ok=True)
     opener = {"darwin": "open", "win32": "explorer"}.get(sys.platform, "xdg-open")

@@ -100,6 +100,12 @@ export function texMarks(text) {
     if (!free(a, b)) continue
     out.push({ kind: 'math', from: a, to: b, tex: m[1] }); take(a, b)
   }
+  // \(x\) and \[x\] on one line: LaTeX's own spelling of the same.
+  for (const m of body.matchAll(/\\\((.+?)\\\)|\\\[(.+?)\\\]/g)) {
+    const a = m.index, b = a + m[0].length
+    if (!free(a, b)) continue
+    out.push({ kind: 'math', from: a, to: b, tex: m[1] ?? m[2] }); take(a, b)
+  }
   const order = { head: 0, hide: 1, env: 1, item: 1, chip: 1, math: 1, style: 2, comment: 3 }
   return out.sort((x, y) => (x.from ?? -1) - (y.from ?? -1) || order[x.kind] - order[y.kind])
 }

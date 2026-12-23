@@ -110,11 +110,13 @@ def likeness(a: str, b: str) -> float:
     return 1.0 if na == nb else j
 
 
-# Which activities belong to which calendar: 기타 to its own, the rest to 행사.
+# Which activities belong to which calendar: 기타 and 휴일 (a day off of one's own) to the
+# 기타 calendar, the rest to 행사.
 # A talk inside a larger event (`parent` — a conference's, a PAC's, forty of
 # them in three days) goes to neither: only the event itself is in Google.
-SIDES = {"etc": lambda r: r.get("kind") == "기타" and not r.get("parent"),
-         "main": lambda r: r.get("kind") != "기타" and not r.get("parent")}
+ETC = ("기타", "휴일")
+SIDES = {"etc": lambda r: r.get("kind") in ETC and not r.get("parent"),
+         "main": lambda r: r.get("kind") not in ETC and not r.get("parent")}
 
 
 def mount_gcal(app: FastAPI, doc, data: Path, items: str = "activities") -> None:
@@ -382,7 +384,7 @@ def mount_gcal(app: FastAPI, doc, data: Path, items: str = "activities") -> None
         # Our side: each activity's 행사 (start~end) and, when set, its 제출.
         parts = []
         for r in cur.get(items) or []:
-            side = "etc" if r.get("kind") == "기타" else "main"
+            side = "etc" if r.get("kind") in ETC else "main"
             if r.get("start"):
                 parts.append({"part": "main", "side": side, "r": r, "from": r["start"][:10],
                               "to": (r.get("end") or r["start"])[:10]})

@@ -8,6 +8,9 @@ etc = {"id": "c", "kind": "기타", "name": "dentist"}
 
 assert SIDES["main"](event) and not SIDES["etc"](event)
 assert SIDES["etc"](etc) and not SIDES["main"](etc)
+# 휴일, a day off of one's own: the 기타 calendar too. 행사 (brought in from the 행사 calendar) stays there.
+assert SIDES["etc"]({**etc, "kind": "휴일"}) and not SIDES["main"]({**etc, "kind": "휴일"})
+assert SIDES["main"]({**etc, "kind": "행사"}) and not SIDES["etc"]({**etc, "kind": "행사"})
 # The talk: neither side, whatever its kind — so no sync plans to send it.
 assert not SIDES["main"](talk) and not SIDES["etc"](talk)
 assert not SIDES["etc"]({**etc, "parent": {"id": "a"}})

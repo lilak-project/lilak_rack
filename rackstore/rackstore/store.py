@@ -1041,7 +1041,8 @@ def mount_uploads(app: FastAPI, root: Path, cap_mb: int = 50, heads: tuple = (),
     async def upload(request: Request, name: str, me: dict = Depends(writer)) -> dict:
         import mimetypes
         import uuid
-        if int(request.headers.get("content-length") or 0) > cap:
+        said = request.headers.get("content-length") or ""
+        if said.isdecimal() and int(said) > cap:      # a missing or odd length: the loop below counts
             raise HTTPException(413, f"파일은 {cap_mb}MB까지입니다.")
         parts, n = [], 0
         async for piece in request.stream():

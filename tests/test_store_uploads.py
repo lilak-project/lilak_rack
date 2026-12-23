@@ -59,6 +59,9 @@ class Uploads(unittest.TestCase):
         self.assertEqual(self.c.post("/api/uploads", params={"name": "a"}, content=b"", headers=AUTH).status_code, 400)
         big = b"x" * (1024 * 1024 + 1)
         self.assertEqual(self.c.post("/api/uploads", params={"name": "a"}, content=big, headers=AUTH).status_code, 413)
+        odd = {**AUTH, "content-length": "abc"}       # not a number: the bytes are counted, no 500
+        self.assertEqual(self.c.post("/api/uploads", params={"name": "a"}, content=b"x", headers=odd).status_code, 200)
+        self.assertEqual(self.c.post("/api/uploads", params={"name": "a"}, content=big, headers=odd).status_code, 413)
 
     def test_a_page_never_runs_at_the_portal(self):
         # An .html or .svg anyone uploads, opened from a link, must not run as the portal.

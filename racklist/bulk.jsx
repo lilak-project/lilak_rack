@@ -30,6 +30,8 @@ export const bulkFields = (def) => def.item.fields.filter((f) => !f.get && f.sto
 const many = (f) => Array.isArray(typeOf(f).empty())
 const keyOf = (f, x) => (isRef(f) ? linkKey(x) : String(x))
 const list = (v) => (Array.isArray(v) ? v : (v === null || v === undefined || v === '' ? [] : [v]))
+/** A many-valued field's values one by one; a type may say what its short forms stand for (`items`: '' = every one). */
+const itemsOf = (f, v, doc) => (typeOf(f).items ? typeOf(f).items(v, doc) : list(v))
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 export function RackBulkEditor({ def, doc, ids, ctx = {}, onSave, onCancel, canDelete, onDeleted }) {
@@ -45,7 +47,7 @@ export function RackBulkEditor({ def, doc, ids, ctx = {}, onSave, onCancel, canD
       if (many(f)) {
         const counts = new Map()
         for (const r of recs) {
-          for (const x of new Map(list(r[f.k]).map((x) => [keyOf(f, x), x])).values()) {
+          for (const x of new Map(itemsOf(f, r[f.k], doc).map((x) => [keyOf(f, x), x])).values()) {
             const k = keyOf(f, x)
             counts.set(k, { x, n: (counts.get(k)?.n || 0) + 1 })
           }
@@ -60,7 +62,7 @@ export function RackBulkEditor({ def, doc, ids, ctx = {}, onSave, onCancel, canD
       }
     }
     return out
-  }, [fields, recs])
+  }, [fields, recs, doc])
 
   const [vals, setVals] = useState({})        // what the form says, per field
   const [touched, setTouched] = useState(new Set())
@@ -81,14 +83,14 @@ export function RackBulkEditor({ def, doc, ids, ctx = {}, onSave, onCancel, canD
         const T = typeOf(f)
         if (many(f)) {
           const was = new Set(base[f.k].all.map((x) => keyOf(f, x)))
-          const cur = touched.has(f.k) ? list(vals[f.k]) : base[f.k].all
+          const cur = touched.has(f.k) ? itemsOf(f, vals[f.k], doc) : base[f.k].all
           const now2 = new Set(cur.map((x) => keyOf(f, x)))
           const off = new Set([...[...was].filter((k) => !now2.has(k)), ...(drop[f.k] || [])])
           const add = cur.filter((x) => !was.has(keyOf(f, x)))
           if (!off.size && !add.length) continue
-          const kept = list(r[f.k]).filter((x) => !off.has(keyOf(f, x)))
+          const kept = itemsOf(f, r[f.k], doc).filter((x) => !off.has(keyOf(f, x)))
           const have = new Set(kept.map((x) => keyOf(f, x)))
-          out[f.k] = T.tidy([...kept, ...add.filter((x) => !have.has(keyOf(f, x)))], f)
+          out[f.k] = T.tidy([...kept, ...add.filter((x) => !have.has(keyOf(f, x)))], f, doc)
         } else if (touched.has(f.k)) {
           out[f.k] = T.tidy(vals[f.k], f)
         }
@@ -136,7 +138,7 @@ export function RackBulkEditor({ def, doc, ids, ctx = {}, onSave, onCancel, canD
             <RackField key={f.k} label={f.label}>
               <div className="rl-rows">
                 <div className="rl-rrow">
-                  <T.Edit value={valueOfF(f)} onChange={(v) => set(f, v)} field={f} ctx={c} rec={{}} patch={() => {}} />
+                  <T.Edit value={valueOfF(f)} onChange={(v) => set(f, v)} field={b.mixed && !touched.has(f.k) ? { ...f, required: false } : f} ctx={c} rec={{}} patch={() => {}} bulk />
                   {touched.has(f.k) && (
                     <button type="button" className="rl-x" title={tr("rk_leave_field")}
                       onClick={() => setTouched((s) => { const n = new Set(s); n.delete(f.k); return n })}>↺</button>

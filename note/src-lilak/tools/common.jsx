@@ -41,6 +41,24 @@ function Body({ note, setNote, go, keep, where, read, slide, print, say, ask, ta
       <McpRoute />
       {/* Where this note is, whole, to hand an agent (get_note takes it). */}
       <PathLine kind="notes" id={note.id} />
+      {/* The note's folder, a line as the record address above it is: read,
+          copied, and — on the computer the portal runs on (/api/where `local`)
+          — opened in its file manager. */}
+      {where ? (
+        <RackField label={tr("nt_folder")}>
+          <div className="rl-mcp-line">
+            <input className="rl-agentline" readOnly value={where.files} title={where.files} onFocus={(e) => e.target.select()} />
+            <button type="button" className="rl-btn rl-swap rl-copy" title={tr("rk_copy")}
+              {...press(() => navigator.clipboard?.writeText(where.files).then(() => say(tr("rk_copied")), () => {}))}>{tr("rk_copy")}</button>
+            {where.local ? (
+              <button type="button" className="rl-btn" title={tr("nt_folder_open")}
+                {...press(() => ask(`/reveal?note=${encodeURIComponent(note.id)}`, { method: 'POST' })
+                  .then(() => say(tr("nt_folder_opened")))
+                  .catch(() => say(tr("nt_folder_no"))))}>{tr("nt_folder_open_short")}</button>
+            ) : null}
+          </div>
+        </RackField>
+      ) : null}
       {/* 읽기 전용: nothing it says can be changed, by anyone, until unlocked —
           and only the one who locked it, or a manager, may unlock it. */}
       <RackField label={tr("nt_lock")}>
@@ -68,17 +86,6 @@ function Body({ note, setNote, go, keep, where, read, slide, print, say, ask, ta
       <RackField label={tr("nt_date")}>
         <input type="date" className="rl-in nt-date" value={note.date || ''} disabled={lock.on}
           onChange={(e) => setNote((s) => ({ ...s, date: e.target.value }))} />
-      </RackField>
-
-      <RackField label={tr("nt_tool_file")}>
-        <span className="rl-hint rl-mono">{note.id}.md</span>
-        {where ? (<>
-          <span className="rl-hint rl-mono nt-path" title={where.files}>{where.files}</span>
-          <button type="button" className="rl-btn" title={where.files}
-            {...press(() => ask('/reveal' + (note.tex ? `?note=${encodeURIComponent(note.id)}` : ''), { method: 'POST' })
-              .then(() => say(tr("nt_folder_opened")))
-              .catch(() => say(tr("nt_folder_no"))))}>{tr("nt_folder_open")}</button>
-        </>) : null}
       </RackField>
 
       {/* The `#tags` the body wears, to read and to change: what is typed here

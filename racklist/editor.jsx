@@ -93,9 +93,9 @@ const shiftDay = (d, n) => {
   t.setUTCDate(t.getUTCDate() + n)
   return t.toISOString().slice(0, 10)
 }
-export function cloneOf(def, rec, days = 0) {
+export function cloneOf(def, rec, days = 0, fields = def.item.fields) {
   const out = {}
-  for (const fl of def.item.fields) {
+  for (const fl of fields) {
     if (fl.get || fl.store === false || fl.clone === false || fl.k === def.item.id) continue
     const v = rec[fl.k]
     if (v === undefined) continue
@@ -197,6 +197,10 @@ export function RackItemEditor({
           opened.current = { ...opened.current, id: r.id, createdAt: r.createdAt }
           saved.current = { ...snap, ...ids }
           setF((st) => ({ ...st, ...ids }))
+          // At once in the ref too: onCreated's step asks settle() before the next render, and a
+          // form short of its id there read as changed — saved again over the old version, refused
+          // (409), and the tab stayed a draft whose later typing was never saved.
+          fRef.current = { ...fRef.current, ...ids }
         }
         onCreated?.(r, autoCreate)
         return true
@@ -253,7 +257,8 @@ export function RackItemEditor({
   const typed = autoCreate && draft && !same_(f, fresh)
   useEffect(() => {
     if (!typed || why) return undefined
-    const t = setTimeout(create, 800)
+    // Made, but its tab could not become the record's (typed on while it was being made): again.
+    const t = setTimeout(() => (made.current ? onCreated?.(made.current.r, true) : create()), 800)
     return () => clearTimeout(t)
   }, [f, typed])   // eslint-disable-line react-hooks/exhaustive-deps
   const flush = useRef(null)
@@ -305,7 +310,7 @@ export function RackItemEditor({
     if (!(typed || making.current || (made.current && draft))) return !dirty || save(true)
     if (!(await create())) return false
     const m = made.current
-    return !m || !draft || same_(fRef.current, saved.current) || save(true, m.r, m.list)
+    return !m || !draft || same_(fRef.current, saved.current) || save(true, m.r, (doc[key] || []).some((x) => x.id === m.r.id) ? doc[key] : m.list)
   }
   // Again when a made draft becomes its record (the tab took the record's id).
   useEffect(() => {
@@ -380,6 +385,7 @@ export function RackItemEditor({
   )
   // A clone goes in its source's flow — the source too, if it was in none.
   const clone = () => {
+    if (!isItem) { onClone(cls.clone(cloneOf(def, tidy(f), 0, fields))); return }
     const c = cloneOf(def, tidy(f)), k = chainKey(def)
     if (k && rec) {
       const { flow, mark } = flowFor(def, doc[key] || [], f)
@@ -408,7 +414,7 @@ export function RackItemEditor({
         onCancel={onCancel}
         // back to how it was when this tab opened (it saves itself like any change)
         onRevert={draft ? undefined : () => setF(opened.current)} revertTitle={tr('rk_revert_hint')}
-        onClone={onClone && isItem && def.item.clone !== false && (!def.item.canAdd || def.item.canAdd(doc)) ? clone : undefined}
+        onClone={onClone && (isItem ? def.item.clone !== false && (!def.item.canAdd || def.item.canAdd(doc)) : cls?.clone) ? clone : undefined}
         onDelete={canDelete && !(isItem && def.item.lock?.(f)) ? remove : undefined}
         deleteWarn={own.deleteWarn ? own.deleteWarn(f, doc) : undefined}
         // The service's own toolbox behind the tool button (item.tool, a hook: { on, onPress, dot, title });
