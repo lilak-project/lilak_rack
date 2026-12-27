@@ -16,7 +16,7 @@ import { tr } from 'lilak-ui/i18n.jsx'
  */
 const korName = (r) => `${(r.korFamily || '').trim()}${(r.korGiven || '').trim()}`
 const engName = (r) => [r.engFirst, r.engMiddle, r.engLast].filter(Boolean).join(' ')
-const labelOf = (k, r) => (k === 'authors' ? r.nick || korName(r) || engName(r)
+export const labelOf = (k, r) => (k === 'authors' ? r.nick || korName(r) || engName(r)
   : k === 'todos' ? r.text : r.name || r.title || r.citeKey) || r.id || '·'
 const idOf = (k, r) => (['groups', 'records', 'projects'].includes(k) ? null : k === 'assets' ? r.assetId || r.id : r.id)
 
@@ -63,7 +63,7 @@ const subOf = (k, r) => (k === 'activities' ? [r.kind, r.place] : k === 'authors
     : k === 'groups' ? [r.fullName] : k === 'assets' ? [r.assetId, r.location] : []).filter(Boolean).join(' · ')
 /** Its date: an event's day (to its last), a group's period, a note's, a to-do's due, a paper's year. */
 const span = (a, b) => [a, b && b !== a ? b : ''].filter(Boolean).join(' ~ ')
-const dateOf = (k, r) => (k === 'activities' ? span(r.start, r.end) : k === 'groups' ? span(r.creationDate, r.endDate)
+export const dateOf = (k, r) => (k === 'activities' ? span(r.start, r.end) : k === 'groups' ? span(r.creationDate, r.endDate)
   : k === 'notes' ? r.date : k === 'todos' ? r.due : k === 'references' ? r.year : '') || ''
 const KINDS = ['activities', 'authors', 'groups', 'references', 'assets', 'records', 'notes', 'todos']
 

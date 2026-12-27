@@ -19,11 +19,14 @@ import './strings.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { registerType, newId, useSharedTags, spellTag, tagKey, uniqueTags, PORTAL_BASE, authHeaders } from 'racklist'
 import {
-  authorRows, autRoles, handleFor, refLabel, linkedCites, citesOf, mainTag, tagsOf,
+  authorRows, spellings, autRoles, handleFor, refLabel, linkedCites, citesOf, mainTag, tagsOf,
   ruleFor, citeKeyFor, parseCitation, splitAuthors, authorList, ROLE_LABEL,
   partsOf,
 } from './paper.js'
+import { Combo } from 'lilak-ui/components/Select.jsx'
 import { tr } from 'lilak-ui/i18n.jsx'
+import { RackX, Ico } from 'racklist/iconbutton.jsx'
+import { meClass } from 'racklist/me.jsx'
 
 const D = '·'
 const list = (v) => (Array.isArray(v) ? v : (v ? [v] : []))
@@ -70,7 +73,7 @@ function AuthorRows({ value = [], doc, onChange, onRegister, onOpenAuthor }) {
           <div key={i} className="rl-rrow">
             <span className="rl-hint rl-mono" style={{ width: 22, textAlign: 'right' }}>{i + 1}</span>
             {rec ? (
-              <span className="rl-tag">
+              <span className={`rl-tag${meClass(spellings(rec))}`}>
                 {/* The handle is the way IN to that person; unlinking is its
                     own button, and it says so rather than wearing an ×. */}
                 <button type="button" className="rl-tagpick" title={tr("rm_edit_x", rec.fullName || rec.name)}
@@ -78,10 +81,9 @@ function AuthorRows({ value = [], doc, onChange, onRegister, onOpenAuthor }) {
               </span>
             ) : (
               <>
-                <input className="rl-in" style={{ width: 210 }} list="rl-auts" value={a.name || ''}
+                <Combo className={`rl-in${meClass(a.name)}`} style={{ width: 210 }} value={a.name || ''} options={options}
                   placeholder={tr("rm_name_or_handle")}
-                  onChange={(e) => {
-                    const v = e.target.value
+                  onChange={(v) => {
                     // Two letters at least: a record whose whole name is 'J'
                     // (import debris) would otherwise claim the first keystroke.
                     const id = v.trim().length >= 2 ? byKey.get(v.trim().toLowerCase()) : null
@@ -92,23 +94,22 @@ function AuthorRows({ value = [], doc, onChange, onRegister, onOpenAuthor }) {
                   onClick={() => onRegister?.(a.name)}>{tr("rm_register")}</button>
               </>
             )}
-            <span className="rl-hint">{rec ? (rec.fullName || rec.name) : ''}</span>
+            <span className={`rl-hint${rec ? meClass(spellings(rec)) : ''}`}>{rec ? (rec.fullName || rec.name) : ''}</span>
             <label className="rl-hint" title="corresponding author">
               <input type="checkbox" checked={!!a.corr}
                 onChange={(e) => row(i, { corr: e.target.checked })} /> corr.
             </label>
             {rec && (
               <button type="button" className="rl-x" title={tr("rm_unlink_keep_name")}
-                onClick={() => row(i, { ref: '', name: rec.name })}>↩</button>
+                onClick={() => row(i, { ref: '', name: rec.name })}><Ico name="link-break" /></button>
             )}
-            <button type="button" className="rl-x" title={tr("rm_up")} onClick={() => move(i, -1)}>↑</button>
-            <button type="button" className="rl-x" title={tr("rm_down")} onClick={() => move(i, 1)}>↓</button>
-            <button type="button" className="rl-x" title={tr("rm_delete_row")}
-              onClick={() => onChange(value.filter((_, j) => j !== i))}>×</button>
+            <button type="button" className="rl-btn rl-key" title={tr("rm_up")} onClick={() => move(i, -1)}><Ico name="arrow-up" /></button>
+            <button type="button" className="rl-btn rl-key" title={tr("rm_down")} onClick={() => move(i, 1)}><Ico name="arrow-down" /></button>
+            <RackX title={tr("rm_delete_row")}
+              onClick={() => onChange(value.filter((_, j) => j !== i))} />
           </div>
         )
       })}
-      <datalist id="rl-auts">{options.map((o) => <option key={o} value={o} />)}</datalist>
       <div className="rl-rrow">
         {value.length > SHOWN && (
           <button type="button" className="rl-btn" onClick={() => setOpen(!open)}>
@@ -124,6 +125,13 @@ function AuthorRows({ value = [], doc, onChange, onRegister, onOpenAuthor }) {
 }
 
 // ─── Citations ──────────────────────────────────────────────────────────────
+function CitePick({ value, options, onChange }) {
+  // What is typed until it is a reference's: the row itself holds only the link.
+  const [q, setQ] = useState(null)
+  return <Combo className="rl-in" style={{ width: 240 }} value={q ?? value} options={options} placeholder={tr("rm_find_in_list")}
+    onChange={(v) => setQ(onChange(v) ? null : v)} onLeave={() => setQ(null)} />
+}
+
 /** A paper's reference list. Entry 5 is either a paper in this list — press its
  *  number and you are reading it — or a line of text for one that is not here
  *  yet. Both are kept: a citation you cannot link is still a citation. */
@@ -147,13 +155,12 @@ function CiteRows({ value = [], refs, mine, onChange, onOpen, onGroup }) {
           <div key={i} className="rl-rrow">
             <input className="rl-in rl-mono" style={{ width: 44 }} value={c.n ?? ''} placeholder="#"
               onChange={(e) => row(i, { n: e.target.value })} title={tr("rm_cite_number")} />
-            <input className="rl-in" style={{ width: 240 }} list="rl-refs"
-              value={linked ? labelOf(c.ref) : ''} placeholder={tr("rm_find_in_list")}
-              onChange={(e) => {
-                const id = byLabel.get(e.target.value.trim())
-                // Typing over a link clears it; a name that matches makes one.
-                row(i, id ? { ref: id, raw: '' } : { ref: '' })
-              }} />
+            <CitePick value={linked ? labelOf(c.ref) : ''} options={labels} onChange={(v) => {
+              const id = byLabel.get(v.trim())
+              // Typing over a link clears it; a name that matches makes one.
+              if (id || linked) row(i, id ? { ref: id, raw: '' } : { ref: '' })
+              return !!id
+            }} />
             {linked ? (
               <button type="button" className="rl-btn" onClick={() => onOpen?.(c.ref)}>{tr("rm_open")}</button>
             ) : (
@@ -161,12 +168,11 @@ function CiteRows({ value = [], refs, mine, onChange, onOpen, onGroup }) {
                 placeholder="J. Doe et al., PRC 99 (2019) 014601"
                 onChange={(e) => row(i, { raw: e.target.value })} />
             )}
-            <button type="button" className="rl-x" title={tr("rm_delete_row")}
-              onClick={() => onChange(value.filter((_, j) => j !== i))}>×</button>
+            <RackX title={tr("rm_delete_row")}
+              onClick={() => onChange(value.filter((_, j) => j !== i))} />
           </div>
         )
       })}
-      <datalist id="rl-refs">{labels.map((l) => <option key={l} value={l} />)}</datalist>
       <div className="rl-rrow">
         <button type="button" className="rl-btn"
           onClick={() => onChange([...value, { n: String(value.length + 1), ref: '', raw: '' }])}>{tr("rm_add_cite")}</button>
@@ -226,8 +232,8 @@ function TagRows({ value = [], onChange, options, main, onMain }) {
                 title={t === main ? tr("rm_main_tag") : tr("rm_make_main_tag")}
                 onClick={() => onMain(t)}>{t}</button>
             ) : t}
-            <button type="button" className="rl-x" title={tr("rm_remove_tag")}
-              onClick={() => onChange(value.filter((x) => x !== t))}>×</button>
+            <RackX title={tr("rm_remove_tag")}
+              onClick={() => onChange(value.filter((x) => x !== t))} />
           </span>
         ))}
         {value.length === 0 && <span className="rl-hint">{tr("rm_none")}</span>}
@@ -236,10 +242,8 @@ function TagRows({ value = [], onChange, options, main, onMain }) {
         {/* Leaving the box is as good as pressing the button: a tag typed and
             then saved used to vanish without a word, which is the worst way
             for a field to behave. */}
-        <input className="rl-in" style={{ width: 220 }} list="rl-tags" value={add}
-          placeholder={tr("rm_tags")} onChange={(e) => setAdd(e.target.value)} onBlur={put}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); put() } }} />
-        <datalist id="rl-tags">{options.map((t) => <option key={t} value={t} />)}</datalist>
+        <Combo className="rl-in" style={{ width: 220 }} value={add} options={options}
+          placeholder={tr("rm_tags")} onChange={setAdd} onLeave={put} onEnter={put} />
         <button type="button" className="rl-btn" onClick={put} disabled={!add.trim()}>{tr("rm_add_tag")}</button>
         {add.trim() && <span className="rl-warn">{tr("rm_enter_to_add")}</span>}
       </div>
@@ -685,7 +689,7 @@ function WebImages({ value, onChange }) {
             <a href={x.src} target="_blank" rel="noreferrer">{x.src}</a><br />
             {x.at} · {tr(x.shrunk ? "rm_img_kept_shrunk" : "rm_img_kept", Math.round((x.kept || 0) / 1e3))} · <span className="rl-mono" title={tr("rm_img_hash_hint")}>{String(x.hash).slice(0, 12)}</span>
           </span>
-          <button type="button" className="rl-btn" title={tr("rm_img_remove")} onClick={() => onChange(list.filter((y) => y !== x))}>×</button>
+          <RackX title={tr("rm_img_remove")} onClick={() => onChange(list.filter((y) => y !== x))} />
         </div>
       ))}
       <div className="rl-rrow">

@@ -5,10 +5,15 @@ import { RackField } from './fields.jsx'
 import { typeOf } from './types.jsx'
 import { ctxFor, labelOf, wornBy, valueOf, favField, isFav, withFav } from './schema.js'
 import { useRackKeys } from './hooks.js'
-import { newId, openInService, PORTAL_SERVICE, PORTAL_BASE, load, save as keep, whileLeaving } from './portal.js'
+import { newId, PORTAL_SERVICE, PORTAL_BASE, load, save as keep, whileLeaving } from './portal.js'
 import { useProjects, projectWears } from './tags.js'
 import { tr } from 'lilak-ui/i18n.jsx'
+import KitIcon from 'lilak-ui/icons.jsx'
+import { IC } from './iconsize.js'
 import { chainKey, flowFor, flowSteps, withFlow } from './chain.js'
+import { Ico } from './iconbutton.jsx'
+import { RackLinks, isLinkField } from './links.jsx'
+import { keepsLinks } from './linked.js'
 
 /**
  * The editor for one [항목] — or one stored [클래스] record — built from its
@@ -30,7 +35,8 @@ import { chainKey, flowFor, flowSteps, withFlow } from './chain.js'
  * (`get`) is left out unless its type can Show it (a folder, a cited-by list).
  * `when(rec, { draft })` shows a field only then; `disabled(rec)` greys it out
  * (shown, not to be changed — a trip, for a meeting joined online); `store: false` is a helper
- * that is never saved; `default` is what a new record starts with.
+ * that is never saved; `default` is what a new record starts with; `bar: true` puts the field
+ * first on the button row instead of in the form — only for the one that says what the record is.
  *
  * Deleting a record also unhooks every link in this document that pointed at
  * it, so a ref never points at nothing.
@@ -104,16 +110,12 @@ export function cloneOf(def, rec, days = 0, fields = def.item.fields) {
   return out
 }
 
-// The favourite star: soft at the points (round joins), filled when it is one (CSS).
-export const STAR = (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <polygon points="12,3 14.7,8.8 21,9.5 16.3,13.9 17.6,20.2 12,17 6.4,20.2 7.7,13.9 3,9.5 9.3,8.8" />
-  </svg>
-)
+/** The favourite star: filled when it is one. */
+const Star = ({ on }) => <KitIcon name="star" size={IC} weight={on ? 'fill' : 'bold'} />
 /** The star a row wears: an item's, a tag's. Pressing it does not press the row. */
 export const RackStar = ({ on, onToggle }) => (
   <button type="button" className={`rl-fav${on ? ' on' : ''}`} title={on ? tr('rk_fav_remove') : tr('rk_fav_add')}
-    onClick={(e) => { e.stopPropagation(); onToggle() }}>{STAR}</button>
+    onClick={(e) => { e.stopPropagation(); onToggle() }}><Star on={on} /></button>
 )
 
 export function RackItemEditor({
@@ -249,8 +251,11 @@ export function RackItemEditor({
   // (a half-filled form is not yet a record), and a record that fails its
   // checks waits, saying why.
   const dirty = !draft && !same_(f, saved.current)
+  // A row added and still empty is nothing to save yet: the save would drop it (tidy)
+  // from under whoever is about to type in it.
+  const worth = (x) => !same_(tidy(x), tidy(saved.current))
   useEffect(() => {
-    if (!dirty || why) return undefined
+    if (!dirty || why || !worth(f)) return undefined
     const t = setTimeout(() => save(true), 800)
     return () => clearTimeout(t)
   }, [f, rec])   // eslint-disable-line react-hooks/exhaustive-deps
@@ -263,7 +268,7 @@ export function RackItemEditor({
   }, [f, typed])   // eslint-disable-line react-hooks/exhaustive-deps
   const flush = useRef(null)
   flush.current = () => {
-    if (!draft && !why && !same_(fRef.current, saved.current)) save(true)
+    if (!draft && !why && !same_(fRef.current, saved.current) && worth(fRef.current)) save(true)
     else if (typed && !made.current) create()
   }
   useEffect(() => () => flush.current?.(), [])
@@ -347,7 +352,7 @@ export function RackItemEditor({
     if (await onSave(patch, tr("rk_deleted_x", what, label))) onDeleted?.(f)
   }
 
-  const shown = fields.filter((fl) => fl.edit !== false && (!fl.get || typeOf(fl).Show)
+  const shown = fields.filter((fl) => fl.edit !== false && !isLinkField(fl) && (!fl.get || typeOf(fl).Show)
     && (!fl.when || fl.when(f, { draft, doc })))
   // `item.applies(rec) → { color, fields }`: the fields this kind of record
   // uses, lit in its colour (fields: null — all of them).
@@ -373,8 +378,8 @@ export function RackItemEditor({
     [doc, rec, occ])   // eslint-disable-line react-hooks/exhaustive-deps
   const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`
   const stepTo = (s, dir) => (
-    <button type="button" className="rl-btn" disabled={!s} title={s ? tr(dir < 0 ? 'rk_flow_prev' : 'rk_flow_next', s.day) : ''}
-      onClick={() => onStep(s.id, s.occ)}>{dir < 0 ? '‹' : '›'}</button>
+    <button type="button" className="rl-btn rl-key" disabled={!s} title={s ? tr(dir < 0 ? 'rk_flow_prev' : 'rk_flow_next', s.day) : ''}
+      onClick={() => onStep(s.id, s.occ)}><Ico name={dir < 0 ? 'caret-left' : 'caret-right'} /></button>
   )
   const nav = steps && (
     <>
@@ -403,6 +408,21 @@ export function RackItemEditor({
   }, extra) : undefined
   const ownTool = isItem && !draft ? asked : undefined
 
+  // One labelled line per field — or per group of fields that say one
+  // thing between them (성 · 이름), each widget then named by its own label.
+  const widget = (fl, group) => {
+    const T = typeOf(fl)
+    const c = ctxFor(def, doc, fl, { ...extra, rec: f, draft })
+    const set = (v) => setF((s) => ({ ...s, [fl.k]: v }))
+    const field = group ? { placeholder: fl.label, ...fl } : fl
+    const props = { value: fl.get ? valueOf(fl, f, c) : f[fl.k], onChange: set, field, ctx: c,
+      rec: f, patch: patchF, draft }
+    const w = fl.get ? <T.Show key={fl.k} {...props} />
+      : typeof fl.edit === 'function' ? <span key={fl.k} style={{ display: 'contents' }}>{fl.edit(props)}</span>
+        : <T.Edit key={fl.k} {...props} />
+    return fl.disabled?.(f, { doc }) ? <fieldset key={fl.k} className="rl-off" disabled>{w}</fieldset> : w
+  }
+
   return (
     <div className="rl-edit">
       {/* First, and stuck to the top of the pane: the record is as long as it
@@ -424,47 +444,24 @@ export function RackItemEditor({
         path={!draft && f.id ? { kind: key, id: f.id } : undefined}
         box={isItem && !draft && favField(def) ? (
           // ☆ / ★ (#39): the favorite tag on the record, saved with it as anything typed is.
-          <div className="rl-box-line">
-            <RackStar on={isFav(def, f)} onToggle={() => setF((s) => withFav(def, s, !isFav(def, s)))} />
-            <span className="rl-hint">{tr(isFav(def, f) ? 'rk_fav_remove' : 'rk_fav_add')}</span>
-          </div>
+          <RackStar on={isFav(def, f)} onToggle={() => setF((s) => withFav(def, s, !isFav(def, s)))} />
         ) : null}
-        extra={<>{actions?.(f, setF)}{nav}</>} />
+        // `bar: true`: the field that says what the record is, first on the bar, as a note's mode is.
+        extra={<>{shown.filter((fl) => fl.bar).map((fl) => widget(fl))}
+          <RackLinks fields={fields} rec={f} patch={patchF} draft={draft} projects={inProjects} ctx={{ ...extra, def, doc }}
+            me={isItem && rec && keepsLinks(def.name, f) ? { id: String(f[def.item.id || 'id']), label } : undefined} />
+          {actions?.(f, setF)}{nav}</>} />
       <div className="rl-rec">
-        {segments(shown).map((seg) => {
-          // One labelled line per field — or per group of fields that say one
-          // thing between them (성 · 이름), each widget then named by its own label.
-          const widget = (fl) => {
-            const T = typeOf(fl)
-            const c = ctxFor(def, doc, fl, { ...extra, rec: f, draft })
-            const set = (v) => setF((s) => ({ ...s, [fl.k]: v }))
-            const field = seg.group ? { placeholder: fl.label, ...fl } : fl
-            const props = { value: fl.get ? valueOf(fl, f, c) : f[fl.k], onChange: set, field, ctx: c,
-              rec: f, patch: patchF, draft }
-            const w = fl.get ? <T.Show key={fl.k} {...props} />
-              : typeof fl.edit === 'function' ? <span key={fl.k} style={{ display: 'contents' }}>{fl.edit(props)}</span>
-                : <T.Edit key={fl.k} {...props} />
-            return fl.disabled?.(f, { doc }) ? <fieldset key={fl.k} className="rl-off" disabled>{w}</fieldset> : w
-          }
+        {segments(shown.filter((fl) => !fl.bar)).map((seg) => {
           const hints = seg.fields.filter((fl) => fl.hint && fl.type !== 'check').map((fl) => fl.hint)
           return (
             <RackField key={seg.fields[0].k} label={dateLabel(seg) || seg.group || seg.fields[0].label}
               {...(seg.fields.every((fl) => fl.disabled?.(f, { doc })) ? { off: true } : { tone: lit(seg) })}>
-              {seg.fields.map(widget)}
+              {seg.fields.map((fl) => widget(fl, seg.group))}
               {hints.map((h) => <span key={h} className="rl-hint">{h}</span>)}
             </RackField>
           )
         })}
-        {inProjects.length > 0 && (
-          <RackField label={tr("rk_projects")}>
-            <div className="rl-projs">
-              {inProjects.map((p) => (
-                <button key={p.id} type="button" className="rl-proj" title={tr("rk_open_project", p.name)}
-                  onClick={() => openInService(p.svc, p.proj, p.id)}>{p.name}</button>
-              ))}
-            </div>
-          </RackField>
-        )}
       </div>
     </div>
   )

@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { RackField } from './fields.jsx'
 import { PORTAL_BASE, PORTAL_SERVICE } from './portal.js'
 import { tr } from 'lilak-ui/i18n.jsx'
+import { IconButton } from './iconbutton.jsx'
 
 /** A record's "record address" (in full, "lilak record address"): server,
  *  /pp/<service>/<project>/, its list, its id, and the portal's version it was
@@ -36,7 +37,7 @@ export function PathLine({ kind, id }) {
       {/* one line, the box and its button, as the MCP line above it (mcproute) */}
       <div className="rl-mcp-line">
         <input ref={box} className="rl-agentline" readOnly value={line} title={line} onFocus={(e) => e.target.select()} />
-        <button type="button" className="rl-btn rl-swap rl-copy" title={tr(done ? "rk_copied" : "rk_copy")} onClick={copy}>{done ? '✓' : tr("rk_copy")}</button>
+        <IconButton icon={done ? 'check' : 'copy'} className="rl-copy" title={tr(done ? "rk_copied" : "rk_copy")} onClick={copy} />
       </div>
     </RackField>
   )

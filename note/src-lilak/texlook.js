@@ -1,5 +1,6 @@
 import { Decoration, ViewPlugin, WidgetType } from '@codemirror/view'
 import katex from 'katex'
+import { icoHtml } from './icohtml.js'
 
 /** A LaTeX note drawn the way MD is (issue #8): every line the caret is not on
  *  reads as what it says — `\section{X}` is a heading X, `\textbf{x}` bold,
@@ -124,9 +125,15 @@ class Chip extends WidgetType {
   ignoreEvent() { return false }
 }
 class Label extends WidgetType {
-  constructor(text, cls) { super(); this.text = text; this.cls = cls }
-  eq(o) { return o.text === this.text && o.cls === this.cls }
-  toDOM() { const s = document.createElement('span'); s.className = this.cls; s.textContent = this.text; return s }
+  constructor(text, cls, icon) { super(); this.text = text; this.cls = cls; this.icon = icon }
+  eq(o) { return o.text === this.text && o.cls === this.cls && o.icon === this.icon }
+  toDOM() {
+    const s = document.createElement('span')
+    s.className = this.cls
+    if (this.icon) s.innerHTML = icoHtml(this.icon)
+    s.append(this.text)
+    return s
+  }
   ignoreEvent() { return false }
 }
 class Math_ extends WidgetType {
@@ -165,7 +172,7 @@ function build(view) {
         else if (k.kind === 'hide') { if (b > a) marks.push(HIDE.range(a, b)) }
         else if (k.kind === 'chip') marks.push(Decoration.replace({ widget: new Chip(k.cmd, k.keys) }).range(a, b))
         else if (k.kind === 'math') marks.push(Decoration.replace({ widget: new Math_(k.tex) }).range(a, b))
-        else if (k.kind === 'env') marks.push(Decoration.replace({ widget: new Label(`${k.end ? '▴' : '▾'} ${k.name}`, 'nt-tx-env') }).range(a, b))
+        else if (k.kind === 'env') marks.push(Decoration.replace({ widget: new Label(k.name, 'nt-tx-env', k.end ? 'caret-up' : 'caret-down') }).range(a, b))
         else if (k.kind === 'item') marks.push(Decoration.replace({ widget: new Label('• ', 'nt-tx-item') }).range(a, b))
       }
       if (line.to >= to || line.number >= state.doc.lines) break

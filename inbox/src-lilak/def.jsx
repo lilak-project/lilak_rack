@@ -8,6 +8,7 @@
 import './strings.js'
 import { tr } from 'lilak-ui/i18n.jsx'
 import { InboxActions, MailField, MakesField, MatchName } from './inbox.jsx'
+import { Ico } from 'racklist/iconbutton.jsx'
 
 // The kinds an activity is stored with (Korean in the data) — as activities/src-lilak/def.js GROUPS has them.
 const KINDS = ['학회', '워크샵', '학술미팅', '연구출장', '미팅', '세미나', '강연', '교육', '발표', '실험', '보고서', '제안서', 'PAC', '기타', '행사', '휴일']
@@ -16,8 +17,9 @@ const isNote = (r) => r.target === 'note'
 const isJob = (r) => r.target === 'job'
 const fromMail = () => true                       // the mail's own facts: shown, not edited
 const isDel = (r) => r.target === 'note_delete' || r.target === 'record_delete' || r.target === 'file_delete'
+const isBuy = (r) => r.target === 'purchase'
 const isTags = (r) => r.target === 'tags'
-const what = (r) => (isTags(r) ? r.title || tr('ib_tags_n', (r.items || []).length) : isNote(r) || isDel(r) ? r.title : r.name) || ''
+const what = (r) => (isTags(r) ? r.title || tr('ib_tags_n', (r.items || []).length) : isNote(r) || isDel(r) || isBuy(r) ? r.title : r.name) || ''
 
 export default {
   name: 'inbox', title: tr('ib_title'), unit: tr('ib_unit'), key: 'ib',
@@ -32,9 +34,9 @@ export default {
     fields: [
       { k: 'target', label: tr('ib_kind'), type: 'select', col: 56, disabled: fromMail,
         options: [['activity', tr('ib_activity')], ['note', tr('ib_note')], ['job', tr('ib_job')],
-          ['note_delete', tr('ib_note_delete')], ['record_delete', tr('ib_record_delete')], ['file_delete', tr('ib_file_delete')], ['tags', tr('ib_tags')]] },
+          ['note_delete', tr('ib_note_delete')], ['record_delete', tr('ib_record_delete')], ['file_delete', tr('ib_file_delete')], ['tags', tr('ib_tags')], ['purchase', tr('ib_purchase')]] },
       { k: 'what', label: tr('ib_title_col'), col: 280, get: what,
-        cell: (r) => <>{r.attachments?.length ? '📎 ' : ''}{what(r) || (r.match?.id ? <MatchName r={r} /> : '·')}</> },
+        cell: (r) => <>{r.attachments?.length ? <><Ico name="attach" />{' '}</> : null}{what(r) || (r.match?.id ? <MatchName r={r} /> : '·')}</> },
       { k: 'status', label: tr('ib_status'), type: 'select', col: 80, disabled: fromMail, sort: (v) => (v === 'waiting' ? 0 : 1),
         options: [['waiting', tr('ib_waiting_s')], ['approved', tr('ib_approved_s')], ['checked', tr('ib_checked_s')], ['discarded', tr('ib_discarded_s')]] },
       // new, or about a record that exists (`match`): update it, or seen — nothing new
@@ -80,7 +82,7 @@ export default {
       // where it goes — a project of project_manager's, whose tags it then wears — and what it will be
       { k: 'project', label: tr('ib_project'), type: 'ref', to: { svc: 'project_manager', item: 'projects', label: 'name' },
         col: 120, hint: tr('ib_project_hint') },
-      { k: 'makes', label: tr('ib_makes'), type: 'text', when: (r) => r.status === 'waiting' && r.mode !== 'checked', edit: (p) => <MakesField {...p} /> },
+      { k: 'makes', label: tr('ib_makes'), type: 'text', store: false, when: (r) => r.status === 'waiting' && r.mode !== 'checked', edit: (p) => <MakesField {...p} /> },
       // What this should have been, in the owner's words: the mail task learns from it.
       { k: 'feedback', label: tr('ib_feedback'), type: 'longtext', hint: tr('ib_feedback_hint') },
     ],

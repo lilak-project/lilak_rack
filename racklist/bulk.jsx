@@ -6,6 +6,7 @@ import { typeOf } from './types.jsx'
 import { ctxFor, labelOf, linkKey, isRef } from './schema.js'
 import { dropItems } from './editor.jsx'
 import { tr } from 'lilak-ui/i18n.jsx'
+import { RackX } from './iconbutton.jsx'
 
 /**
  * Editing several items at once — the ones picked in the table.
@@ -119,7 +120,11 @@ export function RackBulkEditor({ def, doc, ids, ctx = {}, onSave, onCancel, canD
       <div className="rl-rec">
         <RackField label={tr("rk_targets")}>
           <div className="rl-rows">
-            <span className="rl-hint">{recs.length}{def.unit}</span>
+            <div className="rl-rrow">
+              <span className="rl-hint">{recs.length}{def.unit}</span>
+              {ctx.openItem && <button type="button" className="rl-btn" title={tr("rk_open_each_hint")}
+                onClick={() => recs.forEach((r) => ctx.openItem(r[idk]))}>{tr("rk_open_all")}</button>}
+            </div>
             <div className="rl-rrow" style={{ flexWrap: 'wrap' }}>
               {recs.slice(0, 20).map((r) => (
                 <button key={r[idk]} type="button" className="rl-tag rl-lnk" onClick={() => ctx.openItem?.(r[idk])}>
@@ -140,8 +145,8 @@ export function RackBulkEditor({ def, doc, ids, ctx = {}, onSave, onCancel, canD
                 <div className="rl-rrow">
                   <T.Edit value={valueOfF(f)} onChange={(v) => set(f, v)} field={b.mixed && !touched.has(f.k) ? { ...f, required: false } : f} ctx={c} rec={{}} patch={() => {}} bulk />
                   {touched.has(f.k) && (
-                    <button type="button" className="rl-x" title={tr("rk_leave_field")}
-                      onClick={() => setTouched((s) => { const n = new Set(s); n.delete(f.k); return n })}>↺</button>
+                    <RackX undo title={tr("rk_leave_field")}
+                      onClick={() => setTouched((s) => { const n = new Set(s); n.delete(f.k); return n })} />
                   )}
                 </div>
                 {!many(f) && b.mixed && !touched.has(f.k) && <span className="rl-hint">{tr("rk_mixed_set_all")}</span>}
@@ -154,10 +159,8 @@ export function RackBulkEditor({ def, doc, ids, ctx = {}, onSave, onCancel, canD
                       return (
                         <span key={k} className="rl-tag" style={off ? { opacity: 0.45, textDecoration: 'line-through' } : null}>
                           {T.text([x], c) || k} <span className="rl-hint">{n}/{recs.length}</span>
-                          <button type="button" className="rl-x" title={off ? tr("rk_undo") : tr("rk_take_off_from", n, def.unit)}
-                            onClick={() => setDrop((s) => ({ ...s, [f.k]: off ? (s[f.k] || []).filter((y) => y !== k) : [...(s[f.k] || []), k] }))}>
-                            {off ? '↺' : '×'}
-                          </button>
+                          <RackX undo={off} title={off ? tr("rk_undo") : tr("rk_take_off_from", n, def.unit)}
+                            onClick={() => setDrop((s) => ({ ...s, [f.k]: off ? (s[f.k] || []).filter((y) => y !== k) : [...(s[f.k] || []), k] }))} />
                         </span>
                       )
                     })}

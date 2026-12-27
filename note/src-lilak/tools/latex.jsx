@@ -1,6 +1,6 @@
 import '../strings.js'
-import { useState } from 'react'
-import { RackField } from 'racklist'
+import { RackField, IconButton, BoxActs, BoxGap, BoxNote, BoxSec } from 'racklist'
+import { TableSec } from './format.jsx'
 import { comments } from '../comments.js'
 import { press } from 'racklist'
 import { tr } from 'lilak-ui/i18n.jsx'
@@ -56,125 +56,73 @@ const EQUATION = ['\\begin{equation}', '  ', '  \\label{eq:}', '\\end{equation}'
 const ALIGN = ['\\begin{align}', '   &=  \\\\', '   &= ', '\\end{align}', ''].join('\n')
 
 function Body({ note, edit, go, fold, tex }) {
-  const [x, setX] = useState(3)
-  const [y, setY] = useState(2)
   const wrap = (before, after = '}') => () => edit.wrap(before, after)
-  const cmd = (name, face) => (
-    <button key={name} type="button" className="rl-btn" title={`\\${name}{…}`} {...press(wrap(`\\${name}{`))}>{face}</button>
-  )
-  return (
-    <div className="rl-rec nt-fmt">
-      {/* Typeset it, and read what came out. */}
-      <RackField label={tr("nt_tab_compile")}>
-        <button type="button" className="rl-btn nt-go" disabled={tex.busy || tex.asPdf}
-          title={tex.asPdf ? tr("nt_tex_fresh") : undefined} {...press(tex.compile)}>
-          {tex.busy ? tr("nt_tex_running") : tr("nt_tex_compile")}</button>
-        {/* Two ways to read the PDF: a tab of this app's own beside the text,
-            or a browser tab with the whole PDF viewer in it. */}
-        {tex.pdfAt ? (<>
-          {/* Solo — one note inside another service — has no tab strip of
-              its own to open one in. */}
-          {tex.rtab ? <button type="button" className="rl-btn" title={tr("nt_tex_rtab_hint")}
-            {...press(tex.rtab)}>{tr("nt_tex_rtab")}</button> : null}
-          <button type="button" className="rl-btn" title={tr("nt_tex_btab_hint")}
-            {...press(tex.btab)}>{tr("nt_tex_btab")}</button>
-        </>) : <span className="rl-hint">{tr("nt_tex_nopdf")}</span>}
-      </RackField>
-      {/* When it last came out, and whether that is still this text. */}
-      {tex.pdfAt ? (
-        <RackField label={tr("nt_tex_made")}>
-          <span className="rl-hint">{tex.madeAt}</span>
-          {tex.asPdf ? null : <span className="rl-hint nt-ref-no">{tr("nt_tex_stale")}</span>}
+  const word = (name, title, go2) => <button key={name} type="button" className="rl-btn" title={title} {...press(go2)}>{name}</button>
+  const cmd = (name) => word(name, `\\${name}{…}`, wrap(`\\${name}{`))
+  const n = comments(note.body).length
+  return (<>
+    {/* Typeset it, and read what came out: a tab of this app's own beside the text (solo — one
+        note inside another service — has no strip to open one in), or a browser tab. */}
+    <BoxActs note={tex.pdfAt ? tex.madeAt : tr("nt_tex_nopdf")}>
+      <button type="button" className="rl-btn nt-go" disabled={tex.busy || tex.asPdf}
+        title={tex.asPdf ? tr("nt_tex_fresh") : undefined} {...press(tex.compile)}>
+        {tex.busy ? tr("nt_tex_running") : tr("nt_tex_compile")}</button>
+      {tex.pdfAt && tex.rtab ? <IconButton icon="square-half" title={tr("nt_tex_rtab_hint")} {...press(tex.rtab)} /> : null}
+      {tex.pdfAt ? <IconButton icon="arrow-square-out" title={tr("nt_tex_btab_hint")} {...press(tex.btab)} /> : null}
+    </BoxActs>
+    {/* Whether what came out is still this text, and what stopped it. */}
+    {tex.pdfAt && !tex.asPdf ? <BoxNote>{tr("nt_tex_stale")}</BoxNote> : null}
+    {tex.errs?.map((e, i) => (
+      <BoxNote key={i} bad>
+        {e.line ? <button type="button" className="rl-btn" title={tr("nt_pin_go", e.line)} {...press(() => go(e.line))}>{e.line}</button> : null}
+        <span className="rl-mono">{e.text}</span>
+      </BoxNote>
+    ))}
+
+    {/* Round what is selected; pressed again, off it comes (wrapSel). */}
+    <BoxActs>
+      <IconButton icon="text-b" title={`${tr("nt_fmt_bold")} \\textbf{…}`} {...press(wrap('\\textbf{'))} />
+      <IconButton icon="text-italic" title={`${tr("nt_fmt_italic")} \\textit{…}`} {...press(wrap('\\textit{'))} />
+      <IconButton icon="text-underline" title={`${tr("nt_ltx_under")} \\underline{…}`} {...press(wrap('\\underline{'))} />
+      <IconButton icon="code" title={`${tr("nt_fmt_code")} \\texttt{…}`} {...press(wrap('\\texttt{'))} />
+      <BoxGap />
+      {['section', 'subsection', 'subsubsection'].map((c, i) => (
+        <IconButton key={c} icon={`text-h-${['one', 'two', 'three'][i]}`} title={`\\${c}{…} — ${tr("nt_fmt_again")}`}
+          {...press(() => edit.lines((t) => heading(t, c)))} />
+      ))}
+    </BoxActs>
+    {/* Over the lines the selection touches. */}
+    <BoxActs>
+      <IconButton icon="list-bullets" title={`${tr("nt_fmt_list")} itemize`} {...press(() => edit.swap((s) => listOf('itemize', s)))} />
+      <IconButton icon="list-numbers" title={`${tr("nt_fmt_num")} enumerate`} {...press(() => edit.swap((s) => listOf('enumerate', s)))} />
+      <IconButton icon="quotes" title={`${tr("nt_fmt_quote")} quote`} {...press(() => edit.swap((s) => inEnv('quote', s)))} />
+      <IconButton icon="text-align-center" title={`${tr("nt_ltx_center")} center`} {...press(() => edit.swap((s) => inEnv('center', s)))} />
+      <BoxGap />
+      <IconButton icon="percent" title={tr("nt_ltx_comment_hint")} {...press(() => edit.lines(commented))} />
+      <IconButton icon={fold.on ? 'eye-slash' : 'eye'} className={fold.on ? 'on' : ''} aria-pressed={fold.on}
+        title={`${tr("nt_cmt_fold")} (${tr("nt_cmt_n", n)}) — ${tr("nt_cmt_hint")}`} {...press(() => fold.set(!fold.on))} />
+    </BoxActs>
+
+    {/* What is written by its own name. What points at what: the keys themselves are in 목차
+        (labels) and 참고문헌 (cite keys); these write the command round a name. */}
+    <BoxSec id="note-ltx" label={tr("nt_sec_cmds")}>
+      <div className="rl-rec">
+        <RackField label={tr("nt_fmt_text")}>{cmd('emph')}{cmd('footnote')}{cmd('url')}</RackField>
+        <RackField label={tr("nt_ltx_math")}>
+          {word('$x$', '$…$', wrap('$', '$'))}
+          {word('\\[ \\]', '\\[ … \\]', wrap('\\[\n  ', '\n\\]'))}
+          {word('equation', 'equation', () => edit.put(EQUATION))}
+          {word('align', 'align', () => edit.put(ALIGN))}
         </RackField>
-      ) : null}
-      {tex.errs?.length ? (
-        <RackField label={tr("nt_tex_stopped")}>
-          <div className="nt-texerr">
-            {tex.errs.map((e, i) => (
-              <div key={i}>{e.line ? (
-                <button type="button" className="rl-btn nt-pin-go" title={tr("nt_pin_go", e.line)}
-                  {...press(() => go(e.line))}>{e.line}</button>
-              ) : null}{e.text}</div>
-            ))}
-          </div>
+        <RackField label={tr("nt_ltx_refs")}>{['label', 'ref', 'eqref', 'cite'].map(cmd)}</RackField>
+        <RackField label={tr("nt_ltx_figure")}>
+          {word('figure', tr("nt_ltx_figure_hint"), () => edit.put(FIGURE))}
+          {word('includegraphics', '\\includegraphics[width=…]{…}', wrap('\\includegraphics[width=0.8\\linewidth]{'))}
         </RackField>
-      ) : null}
-      <RackField label={tr("nt_tool_comments")}>
-        <button type="button" className={`rl-btn${fold.on ? ' on' : ''}`} aria-pressed={fold.on}
-          title={tr("nt_cmt_hint")} {...press(() => fold.set(!fold.on))}>{tr("nt_cmt_fold")}</button>
-        <button type="button" className="rl-btn" title={tr("nt_ltx_comment_hint")}
-          {...press(() => edit.lines(commented))}>%</button>
-        <span className="rl-hint">{tr("nt_cmt_n", comments(note.body).length)}</span>
-      </RackField>
-
-      {/* Round what is selected; pressed again, off it comes (wrapSel). */}
-      <RackField label={tr("nt_fmt_text")}>
-        {cmd('textbf', <b>{tr("nt_fmt_bold")}</b>)}
-        {cmd('textit', <i>{tr("nt_fmt_italic")}</i>)}
-        {cmd('emph', <em>emph</em>)}
-        {cmd('underline', <u>{tr("nt_ltx_under")}</u>)}
-        {cmd('texttt', <code className="nt-code">{tr("nt_fmt_code")}</code>)}
-        {cmd('footnote', tr("nt_ltx_footnote"))}
-      </RackField>
-
-      <RackField label={tr("nt_ltx_math")}>
-        <button type="button" className="rl-btn" title="$…$" {...press(wrap('$', '$'))}>$x$</button>
-        <button type="button" className="rl-btn" title="\[ … \]" {...press(wrap('\\[\n  ', '\n\\]'))}>\[ \]</button>
-        <button type="button" className="rl-btn" title="equation" {...press(() => edit.put(EQUATION))}>equation</button>
-        <button type="button" className="rl-btn" title="align" {...press(() => edit.put(ALIGN))}>align</button>
-      </RackField>
-
-      {/* Over the lines the selection touches, on and off. */}
-      <RackField label={tr("nt_fmt_head")}>
-        {['section', 'subsection', 'subsubsection'].map((c, i) => (
-          <button key={c} type="button" className="rl-btn" title={`\\${c}{…}`}
-            {...press(() => edit.lines((t) => heading(t, c)))}>{'§'.repeat(i + 1)}</button>
-        ))}
-        <span className="rl-hint">{tr("nt_fmt_again")}</span>
-      </RackField>
-
-      <RackField label={tr("nt_fmt_lines")}>
-        <button type="button" className="rl-btn" title="itemize" {...press(() => edit.swap((s) => listOf('itemize', s)))}>
-          <span className="nt-fmt-as">•</span>{tr("nt_fmt_list")}</button>
-        <button type="button" className="rl-btn" title="enumerate" {...press(() => edit.swap((s) => listOf('enumerate', s)))}>
-          <span className="nt-fmt-as">1.</span>{tr("nt_fmt_num")}</button>
-        <button type="button" className="rl-btn" title="quote" {...press(() => edit.swap((s) => inEnv('quote', s)))}>
-          <span className="nt-fmt-q">{tr("nt_fmt_quote")}</span></button>
-        <button type="button" className="rl-btn" title="center" {...press(() => edit.swap((s) => inEnv('center', s)))}>{tr("nt_ltx_center")}</button>
-      </RackField>
-
-      {/* What points at what. The keys themselves are in 목차 (labels) and
-          참고문헌 (cite keys); these write the command round a name. */}
-      <RackField label={tr("nt_ltx_refs")}>
-        <button type="button" className="rl-btn" title="\label{…}" {...press(wrap('\\label{'))}>label</button>
-        <button type="button" className="rl-btn" title="\ref{…}" {...press(wrap('\\ref{'))}>ref</button>
-        <button type="button" className="rl-btn" title="\eqref{…}" {...press(wrap('\\eqref{'))}>eqref</button>
-        <button type="button" className="rl-btn" title="\cite{…}" {...press(wrap('\\cite{'))}>cite</button>
-        <button type="button" className="rl-btn" title="\url{…}" {...press(wrap('\\url{'))}>url</button>
-      </RackField>
-
-      <RackField label={tr("nt_ltx_figure")}>
-        <button type="button" className="rl-btn" title={tr("nt_ltx_figure_hint")} {...press(() => edit.put(FIGURE))}>figure</button>
-        <button type="button" className="rl-btn" title="\includegraphics[width=…]{…}"
-          {...press(wrap('\\includegraphics[width=0.8\\linewidth]{'))}>includegraphics</button>
-      </RackField>
-
-      {/* Say how many across and how many down, then make it. */}
-      <RackField label={tr("nt_fmt_table")}>
-        <form className="nt-tbl" onSubmit={(e) => { e.preventDefault(); edit.put(tabular(x, y)) }}>
-          <label className="rl-hint">x
-            <input className="rl-in nt-num" type="number" min="1" max="12" value={x}
-              onChange={(e) => setX(Math.max(1, Math.min(12, Number(e.target.value) || 1)))} />
-          </label>
-          <label className="rl-hint">y
-            <input className="rl-in nt-num" type="number" min="1" max="40" value={y}
-              onChange={(e) => setY(Math.max(1, Math.min(40, Number(e.target.value) || 1)))} />
-          </label>
-          <button type="submit" className="rl-btn" title={tr("nt_fmt_table_hint", x, y)}>{tr("nt_fmt_make")}</button>
-        </form>
-      </RackField>
-    </div>
-  )
+      </div>
+    </BoxSec>
+    <TableSec make={(x, y) => edit.put(tabular(x, y))} />
+  </>)
 }
 
 export default {

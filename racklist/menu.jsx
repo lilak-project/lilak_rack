@@ -2,6 +2,7 @@ import './strings.js'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { tr } from 'lilak-ui/i18n.jsx'
 import KitIcon from 'lilak-ui/icons.jsx'
+import { IC, IC_ROW } from './iconsize.js'
 
 /**
  * The menu at the left of the title bar — 메뉴 ▸. Pressed, a column slides in
@@ -10,7 +11,7 @@ import KitIcon from 'lilak-ui/icons.jsx'
  * stands in it, one section per kind of thing (<MenuRow title>).
  *
  *   const m = useRackMenu()
- *   <RackBar open={m.open} menu={<RackMenu m={m} label="메뉴" count={picked} />} … />
+ *   <RackBar open={m.open} menu={<RackMenu m={m} label="메뉴" />} … />
  *   <RackRail open={m.open}><MenuRow title="만들기">…</MenuRow></RackRail>
  *
  * It stays open, through a press in it and a change of tab: the page moves when
@@ -53,7 +54,7 @@ export function MenuRow({ title, icon, extra = false, children }) {
     <div className={`rl-menu-row${extra ? ' rl-menu-extra' : ''}${open ? '' : ' shut'}`}>
       {title && (groups
         ? <button type="button" data-keep data-group={title} className="rl-menu-t rl-menu-head" aria-expanded={open} onClick={() => groups.toggle(title)}>
-            {icon && <KitIcon name={icon} size={15} className="rl-menu-i" />}<span>{title}</span><KitIcon name="caret-down" size={14} className="rl-menu-caret" />
+            {icon && <KitIcon name={icon} size={IC_ROW} className="rl-menu-i" />}<span>{title}</span><KitIcon name="caret-down" size={IC_ROW} className="rl-menu-caret" />
           </button>
         : <b className="rl-menu-t">{title}</b>)}
       {/* What slides (rack.css): shut, its buttons are out of sight and of Tab's way. */}
@@ -88,7 +89,7 @@ export function RackRail({ open, groups, children }) {
       <div className="rl-rail-in rl-menu" ref={box}>
         {groups && (
           <button type="button" data-keep className="rl-menu-all" onClick={() => groups.set(allOpen ? heads() : [])}>
-            <span>{tr(allOpen ? 'rk_menu_close_all' : 'rk_menu_open_all')}</span><KitIcon name={allOpen ? 'caret-up' : 'caret-down'} size={14} className="rl-menu-caret" /></button>)}
+            <span>{tr(allOpen ? 'rk_menu_close_all' : 'rk_menu_open_all')}</span><KitIcon name={allOpen ? 'caret-up' : 'caret-down'} size={IC_ROW} className="rl-menu-caret" /></button>)}
         <Groups.Provider value={groups}>{children}</Groups.Provider>
       </div>
     </aside>
@@ -96,11 +97,11 @@ export function RackRail({ open, groups, children }) {
 }
 
 /** `label`: what the button says ("메뉴"); the button is as wide as that.
- *  `count`: a number on it (what is picked). `lit`: something tucked in it
+ *  `lit`: something tucked in it
  *  is on (a filter). `onToggle` stands in for the button's own (another page's
  *  menu opened from here). `bare`: no button, only the strip with `children`.
  *  `beside`: what stands right of the button. `off`: the tab has no use for it. */
-export function RackMenu({ m, label = '⋯', count = 0, lit = false, bare = false, off = false, onToggle, beside = null, children }) {
+export function RackMenu({ m, label = '⋯', lit = false, bare = false, off = false, onToggle, beside = null, children }) {
   const box = m.open && (
     <div className="rl-menu" onClick={(e) => { if (e.target.closest('button') && !e.target.closest('[data-keep]')) m.setOpen(false) }}>
       {children}
@@ -111,10 +112,9 @@ export function RackMenu({ m, label = '⋯', count = 0, lit = false, bare = fals
     <>
       <button type="button" className={`rl-btn rl-more${m.open ? ' on' : ''}${lit ? ' rl-lit' : ''}`}
         title={tr("rk_more_hint")} aria-expanded={m.open} disabled={off} onClick={onToggle || (() => m.setOpen((o) => !o))}>
-        <KitIcon name="menu" size={16} className="rl-more-i" />
+        <KitIcon name="menu" size={IC} className="rl-more-i" />
         <span className="rl-more-l">{label}</span>
-        {count > 0 && <span className="rl-more-n">{count}</span>}
-        <KitIcon name={m.open ? 'caret-left' : 'caret-right'} size={14} className="rl-more-c" /></button>
+        <KitIcon name={m.open ? 'caret-left' : 'caret-right'} size={IC_ROW} className="rl-more-c" /></button>
       {beside}
     </>
   )

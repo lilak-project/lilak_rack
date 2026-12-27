@@ -1,6 +1,6 @@
 import './strings.js'
 import { tr } from 'lilak-ui/i18n.jsx'
-import { RackField, isManager } from 'racklist'
+import { RackField, RackSwitch, SettingCard, isManager } from 'racklist'
 
 /**
  * What a manager decides for everyone else, kept in the document's `settings`
@@ -31,31 +31,24 @@ export function InventorySettings({ api }) {
   const set = settingsOf(doc)
   const put = (patch, said) => api.commit({ settings: { ...set, ...patch } }, said)
   const label = (k) => def.item.fields.find((f) => f.k === k)?.label || k
-  const Toggle = ({ value, onFlip }) => (
-    <button type="button" className={`rl-btn${value ? ' on' : ''}`} aria-pressed={value} onClick={onFlip}>{value ? 'ON' : 'OFF'}</button>
-  )
   return (
-    <div className="rl-rec">
-      {SWITCHES.map(([k, key]) => (
-        <RackField key={k} label={tr(key)}>
-          <Toggle value={set[k] !== false} onFlip={() => put({ [k]: set[k] === false }, tr(key))} />
-          <span className="rl-hint">{tr(`${key}_hint`)}</span>
-        </RackField>
-      ))}
-      <RackField label={tr("as_set_fields")}>
-        <div className="rl-rows">
-          <span className="rl-hint">{tr("as_set_fields_hint")}</span>
-          {HIDEABLE.map((k) => {
-            const v = set.fieldVis?.[k] !== false
-            return (
-              <div key={k} className="rl-rrow">
-                <Toggle value={v} onFlip={() => put({ fieldVis: { ...(set.fieldVis || {}), [k]: !v } }, label(k))} />
-                <span>{label(k)}</span>
-              </div>
-            )
-          })}
-        </div>
-      </RackField>
-    </div>
+    <>
+      <SettingCard icon="users" title={tr("as_set_others")}>
+        {SWITCHES.map(([k, key]) => (
+          <RackField key={k} label={tr(key)}>
+            <RackSwitch label={tr(key)} value={set[k] !== false} onChange={(v) => put({ [k]: v }, tr(key))} />
+            <span className="rl-hint">{tr(`${key}_hint`)}</span>
+          </RackField>
+        ))}
+      </SettingCard>
+      <SettingCard icon="eye" title={tr("as_set_fields")} said={tr("as_set_fields_hint")}>
+        {HIDEABLE.map((k) => (
+          <RackField key={k} label={label(k)}>
+            <RackSwitch label={label(k)} value={set.fieldVis?.[k] !== false}
+              onChange={(v) => put({ fieldVis: { ...(set.fieldVis || {}), [k]: v } }, label(k))} />
+          </RackField>
+        ))}
+      </SettingCard>
+    </>
   )
 }

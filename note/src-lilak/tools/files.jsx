@@ -1,11 +1,12 @@
 import '../strings.js'
 import { useState } from 'react'
-import { Copy } from '@phosphor-icons/react'
 import { fileSrc, kb } from '../api.js'
-import { press } from 'racklist'
+import { press, IconButton, BoxActs, BoxGap, BoxNote, BoxSec } from 'racklist'
+import { OpenFolder } from './common.jsx'
 import { dropped } from '../liveedit.js'
 import { EMBED_RE, embedSpec, figureList, isImage } from '../marks.js'
 import { tr } from 'lilak-ui/i18n.jsx'
+import { Ico } from 'racklist/iconbutton.jsx'
 
 /** 그림·파일 — what is in the note's folder, and what the note says about it.
  *
@@ -84,15 +85,14 @@ const Row = ({ x, src, put, copy, fig, go }) => (
     {isImage(x.name)
       ? <img className="nt-thumb" src={src} alt="" loading="lazy" />
       : <span className="nt-thumb nt-thumb-no" aria-hidden="true" />}
-    <a className="rl-mono nt-fname" href={src} target="_blank" rel="noreferrer">{x.name}</a>
-    <span className="rl-hint">{kb(x.bytes)}</span>
-    <button type="button" className="rl-btn" title={tr("nt_file_put")} {...press(put)}>{tr("nt_file_put_do")}</button>
-    <button type="button" className="rl-btn nt-icon-btn" title={tr("nt_file_copy_hint")} aria-label={tr("nt_file_copy")} {...press(copy)}>
-      <Copy size={14} weight="bold" aria-hidden="true" /></button>
+    <a className="rl-tgo" title={x.name} href={src} target="_blank" rel="noreferrer">{x.name}</a>
+    <span className="rl-tnum">{kb(x.bytes)}</span>
+    <IconButton icon="plus" title={tr("nt_file_put")} {...press(put)} />
+    <IconButton icon="copy" title={tr("nt_file_copy_hint")} {...press(copy)} />
   </li>
 )
 
-function Body({ note, edit, files, seeFiles, say, go, tex }) {
+function Body({ note, edit, files, seeFiles, say, go, tex, where, ask }) {
   const gone = missingFiles(note.body, files, note.tex)
   // Gathered or listed, and how big. A folder of figures is looked at, not
   // read — but the list is what tells you a `.sty` is there, so it is a switch
@@ -132,21 +132,27 @@ function Body({ note, edit, files, seeFiles, say, go, tex }) {
     const text = dropped(x.name, note.tex).trim()
     toClipboard(text).then((ok) => say(ok ? tr("nt_file_copied", text) : tr("nt_file_copy_no")))
   }
+  const list = (some) => (
+    <ul className="rl-tlist">
+      {some.map((x) => <Row key={x.name} x={x} src={src(x)} put={put(x)} copy={copy(x)} fig={figs.get(x.name)} go={go} />)}
+    </ul>
+  )
   return (<>
-    <div className="nt-mrow">
+    <BoxActs>
       {/* Two ways of looking at the same folder, as two buttons: a switch that
           was one button said what it would do next, never which one you were
           in. The list is what tells you a `.sty` is there; the pictures are
           what you look at. */}
-      <button type="button" className={`rl-btn${gathered ? '' : ' on'}`} aria-pressed={!gathered}
-        title={tr("nt_files_list_hint")} {...press(() => setGathered(false))}>{tr("nt_files_list")}</button>
-      <button type="button" className={`rl-btn${gathered ? ' on' : ''}`} aria-pressed={gathered}
-        title={tr("nt_files_gather_hint")} {...press(() => setGathered(true))}>{tr("nt_files_gather")}</button>
+      <IconButton icon="images" className={gathered ? 'on' : ''} aria-pressed={gathered}
+        title={`${tr("nt_files_gather")} — ${tr("nt_files_gather_hint")}`} {...press(() => setGathered(true))} />
+      <IconButton icon="rows" className={gathered ? '' : 'on'} aria-pressed={!gathered}
+        title={`${tr("nt_files_list")} — ${tr("nt_files_list_hint")}`} {...press(() => setGathered(false))} />
       {gathered ? (<>
-        <button type="button" className="rl-btn" disabled={!z} title={tr("nt_files_smaller")}
-          {...press(() => setZ((n) => Math.max(0, n - 1)))}>−</button>
-        <button type="button" className="rl-btn" disabled={z >= GAL.length - 1} title={tr("nt_files_bigger")}
-          {...press(() => setZ((n) => Math.min(GAL.length - 1, n + 1)))}>+</button>
+        <BoxGap />
+        <button type="button" className="rl-btn rl-key" disabled={!z} title={tr("nt_files_smaller")}
+          {...press(() => setZ((n) => Math.max(0, n - 1)))}><Ico name="minus" /></button>
+        <button type="button" className="rl-btn rl-key" disabled={z >= GAL.length - 1} title={tr("nt_files_bigger")}
+          {...press(() => setZ((n) => Math.min(GAL.length - 1, n + 1)))}><Ico name="plus" /></button>
       </>) : null}
       {/* A file input wearing the bar's button. Only on an empty tex note —
           see `empty` — so it is gone by the time there is a manuscript to
@@ -155,55 +161,43 @@ function Body({ note, edit, files, seeFiles, say, go, tex }) {
         <input type="file" accept=".zip,application/zip" hidden disabled={tex.busy}
           onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) tex.importZip(file) }} />
       </label> : null}
-      <span className="rl-hint">{tr("nt_files_drop")}</span>
-      <span className="rl-sp" />
-      <button type="button" className="rl-btn" {...press(seeFiles)}>{tr("nt_files_again")}</button>
-    </div>
+      <span className="rl-tnote">{tr("nt_files_drop")}</span>
+      <OpenFolder {...{ note, where, ask, say }} />
+      <IconButton icon="arrow-clockwise" title={tr("nt_files_again")} {...press(seeFiles)} />
+    </BoxActs>
     {tex?.imp ? (
-      <div className="nt-mnote">
+      <BoxNote>
         <span>{tr("nt_zip_in", tex.imp.main, tex.imp.files?.length || 0, tex.imp.bib_keys?.length || 0)}</span>
         {tex.refKey ? null : <span className="rl-hint">{tr("nt_zip_cite")}</span>}
-        <button type="button" className="rl-btn" {...press(() => tex.setImp(null))}>×</button>
-      </div>
+        <IconButton icon="close" title={tr("nt_close")} {...press(() => tex.setImp(null))} />
+      </BoxNote>
     ) : null}
     {/* What the note points at and the folder does not hold. */}
-    {gone.length ? (
-      <div className="nt-texerr">{tr("nt_files_gone", gone.length)} <b>{gone.join(', ')}</b></div>
-    ) : null}
-    {files === false ? <p className="rl-hint nt-empty nt-ref-no">{tr("nt_files_failed")}</p>
-      : files === null ? <p className="rl-hint nt-empty">{tr("nt_loading")}</p>
+    {gone.length ? <BoxNote bad>{tr("nt_files_gone", gone.length)} <b>{gone.join(', ')}</b></BoxNote> : null}
+    {files === false ? <BoxNote bad>{tr("nt_files_failed")}</BoxNote>
+      : files === null ? <p className="rl-tempty">{tr("nt_loading")}</p>
       : !mine.length ? (
-        <p className="rl-hint nt-empty">{note.tex ? tr("nt_files_none") : tr("nt_files_nomine", all.length)}</p>
-      ) : gathered ? (
-        /* The pictures as pictures. Pressing one puts it in the note. */
-        !pics.length ? <p className="rl-hint nt-empty">{tr("nt_files_nopic")}</p> : (
-          <div className="nt-gal" style={{ '--gal-w': step[0], '--gal-h': step[1] }}>
-            {pics.map((x) => (
-              <span key={x.name} className="nt-gal-cell">
-                <button type="button" title={`${x.name} · ${kb(x.bytes)}`} {...press(put(x))}>
-                  <img src={src(x)} alt="" loading="lazy" />
-                  <span className="rl-mono">{x.name.split('/').pop()}</span>
-                </button>
-                <FigNo fig={figs.get(x.name)} go={go} />
-              </span>
-            ))}
-          </div>
-        )
+        <p className="rl-tempty">{note.tex ? tr("nt_files_none") : tr("nt_files_nomine", all.length)}</p>
       ) : (<>
         {/* Pictures and the rest are different things to a document: one is
-            what it shows, the other is what it is made with. */}
-        {pics.length ? (<>
-          <p className="rl-hint nt-files-head">{tr("nt_files_pics", pics.length)}</p>
-          <ul className="nt-files">
-            {pics.map((x) => <Row key={x.name} x={x} src={src(x)} put={put(x)} copy={copy(x)} fig={figs.get(x.name)} go={go} />)}
-          </ul>
-        </>) : null}
-        {rest.length ? (<>
-          <p className="rl-hint nt-files-head">{tr("nt_files_rest", rest.length)}</p>
-          <ul className="nt-files">
-            {rest.map((x) => <Row key={x.name} x={x} src={src(x)} put={put(x)} copy={copy(x)} />)}
-          </ul>
-        </>) : null}
+            what it shows, the other is what it is made with. Gathered, the
+            pictures are pictures, and pressing one puts it in the note. */}
+        <BoxSec id="note-pics" label={tr("nt_ltx_figure")} n={pics.length}>
+          {!pics.length ? <p className="rl-tempty">{tr("nt_files_nopic")}</p> : !gathered ? list(pics) : (
+            <div className="nt-gal" style={{ '--gal-w': step[0], '--gal-h': step[1] }}>
+              {pics.map((x) => (
+                <span key={x.name} className="nt-gal-cell">
+                  <button type="button" title={`${x.name} · ${kb(x.bytes)}`} {...press(put(x))}>
+                    <img src={src(x)} alt="" loading="lazy" />
+                    <span className="rl-mono">{x.name.split('/').pop()}</span>
+                  </button>
+                  <FigNo fig={figs.get(x.name)} go={go} />
+                </span>
+              ))}
+            </div>
+          )}
+        </BoxSec>
+        {rest.length ? <BoxSec id="note-files" label={tr("nt_files_others")} n={rest.length}>{list(rest)}</BoxSec> : null}
       </>)}
   </>)
 }

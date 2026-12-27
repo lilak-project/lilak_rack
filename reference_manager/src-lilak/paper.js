@@ -32,6 +32,8 @@ export const autName = (doc, a) => {
   const rec = autRec(doc, a)
   return (rec && (rec.fullName || rec.name)) || a?.name || ''
 }
+/** Every way a registered author is written: what tells whether they are me (racklist me.jsx). */
+export const spellings = (rec) => [rec.name, rec.fullName, rec.bibName, ...(rec.aliases || [])]
 /** The citation spelling, whatever the row shows. */
 export const autShort = (doc, a) => {
   const rec = autRec(doc, a)

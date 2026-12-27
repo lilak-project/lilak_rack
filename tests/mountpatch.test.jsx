@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+vi.mock('lilak-ui/icons.jsx', () => ({ default: () => null }))      // they bring the kit's own React copy
 import { act, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { defineRack } from '../racklist/schema.js'

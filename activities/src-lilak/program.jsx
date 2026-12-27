@@ -1,7 +1,7 @@
 import './strings.js'
 import { useEffect, useState } from 'react'
 import { tr } from 'lilak-ui/i18n.jsx'
-import { useZone } from 'racklist'
+import { useZone, meClass } from 'racklist'
 import './program.css'
 
 /**
@@ -85,7 +85,7 @@ function Program({ talks, ctx }) {
                 <button key={t.id} type="button" className={`aa-program-talk${onNow(t, now) ? ' now' : ''}${t.id === next ? ' next' : ''}`} onClick={() => ctx.openItem?.(t.id)}>
                   <span className="aa-program-time">{t.startTime || ''}</span>
                   <span>{t.name}</span>
-                  <span className="rl-hint">{who(t)}</span>
+                  <span className={`rl-hint${t.title ? '' : meClass(t.speaker)}`}>{who(t)}</span>
                 </button>
               ))}
             </div>

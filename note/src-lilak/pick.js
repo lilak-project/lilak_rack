@@ -4,6 +4,8 @@ import { Decoration, EditorView, GutterMarker, WidgetType, gutterLineClass } fro
 import { tr } from 'lilak-ui/i18n.jsx'
 import { paragraphs, sentences, unitAt } from './units.js'
 import { grow, reviewOf } from './tools/rounds.jsx'
+import { IC } from 'racklist/iconsize.js'
+import { icoHtml } from './icohtml.js'
 
 /** Picking text for a review, in the editor itself (issue #6).
  *
@@ -180,7 +182,12 @@ class Thread extends WidgetType {
     top.className = 'nt-rt-head'
     const title = document.createElement('b')
     title.textContent = tr('nt_rt_here', here.length)
-    top.append(title, btn('×', 'nt-rt-x', () => { view.dispatch({ effects: setThread.of(null) }); view.focus() }))
+    // rack's × (iconbutton.jsx RackX), in an editor widget's own DOM
+    const x = btn('', '', () => { view.dispatch({ effects: setThread.of(null) }); view.focus() })
+    x.className = 'rl-x'
+    x.title = tr('rk_close')
+    x.innerHTML = icoHtml('x', { size: IC, weight: 'regular' })
+    top.append(title, x)
     box.append(top)
     for (const r of here) {
       const row = document.createElement('div')

@@ -36,4 +36,4 @@ app = FastAPI(title="inventory")
 DOC.mount(app, project=PROJECT)
 
 # Must stay last: the catch-all would shadow /api/*.
-mount_spa(app, DIST, name="inventory")
+mount_spa(app, DIST, name="inventory", idle=True)

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { RackField } from './fields.jsx'
 import { authHeaders, PORTAL_PROJECT, PORTAL_SERVICE } from './portal.js'
 import { tr } from 'lilak-ui/i18n.jsx'
+import { IconButton } from './iconbutton.jsx'
 
 /** Which MCP connection reaches this project — the line a person hands an agent
  *  ("use lilak-jobboard, project note/notes-job"). The portal answers
@@ -37,7 +38,7 @@ export function McpRoute({ svc = PORTAL_SERVICE.name, proj = PORTAL_PROJECT, fie
     <div className="rl-mcp">
       <div className="rl-mcp-line">
         <input ref={box} className="rl-agentline" readOnly value={line} title={`${line}\n${got.url || ''}`} onFocus={(e) => e.target.select()} />
-        <button type="button" className="rl-btn rl-swap rl-copy" title={tr(done ? 'rk_copied' : 'rk_copy')} onClick={copy}>{done ? '✓' : tr('rk_copy')}</button>
+        <IconButton icon={done ? 'check' : 'copy'} className="rl-copy" title={tr(done ? 'rk_copied' : 'rk_copy')} onClick={copy} />
       </div>
       {rest.length > 0 && (
         <details className="rl-mcp-more">

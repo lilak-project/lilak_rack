@@ -14,12 +14,14 @@ import Select from 'lilak-ui/components/Select.jsx'
 import './strings.js'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  registerType, RackActions, RackField as Fld, fill as fillTpl, newId,
+  registerType, RackActions, RackField as Fld, fill as fillTpl, newId, IconButton, useMe, setMe,
 } from 'racklist'
 import { tr } from 'lilak-ui/i18n.jsx'
 import {
-  anyName, engName, citeShort, currentAffs, isCurrent, inGrp, TOKENS, PRESETS, nameIn, recOf, choices,
+  anyName, engName, citeShort, meOf, currentAffs, isCurrent, inGrp, TOKENS, PRESETS, nameIn, recOf, choices,
 } from './people.js'
+import { RackX, Ico } from 'racklist/iconbutton.jsx'
+import { PORTAL_PROJECT } from 'racklist/portal.js'
 
 const list = (v) => (Array.isArray(v) ? v : [])
 
@@ -48,7 +50,8 @@ function ListOut({ list, picked, doc, say, open, setOpen }) {
     // The order on screen IS the order: the table is already sorted the way
     // you asked — core and family name unless you clicked a column — and a
     // block that re-sorted it printed something you were not looking at.
-    const ordered = list
+    // a shared address (kind) signs nothing
+    const ordered = list.filter((a) => a.kind !== 'shared')
     const idx = new Map()
     for (const a of ordered) {
       for (const x of currentAffs(a)) if (!idx.has(x.tag)) idx.set(x.tag, idx.size + 1)
@@ -105,7 +108,7 @@ function ListOut({ list, picked, doc, say, open, setOpen }) {
   const out = mode === 'paper' ? paperOut()
     : mode === 'abstract' ? abstractOut(false)
       : mode === 'abstract-tex' ? abstractOut(true)
-    : list.map((a) => fill(tpl, a)).filter(Boolean).join(sep.replaceAll('⏎', '\n'))
+    : list.filter((a) => a.kind !== 'shared' || tpl.includes('{email}')).map((a) => fill(tpl, a)).filter(Boolean).join(sep.replaceAll('⏎', '\n'))
 
   async function copy() {
     if (!out) { say(tr("am_nothing_to_list")); return }
@@ -120,7 +123,7 @@ function ListOut({ list, picked, doc, say, open, setOpen }) {
           what you leave with. */}
       <button type="button" className={`rl-outhead${open ? ' on' : ''}`} onClick={() => setOpen(!open)}
         aria-expanded={open}>
-        <i className="rl-caret">{open ? '▾' : '▸'}</i>
+        <Ico name={open ? 'caret-down' : 'caret-right'} className="rl-caret" />
         <span>{tr("am_listing")}</span>
         <span className="rl-hint">{picked ? tr("am_selected_n", list.length) : tr("am_n_people", list.length)}</span>
       </button>
@@ -131,11 +134,11 @@ function ListOut({ list, picked, doc, say, open, setOpen }) {
             disabled={none} onClick={() => { setMode(''); setTpl(t) }}>{label}</button>
         ))}
         <button type="button" className={`rl-btn rl-go${mode === 'abstract' ? ' on' : ''}`} disabled={none}
-          onClick={() => setMode('abstract')}>abstract</button>
+          onClick={() => setMode('abstract')}>Abstract</button>
         <button type="button" className={`rl-btn rl-go${mode === 'abstract-tex' ? ' on' : ''}`} disabled={none}
           onClick={() => setMode('abstract-tex')}>abstract (LaTeX)</button>
         <button type="button" className={`rl-btn rl-go${mode === 'paper' ? ' on' : ''}`} disabled={none}
-          onClick={() => setMode('paper')}>paper authors</button>
+          onClick={() => setMode('paper')}>Paper authors</button>
         {/* The three printed forms all name people; which name is a choice, not
             three more buttons. */}
         {mode && (<>
@@ -151,7 +154,7 @@ function ListOut({ list, picked, doc, say, open, setOpen }) {
           ))}
         </>)}
         <span className="rl-sp" />
-        <button type="button" className="rl-btn" disabled={!out} onClick={copy}>copy</button>
+        <button type="button" className="rl-btn" disabled={!out} onClick={copy}>Copy</button>
       </div>
 
       {/* The rule itself, editable. The tokens are the column names. */}
@@ -323,8 +326,8 @@ function EditMany({ ids, doc, onSave, onDone, onCancel, say }) {
                   <input className="rl-in" style={{ width: 90 }} disabled={off}
                     placeholder={mixed('affiliations', 'tag', t, 'since') ? tr("am_mixed") : '2020-01'}
                     value={f.aff[t]?.since ?? ''} onChange={(e) => put('aff', t, 'since', e.target.value)} />
-                  <button type="button" className="rl-x" title={off ? tr("am_undo") : tr("am_remove_from_all")}
-                    onClick={() => toggleDrop('aff', t)}>{off ? '↺' : '×'}</button>
+                  <RackX undo={off} title={off ? tr("am_undo") : tr("am_remove_from_all")}
+                    onClick={() => toggleDrop('aff', t)} />
                 </div>
               )
             })}
@@ -332,8 +335,8 @@ function EditMany({ ids, doc, onSave, onDone, onCancel, say }) {
               <div key={t} className="rl-rrow rl-full">
                 <span className="rl-tag">{affN(t)}</span>
                 <span className="rl-hint">{tr("am_added_to_all")}</span>
-                <button type="button" className="rl-x" title={tr("am_cancel")}
-                  onClick={() => setAdd2((s) => ({ ...s, aff: s.aff.filter((x) => x !== t) }))}>×</button>
+                <RackX title={tr("am_cancel")}
+                  onClick={() => setAdd2((s) => ({ ...s, aff: s.aff.filter((x) => x !== t) }))} />
               </div>
             ))}
             <div className="rl-rrow rl-full">
@@ -361,8 +364,8 @@ function EditMany({ ids, doc, onSave, onDone, onCancel, say }) {
                     placeholder={mixed('groups', 'group', g, 'core') ? tr("am_mixed") : 'core'}
                     value={f.grp[g]?.core ?? ''} onChange={(e) => put('grp', g, 'core', e.target.value)} />
                   <span className="rl-hint">{tr("am_author_order")}</span>
-                  <button type="button" className="rl-x" title={off ? tr("am_undo") : tr("am_remove_from_all")}
-                    onClick={() => toggleDrop('grp', g)}>{off ? '↺' : '×'}</button>
+                  <RackX undo={off} title={off ? tr("am_undo") : tr("am_remove_from_all")}
+                    onClick={() => toggleDrop('grp', g)} />
                 </div>
               )
             })}
@@ -370,8 +373,8 @@ function EditMany({ ids, doc, onSave, onDone, onCancel, say }) {
               <div key={g} className="rl-rrow rl-full">
                 <span className="rl-tag">{grpN(g)}</span>
                 <span className="rl-hint">{tr("am_added_to_all_core")}</span>
-                <button type="button" className="rl-x" title={tr("am_cancel")}
-                  onClick={() => setAdd2((s) => ({ ...s, grp: s.grp.filter((x) => x !== g) }))}>×</button>
+                <RackX title={tr("am_cancel")}
+                  onClick={() => setAdd2((s) => ({ ...s, grp: s.grp.filter((x) => x !== g) }))} />
               </div>
             ))}
             <div className="rl-rrow rl-full">
@@ -393,12 +396,17 @@ function EditMany({ ids, doc, onSave, onDone, onCancel, say }) {
  *  not in the list, or a list with no 대표, is a record disagreeing with
  *  itself. Marking a row moves the mark; editing the marked row moves it with
  *  the text. */
-function EmailRows({ value = [], rep, onChange }) {
+function EmailRows({ value = [], rep, nicks = {}, onChange }) {
   const clean = (x) => String(x || '').trim()
+  // an address's own nickname is kept beside the list, under the address (mail draws it in place of the person's)
+  const key = (x) => clean(x).toLowerCase()
   const put = (i, v) => {
     const next = value.map((x, j) => (j === i ? v : x))
+    const moved = { ...nicks }
+    const [was, is] = [key(value[i]), key(v)]
+    if (was !== is && moved[was] && !moved[is]) { moved[is] = moved[was]; delete moved[was] }
     // The mark follows the address it was on, even while it is being typed.
-    onChange(next, clean(value[i]) === clean(rep) ? v : rep)
+    onChange(next, clean(value[i]) === clean(rep) ? v : rep, moved)
   }
   return (
     <div className="rl-rows">
@@ -407,17 +415,23 @@ function EmailRows({ value = [], rep, onChange }) {
         <div key={i} className="rl-rrow">
           <label className="rl-hint" title={tr("am_make_primary")}>
             <input type="radio" checked={!!clean(v) && clean(v) === clean(rep)}
-              onChange={() => onChange(value, v)} /> {tr("am_primary")}</label>
+              onChange={() => onChange(value, v, nicks)} /> {tr("am_primary")}</label>
           <input className="rl-in" style={{ width: 280 }} placeholder="name@lab.kr" value={v}
             onChange={(e) => put(i, e.target.value)} />
-          <button type="button" className="rl-x" title={tr("am_delete_row")}
-            onClick={() => onChange(value.filter((_, j) => j !== i),
-              clean(v) === clean(rep) ? '' : rep)}>×</button>
+          <input className="rl-in" style={{ width: 180 }} placeholder={tr("am_mail_nick")} aria-label={tr("am_mail_nick")}
+            value={nicks[key(v)] || ''} disabled={!clean(v)}
+            onChange={(e) => onChange(value, rep, { ...nicks, [key(v)]: e.target.value })} />
+          <RackX title={tr("am_delete_row")}
+            onClick={() => {
+              const left = { ...nicks }
+              delete left[key(v)]
+              onChange(value.filter((_, j) => j !== i), clean(v) === clean(rep) ? '' : rep, left)
+            }} />
         </div>
       ))}
       <div className="rl-rrow">
         <button type="button" className="rl-btn"
-          onClick={() => onChange([...value, ''], rep)}>{tr("am_add_email")}</button>
+          onClick={() => onChange([...value, ''], rep, nicks)}>{tr("am_add_email")}</button>
         <span className="rl-hint">
           {clean(rep) ? tr("am_primary_is", clean(rep)) : (value.some((x) => clean(x))
             ? tr("am_primary_default") : '')}
@@ -469,13 +483,13 @@ function AffRows({ value = [], options, onChange }) {
             <input type="checkbox" checked={isCurrent(x)}
               onChange={(e) => put(i, 'current', e.target.checked)} /> {tr("am_current")}</label>
           {value.length > 1 && (<>
-            <button type="button" className="rl-x" title={tr("am_up")} disabled={i === 0}
-              onClick={() => move(i, -1)}>↑</button>
-            <button type="button" className="rl-x" title={tr("am_down")} disabled={i === value.length - 1}
-              onClick={() => move(i, 1)}>↓</button>
+            <button type="button" className="rl-btn rl-key" title={tr("am_up")} disabled={i === 0}
+              onClick={() => move(i, -1)}><Ico name="arrow-up" /></button>
+            <button type="button" className="rl-btn rl-key" title={tr("am_down")} disabled={i === value.length - 1}
+              onClick={() => move(i, 1)}><Ico name="arrow-down" /></button>
           </>)}
-          <button type="button" className="rl-x" title={tr("am_delete_row")}
-            onClick={() => onChange(value.filter((_, j) => j !== i))}>×</button>
+          <RackX title={tr("am_delete_row")}
+            onClick={() => onChange(value.filter((_, j) => j !== i))} />
         </div>
       ))}
       <div className="rl-rrow">
@@ -519,8 +533,8 @@ function GrpRows({ value = [], options, onChange }) {
           <input className="rl-in" style={{ width: 66 }} type="number" min="1" placeholder="core"
             value={x.core ?? ''} onChange={(e) => put(i, 'core', e.target.value === '' ? '' : Number(e.target.value))} />
           <span className="rl-hint">{tr("am_author_order")}</span>
-          <button type="button" className="rl-x" title={tr("am_delete_row")}
-            onClick={() => onChange(value.filter((_, j) => j !== i))}>×</button>
+          <RackX title={tr("am_delete_row")}
+            onClick={() => onChange(value.filter((_, j) => j !== i))} />
         </div>
       ))}
       <button type="button" className="rl-btn" onClick={() =>
@@ -535,8 +549,8 @@ registerType('emails', {
   text: (v) => list(v).join(' '),
   // The list and the 대표 are one field: the mark rides on the record.
   Edit: ({ value, rec, patch }) => (
-    <EmailRows value={list(value)} rep={rec?.repEmail || ''}
-      onChange={(emails, rep) => patch({ emails, repEmail: rep })} />
+    <EmailRows value={list(value)} rep={rec?.repEmail || ''} nicks={rec?.emailNicks || {}}
+      onChange={(emails, rep, emailNicks) => patch({ emails, repEmail: rep, emailNicks })} />
   ),
   tidy: (v) => list(v).map((x) => String(x).trim()).filter(Boolean),
 })
@@ -626,7 +640,7 @@ export function AuthorCommands({ api }) {
         {groupChoices.map(([id, n]) => <option key={id} value={id}>{n}</option>)}
       </Select>
       <button type="button" className="rl-btn rl-go" disabled={!picked.size}
-        onClick={() => setForm((g) => (g ? null : {}))}>+make group</button>
+        onClick={() => setForm((g) => (g ? null : {}))}>+Make group</button>
       {form && (
         <>
           <input className="rl-in rl-sub" placeholder="short name *" autoFocus
@@ -634,8 +648,8 @@ export function AuthorCommands({ api }) {
           <input className="rl-in rl-sub" placeholder="full name"
             value={form.fullName || ''} onChange={(e) => setForm((g) => ({ ...g, fullName: e.target.value }))} />
           <button type="button" className="rl-btn rl-go rl-sub"
-            onClick={() => { if (makeGroup(form)) setForm(null) }}>save</button>
-          <button type="button" className="rl-btn rl-sub" onClick={() => setForm(null)}>cancel</button>
+            onClick={() => { if (makeGroup(form)) setForm(null) }}>Save</button>
+          <button type="button" className="rl-btn rl-sub" onClick={() => setForm(null)}>Cancel</button>
           <span className="rl-hint rl-sub">{tr("am_selected_core", chosen.length)}</span>
         </>
       )}
@@ -651,3 +665,21 @@ export function AuthorCommands({ api }) {
 }
 
 export { ListOut, EditMany }
+
+/** This record is the signed-in account's own person (racklist me.jsx): pressed again, it is nobody's. */
+export function MeButton({ a, say }) {
+  const me = useMe()
+  const on = me?.id === a.id
+  const mine = meOf(a, PORTAL_PROJECT)
+  const spelled = (m) => JSON.stringify([m?.names, m?.emails])
+  const now = spelled(mine)
+  const save = (m) => setMe(m).catch(() => say?.(tr('am_me_fail')))
+  // My own names changed here: the account's copy follows, a moment after the typing stops
+  // (closed before that, the next time this record is opened).
+  useEffect(() => {
+    if (!on || spelled(me) === now) return undefined
+    const t = setTimeout(() => save(mine), 1500)
+    return () => clearTimeout(t)
+  }, [on, now])   // eslint-disable-line react-hooks/exhaustive-deps
+  return <IconButton icon="user" className={on ? 'on rl-me' : ''} aria-pressed={on} title={tr(on ? 'am_me_on' : 'am_me_off')} onClick={() => save(on ? null : mine)} />
+}

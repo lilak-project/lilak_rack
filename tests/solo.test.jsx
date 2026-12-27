@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+vi.mock('lilak-ui/icons.jsx', () => ({ default: () => null }))      // they bring the kit's own React copy
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { defineRack } from '../racklist/schema.js'
@@ -23,7 +24,7 @@ describe('solo editor', () => {
     expect([...box.querySelectorAll('input:not([readonly])')].map((i) => i.value)).toContain('nptool run')
     // the record address is in the toolbox (tool), not above the fields
     expect(box.querySelector('.rl-rec .rl-agentline')).toBe(null)
-    expect(box.querySelector('.rl-acts').textContent).toContain('tool')
+    expect(box.querySelector('.rl-acts-end .rl-to[aria-expanded]')).toBeTruthy()
     const r = await saveDoc(def, { version: 1, runs: [rec, { id: 'run2' }] }, { runs: [{ ...rec, title: 'x' }, { id: 'run2' }] })
     expect(save).toHaveBeenCalledTimes(1)
     expect(save.mock.calls[0][0].runs.map((x) => x.id)).toEqual(['run1', 'run2'])

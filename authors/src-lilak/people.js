@@ -16,6 +16,9 @@ import { tr } from 'lilak-ui/i18n.jsx'
 export const korName = (a) => `${(a.korFamily || '').trim()}${(a.korGiven || '').trim()}`
 export const engName = (a) => [a.engFirst, a.engMiddle, a.engLast].filter(Boolean).join(' ')
 export const anyName = (a) => a.nick || korName(a) || engName(a) || tr("am_no_name")
+/** What the account keeps of the person it is (racklist me.jsx): the record, and every spelling of the name. */
+export const meOf = (a, proj) => ({ proj, id: a.id, names: [...new Set([korName(a), engName(a), String(a.nick || '').trim(), citeShort(a)].filter(Boolean))],
+  emails: (a.emails || []).map((x) => String(x).trim()).filter(Boolean) })
 export const citeLast = (a) => a.engLast || ''
 export const citeFirst = (a) => [a.engFirst, a.engMiddle].filter(Boolean).join(' ')
 export const citeInit = (a) => [a.engFirst, a.engMiddle, a.engLast]

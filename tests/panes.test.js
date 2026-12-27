@@ -6,6 +6,13 @@ const tabs = ['a', 'b', 'c', 'd'].map((id) => ({ id }))
 describe('shownAfter: the tab a column shows once one leaves', () => {
   it('goes to the nearest on the left', () => expect(shownAfter(tabs, 'c', 'c')).toBe('b'))
   it('or, the first one leaving, to the right', () => expect(shownAfter(tabs, 'a', 'a')).toBe('b'))
+  it('goes back to the tab whose link opened it, while that one is still there', () => {
+    const linked = (from) => [...tabs, { id: 'e', from }]
+    expect(shownAfter(linked('b'), 'e', 'e')).toBe('b')
+    expect(shownAfter(linked('gone'), 'e', 'e')).toBe('d')
+    expect(shownAfter(linked('e'), 'e', 'e')).toBe('d')
+    expect(shownAfter(linked('b'), 'a', 'e')).toBe('a')
+  })
   it('stays where it is when another one leaves', () => expect(shownAfter(tabs, 'b', 'd')).toBe('b'))
   it('takes the last as shown when none is named', () => {
     expect(shownAfter(tabs, undefined, 'a')).toBe('d')

@@ -17,9 +17,8 @@
 
 import './strings.js'
 import { PORTAL_BASE, authHeaders, linkProject } from 'racklist'
-import { createElement } from 'react'
 import { PROGRAM, programOf } from './program.jsx'
-import { TripDocs } from './tripdocs.jsx'
+import { needsTripDoc, writeTripDoc } from './tripdocs.jsx'
 import { tr } from 'lilak-ui/i18n.jsx'
 
 // The note service's todos (GFM checkboxes in any note) that have a due day,
@@ -135,8 +134,6 @@ const PEOPLE = { svc: 'authors', item: 'authors',
 export default {
   name: 'activities', title: 'activities', unit: tr("aa_unit"), key: 'aa',
   item: {
-    // 계획안 쓰기 · 보고서 쓰기 for a trip abroad: the document is made in Reports, tied to this activity (tripdocs.jsx).
-    buttons: (r, _set, ctx) => createElement(TripDocs, { rec: r, ctx }),
     key: 'activities', noun: tr("aa_activity"), allLabel: tr('aa_tab_all'), label: 'name',
     // 기타 제외: the 기타 group (기타, 행사 — everything brought in from Google) out of the list.
     quick: [{ id: 'no-etc', label: tr('aa_quick_no_etc'), title: tr('aa_quick_no_etc_hint'),
@@ -157,7 +154,7 @@ export default {
     fields: [
       // The 구분's group, for the table (and its sorting and filtering); the editor has 구분.
       { k: 'group', label: tr("aa_group"), type: 'text', col: 68, edit: false, get: (r) => groupOf(r.kind || '기타')?.label || '' },
-      { k: 'kind', label: tr("aa_kind"), type: 'select', col: 64, default: '기타', options: GROUPS.map((g) => ({ group: g.label, options: g.kinds.map(([k]) => [k, kindLabel(k)]) })) },
+      { k: 'kind', label: tr("aa_kind"), type: 'select', bar: true, col: 64, default: '기타', options: GROUPS.map((g) => ({ group: g.label, options: g.kinds.map(([k]) => [k, kindLabel(k)]) })) },
       { k: 'name', label: tr("aa_event_name"), type: 'text', col: 320, required: true },
       // A time beside each day, when it has one (a talk at 14:30).
       { k: 'start', label: tr("aa_event_start"), type: 'date', col: 92, group: tr("aa_event_start") },
@@ -196,7 +193,7 @@ export default {
       // A talk inside a larger event: that event, the session of it, and who speaks.
       { k: 'parent', label: tr('aa_parent'), type: 'ref', when: isInner },
       { k: 'session', label: tr('aa_session'), type: 'text', when: isInner },
-      { k: 'speaker', label: tr('aa_speaker'), type: 'text', when: isInner },
+      { k: 'speaker', label: tr('aa_speaker'), type: 'text', person: true, when: isInner },
       { k: 'affiliation', label: tr('aa_affiliation'), type: 'text', when: isInner },
       // 하위 목록: the talks that say they are part of this one. Theirs is the only copy of the link.
       { k: 'program', label: tr('aa_program'), type: PROGRAM, search: false,
@@ -213,7 +210,9 @@ export default {
       // only copy of the link; each opens there.
       { k: 'reports', label: tr('aa_reports'), type: 'backlinks', search: false,
         from: { svc: 'paperwork', item: 'reports', field: 'activity',
-          label: (r) => `${tr(r.kind === 'trip_report' ? 'aa_rp_report' : 'aa_rp_plan')} · ${r.title || ''}` } },
+          label: (r) => `${tr(r.kind === 'trip_plan' ? 'aa_rp_plan' : 'aa_rp_report')} · ${r.title || ''}` },
+        // For a trip abroad without one: its record (plan and report) is made in paperwork, tied to this activity.
+        make: { label: tr('aa_rp_write'), title: tr('aa_rp_write_hint'), when: needsTripDoc, run: writeTripDoc } },
       { k: 'link', label: 'Link', type: 'url', short: 'link', col: 44 },
       // Left empty, a new activity (a copy too) is named by the rule when saved; 생성하기 names it so now.
       { k: 'key', label: tr("aa_name"), type: 'text', mono: true, clone: false, make: (r) => (r.name ? nameKey(r) : '') },
@@ -244,7 +243,7 @@ export default {
       { k: 'reaction', label: 'reaction', type: 'text', col: 110 },
       { k: 'facility', label: 'facility', type: 'text', col: 70 },
       { k: 'detector', label: 'detector', type: 'text', col: 70 },
-      { k: 'author', label: 'author', type: 'text', col: 110 },
+      { k: 'author', label: 'author', type: 'text', person: true, col: 110 },
       { k: 'collaboration', label: 'collaboration', type: 'text' },
       { k: 'observable', label: 'observable', type: 'text' },
       { k: 'submitted', label: 'submission', type: 'date', col: 92 },

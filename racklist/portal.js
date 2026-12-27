@@ -39,10 +39,12 @@ export function onColor(hex) {
   return L > 0.5 ? '#0f172a' : '#ffffff'
 }
 
-/** The two variables a rack-list app puts on its root so the nameplate wears
- *  the service's own colour. Spread into a style prop. */
+/** The variables a rack-list app puts on its root so the nameplate wears
+ *  the service's own colour. Spread into a style prop. A pale colour (dark words on it)
+ *  draws no edge of its own: `--rk-brand-l` is the line it takes instead (rack.css). */
 export const brandStyle = (color = PORTAL_SERVICE.color) => (color
-  ? { '--rk-brand': color, '--rk-brand-t': onColor(color) } : {})
+  ? { '--rk-brand': color, '--rk-brand-t': onColor(color),
+      ...(onColor(color) === '#0f172a' ? { '--rk-brand-l': 'color-mix(in srgb, #000 52%, transparent)' } : {}) } : {})
 
 export const load = (k, fallback) => {
   try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback } catch { return fallback }
@@ -142,11 +144,14 @@ export async function putDoc(baseVersion, body) {
 /** Another service's colour, from the portal's list of services ('' when it
  *  is not known) — a tab of that service's page wears it. */
 let SERVICES = null
-export function serviceColor(name) {
+const serviceCard = (name) => {
   SERVICES ||= fetch('/api/services', { headers: authHeaders() })
     .then((r) => (r.ok ? r.json() : [])).catch(() => [])
-  return SERVICES.then((l) => ((Array.isArray(l) ? l : l?.services || []).find((s) => s.name === name) || {}).color || '')
+  return SERVICES.then((l) => (Array.isArray(l) ? l : l?.services || []).find((s) => s.name === name) || {})
 }
+export const serviceColor = (name) => serviceCard(name).then((s) => s.color || '')
+/** …and its icon: a button that leads there wears it (iconbutton.jsx). */
+export const serviceIcon = (name) => serviceCard(name).then((s) => s.icon || '')
 
 /** Open a record in ANOTHER service. Inside the portal's panel the portal is
  *  asked to switch to that service and hand it the record; on a page of its
@@ -186,3 +191,18 @@ export function takeOpenRequest() {
   try { window.history.replaceState(null, '', window.location.pathname + window.location.search) } catch { /* fine */ }
   return decodeURIComponent(m[1])
 }
+
+/** Kept alive by the portal while other services are looked at (SidebarPortal `seen`). A page asks for it
+ *  (`keepAlive`), and in return rests while out of sight (document.hidden is true then: a poll skips its turn)
+ *  and reads again what it shows when it is back (`onShownAgain`, which returns its own undo). */
+export const keepAlive = () => { if (window.parent !== window) window.parent.postMessage({ type: 'lilak:keep' }, window.location.origin) }
+const backs = new Set()
+let inSight = true
+if (typeof window !== 'undefined') window.addEventListener('message', (e) => {
+  if (e.origin !== window.location.origin || e.source !== window.parent || e.data?.type !== 'lilak:shown') return
+  const back = e.data.on && !inSight
+  inSight = !!e.data.on
+  if (back) backs.forEach((f) => f())
+  document.querySelectorAll('iframe').forEach((f) => f.contentWindow?.postMessage(e.data, window.location.origin))   // a page in this one's pane too
+})
+export const onShownAgain = (f) => { backs.add(f); return () => { backs.delete(f) } }

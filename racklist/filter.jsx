@@ -3,6 +3,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { NOT, RANGE, facetOf, passesFilter, rangeValue } from './sort.js'
 import { tr } from 'lilak-ui/i18n.jsx'
 import { BarIcon } from './bar.jsx'
+import { RackX } from './iconbutton.jsx'
 
 /**
  * Filtering, the RACK way, in one place so every list service does it the same.
@@ -175,7 +176,7 @@ function RangeRow({ f }) {
         return (
           <span key={v} className={`rl-tag${no ? ' rl-gone' : ''}`} title={tr("rk_filter_cycle")}>
             <button type="button" className="rl-tagname" onClick={() => f.toggle(v)}>{a || '…'} – {b || '…'}</button>
-            <button type="button" className="rl-x" aria-label={tr("rk_close")} onClick={() => f.dropRange(v)}>×</button>
+            <RackX aria-label={tr("rk_close")} onClick={() => f.dropRange(v)} />
           </span>
         )
       })}

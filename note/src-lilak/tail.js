@@ -1,6 +1,7 @@
 import { StateEffect, StateField } from '@codemirror/state'
 import { Decoration, EditorView, GutterMarker, WidgetType, lineNumberWidgetMarker } from '@codemirror/view'
 import { tr } from 'lilak-ui/i18n.jsx'
+import { icoHtml } from './icohtml.js'
 
 /** Room under the last line, asked for by a button under the last number.
  *
@@ -30,7 +31,7 @@ class TailKey extends GutterMarker {
   toDOM() {
     const b = document.createElement('span')
     b.className = `nt-tail-key${this.on ? ' on' : ''}`
-    b.textContent = this.on ? '▴' : '▾'
+    b.innerHTML = icoHtml(this.on ? 'caret-up' : 'caret-down')
     b.title = tr(this.on ? 'nt_tail_off' : 'nt_tail_on')
     return b
   }

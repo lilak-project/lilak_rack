@@ -6,7 +6,7 @@ export default {
   rm_title: "References",
   rm_unit: " papers",
   rm_paper: "paper",
-  rm_find_hint: "Title · author · journal · tag   (⌘F)",
+  rm_find_hint: "Title · author · journal · tag   (⌥F)",
   rm_need_key_or_title: "A cite key or a title is required.",
   rm_paste: "Paste",
   rm_type: "Type",

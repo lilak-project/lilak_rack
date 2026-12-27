@@ -1,7 +1,7 @@
 import '../strings.js'
 import { useEffect, useMemo, useState } from 'react'
-import { openInService } from 'racklist'
-import { press } from 'racklist'
+import { Combo } from 'lilak-ui/components/Select.jsx'
+import { openInService, press, IconButton, RackField, BoxActs, BoxNote, BoxSec } from 'racklist'
 import { tr } from 'lilak-ui/i18n.jsx'
 
 /** `\cite{a,b}`, `\citep[see][]{c}` — the keys a body calls for. */
@@ -102,26 +102,56 @@ function Body({ note, setNote, go, edit, tex }) {
     if (!r.inBib && r.inLib) tex.addToBib(r.key)
   }
   return (<>
-    <div className="nt-mrow">
+    <BoxActs note={tr("nt_bib_sum", tex.keys.length, cited)}>
+      {/* The .bib, out of reference_manager — what the body cites, plus the
+          reference list of the paper this note is. */}
+      <button type="button" className="rl-btn nt-go" disabled={tex.busy}
+        title={tr("nt_bib_hint")} {...press(tex.planBib)}>{tr("nt_bib_do")}</button>
+    </BoxActs>
+    {tex.plan ? (
+      /* Shown before it is written, not after: the file it lands on is the
+         bibliography the document compiles with, and the keys reference_manager
+         does not have are the ones that will come out of the PDF as a `?`
+         whatever we write. */
+      <BoxNote>
+        <span>{tr("nt_bib_plan", tex.plan.name, tex.plan.have.length, tex.plan.cited)}</span>
+        {tex.plan.gone.length ? (
+          <span className="nt-ref-no">{tr("nt_bib_gone", tex.plan.gone.length)} <b>{tex.plan.gone.join(', ')}</b></span>
+        ) : null}
+        <button type="button" className="rl-btn" disabled={tex.busy || !tex.plan.have.length}
+          {...press(tex.writeBib)}>{tr("nt_bib_write")}</button>
+        <IconButton icon="close" title={tr("nt_close")} {...press(() => tex.setPlan(null))} />
+      </BoxNote>
+    ) : null}
+    {/* A `\cite` the .bib has never heard of comes out of the PDF as a `?`.
+        With no .bib at all that is every citation in the manuscript, which is
+        not news — the line below says the one thing worth saying. */}
+    {!none && loose.length ? (
+      <BoxNote bad>
+        {tr("nt_cite_missing", loose.length)}
+        {loose.map((c) => (
+          <button key={c.key} type="button" className="rl-btn" title={tr("nt_pin_go", c.n)}
+            {...press(() => go(c.n))}>{c.key}</button>
+        ))}
+      </BoxNote>
+    ) : null}
+    <BoxSec id="note-paper" label={tr("nt_sec_paper")}><div className="rl-rec">
       {/* The paper this document IS. Typed rather than picked from a list:
-          reference_manager holds hundreds, and the browser's own datalist
+          reference_manager holds hundreds, and the list under the box
           finds one as you type the key. */}
-      <label className="rl-hint" title={tr("nt_ref_hint")}>cite
-        <input className="rl-in nt-ref" list="nt-refs" value={tex.refKey} placeholder={tr("nt_ref_none")}
-          onChange={(e) => setNote((st) => {
+      <RackField label={<span title={tr("nt_ref_hint")}>cite key</span>}>
+        <Combo className="rl-in nt-grow" value={tex.refKey} placeholder={tr("nt_ref_none")}
+          options={tex.references.map((r) => ({ value: r.citeKey, hint: r.title }))}
+          onChange={(t) => setNote((st) => {
             const fields = { ...(st.fields || {}) }
-            const v = e.target.value.trim()
+            const v = t.trim()
             if (v) fields.reference = v
             else delete fields.reference
             return { ...st, fields }
           })} />
-      </label>
-      <datalist id="nt-refs">
-        {tex.references.map((r) => <option key={r.id} value={r.citeKey}>{r.title}</option>)}
-      </datalist>
       {tex.ref ? (
-        <button type="button" className="rl-btn" title={tex.ref.title}
-          {...press(() => openInService(tex.ref.svc, tex.ref.proj, tex.ref.id))}>{tr("nt_ref_open")}</button>
+        <IconButton icon="arrow-square-out" title={`${tr("nt_ref_open")} — ${tex.ref.title}`}
+          {...press(() => openInService(tex.ref.svc, tex.ref.proj, tex.ref.id))} />
       ) : tex.refKey ? (<>
         <span className="rl-hint nt-ref-no">{tr("nt_ref_unknown")}</span>
         {/* A manuscript IS a paper, and the library should hold it from the
@@ -131,43 +161,13 @@ function Body({ note, setNote, go, edit, tex }) {
         <button type="button" className="rl-btn" disabled={tex.busy} title={tr("nt_ref_make_hint")}
           {...press(tex.makeRef)}>{tr("nt_ref_make")}</button>
       </>) : null}
-      <span className="rl-sp" />
-      {/* The .bib, out of reference_manager — what the body cites, plus the
-          reference list of the paper this note is. */}
-      <button type="button" className="rl-btn nt-go" disabled={tex.busy}
-        title={tr("nt_bib_hint")} {...press(tex.planBib)}>{tr("nt_bib_do")}</button>
-    </div>
-    {tex.plan ? (
-      /* Shown before it is written, not after: the file it lands on is the
-         bibliography the document compiles with, and the keys reference_manager
-         does not have are the ones that will come out of the PDF as a `?`
-         whatever we write. */
-      <div className="nt-mnote">
-        <span>{tr("nt_bib_plan", tex.plan.name, tex.plan.have.length, tex.plan.cited)}</span>
-        {tex.plan.gone.length ? (
-          <span className="nt-ref-no">{tr("nt_bib_gone", tex.plan.gone.length)} <b>{tex.plan.gone.join(', ')}</b></span>
-        ) : null}
-        <button type="button" className="rl-btn" disabled={tex.busy || !tex.plan.have.length}
-          {...press(tex.writeBib)}>{tr("nt_bib_write")}</button>
-        <button type="button" className="rl-btn" {...press(() => tex.setPlan(null))}>×</button>
-      </div>
-    ) : null}
-    {/* A `\cite` the .bib has never heard of comes out of the PDF as a `?`.
-        With no .bib at all that is every citation in the manuscript, which is
-        not news — the line below says the one thing worth saying. */}
-    {!none && loose.length ? (
-      <div className="nt-texerr">
-        {tr("nt_cite_missing", loose.length)}{' '}
-        {loose.map((c) => (
-          <button key={c.key} type="button" className="rl-btn nt-pin-go" title={tr("nt_pin_go", c.n)}
-            {...press(() => go(c.n))}>{c.key}</button>
-        ))}
-      </div>
-    ) : null}
+      </RackField>
+    </div></BoxSec>
     {/* Finding one to cite: over the .bib AND the library, by any word of its
         key, title, authors or year — and whether the body has it already. */}
-    <div className="nt-mrow nt-cite-find">
-      <input className="rl-in nt-cite-q" value={q} placeholder={tr("nt_cite_find")}
+    <BoxSec id="note-cite" label={tr("nt_sec_cite")} n={rows.length}>
+    <div className="nt-tfind">
+      <input className="rl-in" value={q} placeholder={tr("nt_cite_find")}
         onChange={(e) => setQ(e.target.value)} />
       <span className="rl-seg">
         {[['all', "nt_all"], ['in', "nt_cite_in"], ['out', "nt_cite_out"]].map(([k, label]) => (
@@ -176,22 +176,20 @@ function Body({ note, setNote, go, edit, tex }) {
         ))}
       </span>
     </div>
-    {tex.lib === false ? <p className="rl-hint nt-empty nt-ref-no">{tr("nt_ref_no_svc")}</p> : null}
+    {tex.lib === false ? <BoxNote bad>{tr("nt_ref_no_svc")}</BoxNote> : null}
     {!rows.length ? (
-      <p className="rl-hint nt-empty">{q.trim() ? tr("nt_cite_nothing") : none ? tr("nt_bib_none_yet") : tr("nt_cite_nothing")}</p>
+      <p className="rl-tempty">{q.trim() ? tr("nt_cite_nothing") : none ? tr("nt_bib_none_yet") : tr("nt_cite_nothing")}</p>
     ) : (
-      <ul className="nt-refs nt-bibs">
-        {rows.slice(0, SHOWN).map((e) => (
+      <ul className="rl-tlist nt-refs nt-bibs">
+        {rows.slice(0, SHOWN).map((e) => {
+          const what = [e.title, e.by, e.year].filter(Boolean).join(' · ')
+          return (
           <li key={e.key} className={e.used ? '' : 'off'}>
-            {/* Two lines: the key with where it stands, then what it is with
-                what can be done — a toolbox is 320px wide, and a cite key alone
-                is half of that. */}
+            {/* Two lines: the key with where it stands and what can be done, then what it is. */}
             <div className="nt-cite-row">
-              <button type="button" className="nt-out nt-cite-key" disabled={!e.used}
+              <button type="button" className="rl-tgo rl-mono" disabled={!e.used}
                 title={e.used ? tr("nt_bib_where", e.n) : tr("nt_cite_out")}
-                {...press(() => e.used && go(e.n))}>
-                <span className="nt-out-text rl-mono">{e.key}</span>
-              </button>
+                {...press(() => e.used && go(e.n))}>{e.key}</button>
               {/* In the text or not — the thing to know before citing it again. */}
               <span className={`nt-cite-n${e.used ? ' on' : ''}`} title={e.used ? tr("nt_cite_in") : tr("nt_cite_out")}>
                 {e.used ? tr("nt_refs_used", e.used) : tr("nt_cite_no")}</span>
@@ -201,26 +199,23 @@ function Body({ note, setNote, go, edit, tex }) {
               {e.inBib ? <span className="nt-cite-at" title={tr("nt_cite_bib_hint")}>bib</span>
                 : e.inLib ? <span className="nt-cite-at off" title={tr("nt_cite_lib_hint")}>refs</span>
                 : <span className="nt-dupmark" title={tr("nt_cite_none_hint")}>?</span>}
-            </div>
-            <div className="nt-cite-row">
-              <span className="rl-hint nt-cite-what" title={[e.title, e.by, e.year].filter(Boolean).join(' · ')}>
-                {[e.title, e.by, e.year].filter(Boolean).join(' · ')}</span>
               {e.inLib ? (
-                <button type="button" className="rl-btn" title={tr("nt_ref_open")}
-                  {...press(() => openInService('reference_manager', tex.references[0]?.proj, e.id))}>↗</button>
+                <IconButton icon="arrow-square-out" title={tr("nt_ref_open")}
+                  {...press(() => openInService('reference_manager', tex.references[0]?.proj, e.id))} />
               ) : null}
-              <button type="button" className="rl-btn" disabled={tex.busy} title={e.inBib || !e.inLib ? tr("nt_bib_put") : tr("nt_bib_put_add")}
-                {...press(() => put(e))}>{tr("nt_file_put_do")}</button>
+              <IconButton icon="plus" disabled={tex.busy} title={e.inBib || !e.inLib ? tr("nt_bib_put") : tr("nt_bib_put_add")} {...press(() => put(e))} />
             </div>
+            {what ? <div className="nt-cite-what rl-hint" title={what}>{what}</div> : null}
           </li>
-        ))}
+          )
+        })}
       </ul>
     )}
-    <p className="rl-hint nt-fmt-hint">
+    <p className="rl-tempty">
       {rows.length > SHOWN ? `${tr("nt_cite_more", rows.length - SHOWN)} · ` : ''}
-      {tr("nt_bib_sum", tex.keys.length, cited)}
-      {tex.lib ? ` · ${tr("nt_cite_lib_n", (tex.lib.references || []).length)}` : ''}
+      {tex.lib ? tr("nt_cite_lib_n", (tex.lib.references || []).length) : ''}
     </p>
+    </BoxSec>
   </>)
 }
 

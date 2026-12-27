@@ -1,9 +1,10 @@
 import './strings.js'
 import { useEffect, useRef, useState } from 'react'
 import { tr } from 'lilak-ui/i18n.jsx'
+import { RackX, Ico } from './iconbutton.jsx'
 
 /**
- * Find inside an editor pane: ⌘F while you are looking at an editor (the last
+ * Find inside an editor pane: ⌥F while you are looking at an editor (the last
  * press or focus was in it) opens this bar at the pane's top instead of the
  * list's search. Every match is lit, the current one brighter and scrolled to;
  * Enter goes on, ⇧Enter back, Esc closes.
@@ -106,7 +107,7 @@ function unpaint(root) {
   root?.querySelectorAll('*').forEach((el) => el.rackFind?.clear?.())
 }
 
-/** The bar. `again` changes when ⌘F is pressed once more (back to the box).
+/** The bar. `again` changes when ⌥F is pressed once more (back to the box).
  *  An editor may stand it in a row of its own (note's title row): `scope` is
  *  then what it searches, `className` how it sits there. */
 export function PaneFind({ again, onClose, scope, className = '' }) {
@@ -140,9 +141,9 @@ export function PaneFind({ again, onClose, scope, className = '' }) {
           if (e.key === 'Escape') { e.preventDefault(); onClose() }
         }} />
       <span className="rl-n">{q.trim() ? `${hits.length ? now + 1 : 0}/${hits.length}` : ''}</span>
-      <button type="button" className="rl-btn" disabled={!hits.length} title="⇧Enter" onClick={() => step(-1)}>↑</button>
-      <button type="button" className="rl-btn" disabled={!hits.length} title="Enter" onClick={() => step(1)}>↓</button>
-      <button type="button" className="rl-btn" title="Esc" onClick={onClose}>×</button>
+      <button type="button" className="rl-btn rl-key" disabled={!hits.length} title="⇧Enter" onClick={() => step(-1)}><Ico name="arrow-up" /></button>
+      <button type="button" className="rl-btn rl-key" disabled={!hits.length} title="Enter" onClick={() => step(1)}><Ico name="arrow-down" /></button>
+      <RackX title="Esc" onClick={onClose} />
     </div>
   )
 }

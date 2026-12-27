@@ -441,7 +441,7 @@ export function RackTimeline({ days, events, cal, zone, holidays = {}, ownDays, 
   const dragged = useRef(false)      // a drag just ended: its click is not a pick
   const [mv, setMv] = useState(null) // { key, days, mins }: the one being moved, drawn there
   const grab = (e, ev, what, key) => {
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || ev.occ || ev.copy || ev.ext || !onMove) return
+    if (e.button !== 0 || e.altKey || e.metaKey || e.ctrlKey || ev.occ || ev.copy || ev.ext || !onMove) return
     e.preventDefault()
     held.current = { ev, what, key, x: e.clientX, y: e.clientY, moved: false }
   }
@@ -555,7 +555,7 @@ export function RackTimeline({ days, events, cal, zone, holidays = {}, ownDays, 
   const props = (ev, what, key) => {
     const p = { ...barProps(ev) }
     const down = p.onMouseDown
-    p.onMouseDown = (e) => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !ev.ext) { e.stopPropagation(); grab(e, ev, what, key) } else down?.(e) }
+    p.onMouseDown = (e) => { if (e.button === 0 && !e.altKey && !e.metaKey && !e.ctrlKey && !ev.ext) { e.stopPropagation(); grab(e, ev, what, key) } else down?.(e) }
     return p
   }
   const hidden = new Map()

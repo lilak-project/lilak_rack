@@ -156,6 +156,43 @@ class Decide(unittest.TestCase):
             d = main.DOC.read()
             main.DOC.write({**d, "inbox": rows}, replaces=d)
 
+    def test_a_purchase_fills_only_what_is_still_empty(self):
+        rec = {"id": "b1", "kind": "purchase", "goods": "", "vendor": "사람이 적음", "price": "", "currency": "KRW", "received": False, "receivedOn": ""}
+        sent = []
+
+        def fake(auth, method, path, body=None):
+            if path.endswith("/records/update"):
+                sent.append((path, body))
+                rec.update(body["fields"])
+                return {}
+            return {"reports": [{**rec, "id": "b2", "kind": "trip_plan"}, dict(rec)]}
+        ap.call = fake
+        c = {"id": "buy", "target": "purchase", "status": "waiting", "mode": "update", "match": {"id": "b1"}, "destProj": "paperwork", "title": "IPA",
+             "fill": {"goods": "IPA", "vendor": "V", "price": 123400, "currency": "USD", "shipping": 0, "received": True, "receivedOn": "2026-12-23", "kind": "x"},
+             "photos": ["f1"]}
+        self.put([c, {**c, "id": "again"}, {**c, "id": "trip", "match": {"id": "b2"}}, {**c, "id": "none", "fill": {"kind": "x"}}])
+        got = self.c.get("/api/inbox/buy").json()
+        self.assertEqual((got["kind"], got["title"], got["actions"][0], got["purchase"], got["dest"]["movable"]),
+                         ("purchase", "IPA", "update", {"id": "b1", "photos": ["f1"]}, False))
+        rows = {r[0]: r[1:] for r in next(s for s in got["sections"] if s["k"] == "change")["rows"]}
+        self.assertEqual((rows["가격"], rows["구매 업체"], rows["받음"]), (["", "123,400"], ["사람이 적음", "사람이 적음"], ["", "✓"]))
+        r = self.c.post("/api/inbox/buy/decide", json={"action": "update"})
+        self.assertEqual((r.status_code, r.json()["made"]), (200, {"svc": "paperwork", "proj": "paperwork", "id": "b1"}))
+        self.assertEqual(sent, [("/pp/paperwork/paperwork/api/records/update", {"key": "reports", "id": "b1", "fields": {
+            "goods": "IPA", "price": 123400, "shipping": 0, "received": True, "receivedOn": "2026-12-23", "currency": "USD"}})])
+        for cid in ("again", "trip"):                              # all filled by now; not a purchase
+            self.assertEqual(self.c.post(f"/api/inbox/{cid}/decide", json={"action": "update"}).status_code, 502, cid)
+        self.assertTrue(self.c.get("/api/inbox/none").json()["blocked"])
+        # a value of the wrong kind is never written, whatever else is right beside it; nor one that is no update
+        rec.update(goods="", price="", bought="", received=False, qty="")
+        bad = [{"goods": {"a": 1}}, {"goods": "x" * 2001}, {"price": "abc"}, {"price": True}, {"price": float("nan")}, {"qty": -3}, {"qty": 1.5},
+               {"bought": ["x"]}, {"bought": "2026-02-30"}, {"received": "yes"}, {"currency": "BTC", "price": 1}]
+        self.put([{**c, "id": f"bad{i}", "fill": {"memo": "ok", **f}} for i, f in enumerate(bad)] + [{**c, "id": "new", "mode": "new"}])
+        for cid in [*(f"bad{i}" for i in range(len(bad))), "new"]:
+            self.assertTrue(ap.blocked(self.status(cid)), cid)
+            self.assertGreaterEqual(self.c.post(f"/api/inbox/{cid}/decide", json={"action": "update"}).status_code, 400, cid)
+        self.assertEqual(len(sent), 1)
+
     def status(self, cid):
         return next(c for c in main.DOC.read()["inbox"] if c["id"] == cid)
 
@@ -514,6 +551,20 @@ class Kinds(unittest.TestCase):
                        {"key": "authors", "id": "a1", "fields": {"tags": ["STARK", "ELARK"]}}), self.calls)   # STARK had it
         self.assertFalse([c for c in self.calls if "/pp/note/" in c[1]])                                    # left out
         self.assertEqual((self.status("tg")["picked"], self.status("tg")["made"]["label"]), ([0], "태그 1건"))
+
+    def test_tags_typed_beside_an_item_go_on_with_it_and_are_told_to_the_sender(self):
+        r = self.c.post("/api/inbox/tg/decide", json={"action": "approve", "pick": [0],
+                                                      "more": {"0": "#Gain, elark  gain,TPC", "1": "never", "7": "x"}})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIn(("POST", "/pp/authors/authors/api/records/update",
+                       {"key": "authors", "id": "a1", "fields": {"tags": ["STARK", "ELARK", "Gain", "TPC"]}}), self.calls)
+        self.assertFalse([c for c in self.calls if "/pp/note/" in c[1]])          # unticked: what was typed there too
+        self.assertEqual(self.status("tg")["more"], {"0": ["Gain", "TPC"]})
+        a, b = r.json()["tagged"]
+        self.assertEqual((a["proposed"], a["added"], a["left_out"]), (["stark", "ELARK"], ["Gain", "TPC"], False))
+        self.assertEqual((b["id"], b["proposed"], b["added"], b["left_out"]), ("n9", ["ELARK"], [], True))
+        self.assertEqual(self.c.get("/api/inbox/tg").json()["sections"][0]["rows"][0]["more"], ["Gain", "TPC"])
+        self.assertIn("more", main.KEPT)                                          # not a sender's to set
 
     def test_a_todo_done_ticks_its_one_line_through_the_notes_todos(self):
         """A sent mail did a todo (the mail task's todo_done): its line, word for word, is ticked by

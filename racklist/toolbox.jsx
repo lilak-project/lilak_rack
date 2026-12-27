@@ -1,8 +1,11 @@
 import './strings.js'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { load, save } from './portal.js'
 import { press } from './press.js'
 import { tr } from 'lilak-ui/i18n.jsx'
+import KitIcon from 'lilak-ui/icons.jsx'
+import { IC } from './iconsize.js'
+import { RackX } from './iconbutton.jsx'
 
 /** 도구함 — a record's tools, hanging off the side of ITS editor tab. note's
  *  first (노트 「관리 도구함」), now any rack service's: lilak_flow's parameter file too.
@@ -36,32 +39,7 @@ import { tr } from 'lilak-ui/i18n.jsx'
  */
 
 const WIDE = 'nt-toolbox-w'   // the stored width's key, kept so note's choice stays
-const WIDTHS = [320, 620]
-
-/** A toolbox: a box with a handle. Drawn, not an emoji — it sits in a bar with
- *  text and has to match its weight. */
-const Box = () => (
-  <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
-    <path d="M6 3.5h4v2M2.5 5.5h11v7h-11zM2.5 8.5h11" fill="none"
-      stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-  </svg>
-)
-
-/** Wider / narrower: two walls and the arrows between them, pointing out when
- *  there is room to take and in when there is room to give. An arrow alone
- *  said "go there", which is not what this does. */
-const Span = ({ out }) => (
-  <svg viewBox="0 0 16 16" width="14" height="12" aria-hidden="true">
-    <path d="M1.5 2.5v11M14.5 2.5v11" fill="none" stroke="currentColor" strokeWidth="1.3" />
-    {out ? (
-      <path d="M4.5 8h-2.5M11.5 8h2.5M5.5 5.5 3 8l2.5 2.5M10.5 5.5 13 8l-2.5 2.5"
-        fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-    ) : (
-      <path d="M3.5 8h3M12.5 8h-3M5 5.5 7.5 8 5 10.5M11 5.5 8.5 8 11 10.5"
-        fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-    )}
-  </svg>
-)
+const WIDTHS = [320, 620]     // the least each may be; the tabs in one row may need more
 
 export function RackToolbox({ anchor, kit, at, onPick, onShut, onPush, ctx, title }) {
   const [spot, setSpot] = useState(null)
@@ -69,9 +47,22 @@ export function RackToolbox({ anchor, kit, at, onPick, onShut, onPush, ctx, titl
   // change which tool the service has open, so going back finds that one as it was.
   // ONE width for the toolbox, whatever tool is open: a panel that resized
   // itself as you looked through its tabs was a panel that would not sit
-  // still. The button in the bar is the only thing that changes it.
-  const [wide, setWide] = useState(() => (Number(load(WIDE, WIDTHS[0])) === WIDTHS[1] ? WIDTHS[1] : WIDTHS[0]))
-  useEffect(() => { save(WIDE, wide) }, [wide])
+  // still. Narrow, it is as wide as all its tabs in a row; the button in the
+  // bar makes it wider, and only that slides.
+  const [big, setBig] = useState(() => Number(load(WIDE, WIDTHS[0])) === WIDTHS[1])
+  const [moves, setMoves] = useState(false)
+  const flip = () => { save(WIDE, WIDTHS[big ? 0 : 1]); setMoves(true); setBig(!big) }
+  const strip = useRef(null)
+  const [row, setRow] = useState({ tabs: 0, px: 0 })
+  useLayoutEffect(() => {
+    const last = strip.current?.lastElementChild
+    if (!last) return
+    const px = last.offsetLeft + last.offsetWidth - strip.current.firstElementChild.offsetLeft
+    // 12: the open tab is bold, and which one that is must not move the panel.
+    if (kit.length !== row.tabs || px > row.px) setRow({ tabs: kit.length, px: px + 12 })
+  })
+  const least = Math.max(WIDTHS[0], row.px)
+  const wide = Math.min(big ? Math.max(WIDTHS[1], least + 160) : least, window.innerWidth)
   const pushed = useRef(0)
   // Which end of this window the host opened for us (`frame.jsx`). Right is
   // what a window with no host has, and what a host gives when it can.
@@ -90,7 +81,10 @@ export function RackToolbox({ anchor, kit, at, onPick, onShut, onPush, ctx, titl
     try { window.parent.postMessage({ rack: 'frame-room', px }, window.location.origin) } catch { /* no host */ }
   }
 
-  useEffect(() => {
+  // Before the paint, and not before the tabs are measured: the panel is first seen where it stays.
+  const measured = row.px > 0
+  useLayoutEffect(() => {
+    if (!measured) return undefined
     const place = () => {
       // The EDITOR's own box, top and bottom — not the pane's.
       //
@@ -134,30 +128,28 @@ export function RackToolbox({ anchor, kit, at, onPick, onShut, onPush, ctx, titl
     if (anchor.current) ro.observe(anchor.current)
     window.addEventListener('resize', place)
     return () => { ro.disconnect(); window.removeEventListener('resize', place) }
-  }, [anchor, wide, onPush, side])
+  }, [anchor, wide, measured, onPush, side])
 
   // Shut, pushed or not, the editor gets its width back — and the host its room.
   useEffect(() => () => { if (pushed.current) { onPush?.(0); beg(0) } }, [onPush])
 
-  if (!spot) return null
-  const { push, ...style } = spot
+  const { push, ...style } = spot || { visibility: 'hidden' }      // drawn to be measured, not yet seen
   return (
-    <div className="rl-toolbox" style={{ ...style, width: wide }}>
+    <div className={`rl-toolbox${moves ? ' moves' : ''}`} style={{ ...style, width: wide }}>
       {/* Its own title bar, as tall as the pane's tab strip beside it, so the
           two read as one row. What it is, and the two things it can do. */}
       <div className="rl-toolbox-bar">
-        <Box />
+        <KitIcon name="toolbox" size={IC} />
         <span className="rl-toolbox-name">{title || tr("rk_box_title")}</span>
         <span className="rl-sp" />
         <button type="button" className="rl-btn rl-toolbox-btn rl-toolbox-span"
-          title={tr(wide === WIDTHS[1] ? "rk_box_narrow" : "rk_box_wide")}
-          {...press(() => setWide(wide === WIDTHS[1] ? WIDTHS[0] : WIDTHS[1]))}>
-          <Span out={wide !== WIDTHS[1]} />
+          title={tr(big ? "rk_box_narrow" : "rk_box_wide")} {...press(flip)}>
+          <KitIcon name={big ? 'arrows-in-line-horizontal' : 'arrows-out-line-horizontal'} size={IC} />
         </button>
-        <button type="button" className="rl-btn rl-toolbox-btn" title={tr("rk_box_fold")}
-          {...press(onShut)}>×</button>
+        <RackX title={tr("rk_box_fold")}
+          {...press(onShut)} />
       </div>
-      <div className="rl-tabs rl-toolbox-tabs">
+      <div className="rl-tabs rl-toolbox-tabs" ref={strip}>
         {kit.map((t) => {
           const mark = t.badge?.(ctx)
           return (

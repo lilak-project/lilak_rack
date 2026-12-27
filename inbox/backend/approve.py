@@ -18,6 +18,8 @@ that one project and a few minutes (lilak_portal_auth.delegate), never the perso
   note, mode todo_done  one open `- [ ] <todo>` line of note `match.id` ticked through the note's own
             PUT /api/todos (which stamps `✓ <day>`): the line must be there once, word for word (a due
             `» day` or `#system` tail included); already ticked → checked, missing or twice → refused
+  purchase  the empty fields of paperwork's purchase `match.id` that `fill` ({field: value}) has a value for,
+            read off its photos (`photos`, their ids): what a person has written since stays
   tags      each of `items` [{service, project, id, title, add}]: a rack record's `tags` grow
             (records/update), a note's first-line tag line grows (or one is put first);
             the person may leave items out (`pick`, their indices)
@@ -33,7 +35,7 @@ import urllib.request
 from datetime import date
 from pathlib import Path
 
-SVC = {"activity": "activities", "note": "note", "job": "jobboard", "note_delete": "note", "file_delete": "note"}
+SVC = {"activity": "activities", "note": "note", "job": "jobboard", "note_delete": "note", "file_delete": "note", "purchase": "paperwork"}
 DELETES = ("note_delete", "record_delete", "file_delete")
 TAG_LINE = re.compile(r"\s*(#[^\s#]+\s*)+")
 # 발표: one talk inside a larger event — the event (`parent`, a link to that activity's record: {"id": …},
@@ -42,6 +44,9 @@ INNER = ("parent", "session", "speaker", "affiliation")
 ACTIVITY = ("name", "kind", "start", "startTime", "end", "endTime", "place", "link", "comment") + INNER
 # an update may also touch the trip/talk side of an existing activity
 UPDATABLE = ACTIVITY + ("tripKind", "tripStart", "tripEnd", "role", "title", "host", "talkDate", "talkTime")
+# What a purchase candidate may fill (paperwork's def.jsx BUY), in the order shown.
+PURCHASE = {"goods": "품목", "site": "구매 사이트", "vendor": "구매 업체", "price": "가격", "currency": "통화", "qty": "개수", "shipping": "배송비", "extra": "기타 비용", "bought": "구매일",
+            "lead": "리드타임(일)", "received": "받음", "receivedOn": "받은 날", "inspected": "검수", "inspectedOn": "검수일", "memo": "메모"}
 GMAIL = "https://mail.google.com/mail/u/0/"
 
 
@@ -73,7 +78,7 @@ def main_project(svc: str) -> str:
     return projects[0] if projects else ""
 
 
-def call(auth: str, method: str, path: str, body=None) -> dict:
+def call(auth: str, method: str, path: str, body=None, timeout: float = 30) -> dict:
     """One call to a service through the portal's own proxy, for the caller: with a
     token delegated for that service/project only (`auth` is the caller's own header,
     shown to the portal to ask for it, and goes no further)."""
@@ -88,14 +93,16 @@ def call(auth: str, method: str, path: str, body=None) -> dict:
                                                               **({"Content-Type": "application/json"} if body is not None else {})},
                                  data=None if body is None else json.dumps(body).encode())
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
         try:
             said = json.load(e).get("detail")
         except Exception:                  # noqa: BLE001
             said = None
-        raise Refused(said or f"{path.split('/api/')[0]} → {e.code}") from None
+        no = Refused(said or f"{path.split('/api/')[0]} → {e.code}")
+        no.code = e.code
+        raise no from None
     except (urllib.error.URLError, TimeoutError) as e:
         raise Refused(f"{path.split('/api/')[0]}: {e}") from None
 
@@ -186,6 +193,32 @@ def tag_items(c: dict) -> list[dict]:
     return out
 
 
+def more_tags(c: dict, more, pick=None) -> dict:
+    """What the person typed beside a tags candidate's items: {"index": [tags]}, only for the items taken. As typed
+    (`#` or not; spaces, commas), each once whatever its case, without what was proposed anyway."""
+    out = {}
+    for i, it in enumerate(tag_items(c)) if isinstance(more, dict) else ():
+        said = more.get(str(i))
+        words = re.split(r"[\s,#]+", " ".join(map(str, said)) if isinstance(said, list) else str(said or ""))
+        have, new = {t.lower() for t in it["add"]}, []
+        for t in words:
+            if t and t.lower() not in have:
+                have.add(t.lower())
+                new.append(t[:80])
+        if new and (pick is None or i in pick):
+            out[str(i)] = new[:20]
+    return out
+
+
+def tagged(c: dict) -> list:
+    """A decided tags candidate, item by item: what was proposed, what the person added to it, and whether they
+    left the item out. Its sender reads this (GET /api/mine) to propose the next ones more alike."""
+    no, pick, more = c.get("status") == "discarded", c.get("picked"), c.get("more") or {}
+    return [{"service": it["service"], "project": it.get("project") or "", "id": it["id"], "title": it.get("title") or "",
+             "proposed": it["add"], "added": more.get(str(i)) or [], "left_out": no or (pick is not None and i not in pick)}
+            for i, it in enumerate(tag_items(c))]
+
+
 def with_tags(body: str, add: list) -> str:
     """A note's body with `add` on its first-line tag line (made the first line if it has none)."""
     lines = body.split("\n")
@@ -244,6 +277,46 @@ def _show(v) -> str:
     return str(v.get("id") or "") if isinstance(v, dict) else str(v or "")
 
 
+def _fits(k: str, v) -> bool:
+    """Whether a value is what paperwork keeps in that field: anyone signed in can leave a candidate."""
+    if k in ("received", "inspected"):
+        return v is True
+    if k in ("price", "shipping", "extra", "qty", "lead"):
+        return type(v) in ((int,) if k in ("qty", "lead") else (int, float)) and 0 <= v < 1e12      # not a bool, not NaN
+    if not isinstance(v, str):
+        return False
+    if k in ("bought", "receivedOn", "inspectedOn"):
+        try:
+            return date.fromisoformat(v).isoformat() == v
+        except ValueError:
+            return False
+    return v in ("KRW", "USD", "EUR", "JPY") if k == "currency" else len(v) <= 2000
+
+
+def _fill(c: dict) -> dict:
+    f = c.get("fill") if isinstance(c.get("fill"), dict) else {}
+    return {k: f[k] for k in PURCHASE if not _empty(f.get(k)) and _fits(k, f[k])}        # 0 (free shipping) is a value
+
+
+def _misfits(c: dict) -> list:
+    f = c.get("fill") if isinstance(c.get("fill"), dict) else {}
+    return [name for k, name in PURCHASE.items() if not _empty(f.get(k)) and not _fits(k, f[k])]
+
+
+def _empty(v) -> bool:
+    return v is None or v == "" or v is False
+
+
+def fills(c: dict, rec: dict) -> dict:
+    """What a purchase candidate changes on the record as it is now: its empty fields only. The currency
+    goes with a price it fills (a new purchase says KRW already)."""
+    f = _fill(c)
+    out = {k: v for k, v in f.items() if k != "currency" and _empty(rec.get(k))}
+    if "price" in out and f.get("currency"):
+        out["currency"] = f["currency"]
+    return out
+
+
 def changes(c: dict) -> dict:
     """What an update lays over: the activity's filled fields, or the note's added part."""
     if c.get("target") == "activity":
@@ -276,6 +349,10 @@ def blocked(c: dict) -> str:
         return "" if c.get("svc") and c.get("key") and c.get("recordId") else "지울 기록이 없습니다"
     if t == "file_delete":
         return "" if c.get("files") else "옮길 파일이 없습니다"
+    if t == "purchase":
+        if bad := _misfits(c):
+            return f"값의 형식이 맞지 않습니다: {', '.join(bad)}"
+        return "" if c.get("mode") == "update" and (c.get("match") or {}).get("id") and _fill(c) else "채울 구매나 내용이 없습니다"
     if t == "tags":
         return "" if any(it["add"] for it in tag_items(c)) else "붙일 태그가 없습니다"
     if c.get("mode") == "todo_done":
@@ -300,8 +377,9 @@ def current(c: dict, auth: str) -> dict:
     mid = str((c.get("match") or {}).get("id") or "")
     if c.get("target") == "note":
         return call(auth, "GET", f"/pp/{svc}/{proj}/api/notes/{urllib.request.quote(mid, safe='')}")
-    rec = next((x for x in call(auth, "GET", f"/pp/{svc}/{proj}/api/data").get("activities") or []
-                if str(x.get("id")) == mid), None)
+    key = "reports" if c.get("target") == "purchase" else "activities"
+    rec = next((x for x in call(auth, "GET", f"/pp/{svc}/{proj}/api/data").get(key) or []
+                if str(x.get("id")) == mid and (key == "activities" or x.get("kind") == "purchase")), None)
     if not rec:
         raise Refused("가리키는 기록이 이제 없습니다")
     return rec
@@ -358,10 +436,11 @@ def trash(c: dict, auth: str) -> dict:
     return {"svc": svc, "proj": proj, "id": str(c["noteId"]), "label": "휴지통"}
 
 
-def add_tags(c: dict, auth: str, pick=None) -> dict:
-    """Each picked item's tags added where it is; what was done, and what was refused."""
+def add_tags(c: dict, auth: str, pick=None, more=None) -> dict:
+    """Each picked item's tags (and `more`, more_tags) added where it is; what was done, and what was refused."""
     done, failed = [], []
     for i, it in enumerate(tag_items(c)):
+        it["add"] = it["add"] + ((more or {}).get(str(i)) or [])
         if (pick is not None and i not in pick) or not it["add"]:
             continue
         svc, proj, rid = str(it["service"]), str(it.get("project") or main_project(str(it["service"]))), str(it["id"])
@@ -440,7 +519,7 @@ def todo_done(c: dict, auth: str) -> dict:
     raise Refused("노트가 계속 바뀌어 체크하지 못했습니다")
 
 
-def approve(c: dict, auth: str, pick=None) -> dict:
+def approve(c: dict, auth: str, pick=None, more=None) -> dict:
     """Make it where it goes; the `made` the candidate is saved with."""
     why = blocked(c)
     if why:
@@ -450,7 +529,7 @@ def approve(c: dict, auth: str, pick=None) -> dict:
     if c.get("target") in DELETES:
         return trash(c, auth)
     if c.get("target") == "tags":
-        return add_tags(c, auth, pick)
+        return add_tags(c, auth, pick, more)
     svc, proj = where(c)
     if not svc or not proj:
         raise Refused(f"{c.get('target')} 를 받을 서비스나 프로젝트가 없습니다")
@@ -458,7 +537,12 @@ def approve(c: dict, auth: str, pick=None) -> dict:
     t = c.get("target")
     if c.get("mode") == "update":
         rid = str(c["match"]["id"])
-        if t == "activity":
+        if t == "purchase":
+            fields = fills(c, current(c, auth))
+            if not fields:
+                raise Refused("채울 칸이 이미 다 채워져 있습니다. 이 후보는 버림으로 닫아 주세요.")
+            call(auth, "POST", f"{base}/records/update", {"key": "reports", "id": rid, "fields": fields})
+        elif t == "activity":
             call(auth, "POST", f"{base}/records/update", {"key": "activities", "id": rid, "fields": changes(c)})
         else:
             n = current(c, auth)
@@ -480,7 +564,7 @@ def approve(c: dict, auth: str, pick=None) -> dict:
 def title(c: dict) -> str:
     if c.get("target") == "tags":
         return str(c.get("title") or f"태그 {len(tag_items(c))}건")
-    return str((c.get("title") if c.get("target") in ("note",) + DELETES else c.get("name")) or c.get("matchName")
+    return str((c.get("title") if c.get("target") in ("note", "purchase") + DELETES else c.get("name")) or c.get("matchName")
                or c.get("subject") or "")
 
 
@@ -523,6 +607,11 @@ def card(c: dict) -> dict:
         out["retitle"] = True
     if c.get("made"):
         out["made"] = c["made"]
+    if c.get("target") == "tags" and c.get("status") in ("approved", "discarded"):
+        out["tagged"] = tagged(c)
+    # Which purchase, and the photos already read for it: its sender does not read the same ones again.
+    if c.get("target") == "purchase":
+        out["purchase"] = {"id": str((c.get("match") or {}).get("id") or ""), "photos": c.get("photos") or []}
     # A job: what the inbox screen bundles it by (same recipe and project, sent close together) and
     # the order a bundle's yes goes in — the order they were sent (to the second; within one, by the
     # parameters, numbers as numbers), which becomes jobrun's queue order.
@@ -563,10 +652,16 @@ def detail(c: dict, auth: str, mail: str) -> list:
             out.append({"k": "items", "pick": c.get("status", "waiting") == "waiting",
                         "rows": [{"i": i, "title": str(it.get("title") or it["id"]),
                                   "where": f"{it['service']}/{it.get('project') or main_project(str(it['service']))}",
-                                  "add": it["add"]} for i, it in enumerate(tag_items(c))]})
+                                  "add": it["add"], "more": (c.get("more") or {}).get(str(i)) or []} for i, it in enumerate(tag_items(c))]})
         elif c.get("mode") == "update" and (c.get("match") or {}).get("id"):
             cur = current(c, auth)
-            if c.get("target") == "activity":
+            if c.get("target") == "purchase":
+                ch = fills(c, cur) if c.get("status", "waiting") in ("waiting", "held") else {}
+                say = lambda v: "✓" if v is True else "" if _empty(v) else f"{v:,}" if isinstance(v, (int, float)) else str(v)
+                out.append({"k": "change", "title": str(cur.get("goods") or title(c)),
+                            "rows": [[name, say(cur.get(k)), say(ch.get(k, cur.get(k)))] for k, name in PURCHASE.items()
+                                     if k in ch or not _empty(cur.get(k))]})
+            elif c.get("target") == "activity":
                 ch = changes(c)
                 out.append({"k": "change", "title": str(cur.get("name") or ""),
                             "rows": [[k + tz(k), _show(cur.get(k)), _show(ch.get(k, cur.get(k)))]

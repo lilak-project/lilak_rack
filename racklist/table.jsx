@@ -4,6 +4,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { colId } from './hooks.js'
 import { tr } from 'lilak-ui/i18n.jsx'
 import KitIcon from 'lilak-ui/icons.jsx'
+import { IC_ROW } from './iconsize.js'
+import { RackX, Ico } from './iconbutton.jsx'
 
 /**
  * The table shell: one column template, a sticky head, draggable edges, and
@@ -103,15 +105,16 @@ export function RackTable({ cols, onDrag, head, sort, onSort, facet, lit, childr
   }
   const nth = '.rl-tab-body[data-mv] .rl-row:not(.rl-frow) > :nth-child'
   const aside = mv && (mv.at > mv.from + 1 ? [mv.from + 2, mv.at, -mv.w] : [mv.at + 1, mv.from, mv.w])
+  const mark = (c) => (lit?.includes(c.k) ? <> <Ico name="filter" /></> : null)      // a filter is on it
   return (
     <div className="rl-tab-wrap">
       {edge.left && (
         <button type="button" className="rl-edge rl-edge-l" title={tr("rk_left_column")}
-          onClick={() => slide(-1)}>‹</button>
+          onClick={() => slide(-1)}><Ico name="caret-left" /></button>
       )}
       {edge.right && (
         <button type="button" className="rl-edge rl-edge-r" title={tr("rk_right_column")}
-          onClick={() => slide(1)}>›</button>
+          onClick={() => slide(1)}><Ico name="caret-right" /></button>
       )}
       <div className="rl-tab-body" ref={body} data-mv={mv ? '' : undefined}>
       {mv && <>
@@ -129,7 +132,7 @@ export function RackTable({ cols, onDrag, head, sort, onSort, facet, lit, childr
             {facet && i === 0 && c.fix ? (
               // Where every row was picked from: while a filter is chosen, what clears it.
               <button type="button" className="rl-fclear" title={tr("rk_filter_off")} aria-label={tr("rk_filter_off")}
-                onClick={facet.onClear}><KitIcon name="x" size={15} /></button>
+                onClick={facet.onClear}><KitIcon name="x" size={IC_ROW} /></button>
             ) : c.k === 'chk' && head ? (
               <input type="checkbox" checked={head.all}
                 ref={(el) => { if (el) el.indeterminate = !head.all && head.some }}
@@ -139,14 +142,14 @@ export function RackTable({ cols, onDrag, head, sort, onSort, facet, lit, childr
               // which column you are picking values from.
               <button type="button" className={`rl-sort rl-facet${facet.col === c.k ? ' on' : ''}`}
                 onClick={() => facet.onPick(c.k)}>
-                {c.label}
+                {c.label}{mark(c)}
                 {facet.count(c.k) > 0 && <i className="rl-arrow">{facet.count(c.k)}</i>}
               </button>
             ) : onSort && !c.fix ? (
               // The label IS the sort control: press it again and the arrow
               // turns over.
               <button type="button" className="rl-sort" onClick={() => onSort(c.k)}>
-                {c.label}
+                {c.label}{mark(c)}
                 {/* The one it is ordered by wears the arrow; the ones it falls
                     back on wear their place in the stack, so a column you
                     sorted three clicks ago still says it is doing something. */}
@@ -157,7 +160,7 @@ export function RackTable({ cols, onDrag, head, sort, onSort, facet, lit, childr
                   <i className="rl-arrow rl-dim">{sortRank(sort, c.k) + 1}</i>
                 )}
               </button>
-            ) : c.label}
+            ) : <>{c.label}{mark(c)}</>}
             {/* col.head: a control of the column's own beside its label (run the picked rows). */}
             {c.head && head && <span className="rl-colhead">{c.head(head)}</span>}
             {!c.fix && <i className="rl-grip" onMouseDown={(e) => {
@@ -232,8 +235,8 @@ export function RackSkeleton({ cols, rows = 14 }) {
 }
 
 /** A strip of tabs. `fixed` are the ones that are always there (no ×); the rest
- *  carry one, and wear a different colour so you can tell before you look. */
-export function RackTabs({ tabs, active, onPick, onClose, fixed = [], opened = false }) {
+ *  carry one, and wear a different colour so you can tell before you look. `icon`: stands before every name. */
+export function RackTabs({ tabs, active, onPick, onClose, fixed = [], opened = false, icon }) {
   return (
     <div className="rl-tabs">
       {tabs.map((t) => {
@@ -242,10 +245,10 @@ export function RackTabs({ tabs, active, onPick, onClose, fixed = [], opened = f
           <span key={t.id} className={`rl-tab${isFixed ? '' : ' rl-opened'}${t.id === active ? ' on' : ''}`}
             style={t.color ? { '--tone': t.color } : undefined}>
             <button type="button" className="rl-tabname" title={t.label}
-              onClick={() => onPick(t.id)}>{t.label}</button>
+              onClick={() => onPick(t.id)}>{icon && <Ico name={icon} />}{t.label}</button>
             {!isFixed && onClose && (
-              <button type="button" className="rl-x" title={tr("rk_close")}
-                onClick={() => onClose(t.id)} aria-label={tr("rk_close_named", t.label)}>×</button>
+              <RackX title={tr("rk_close")}
+                onClick={() => onClose(t.id)} aria-label={tr("rk_close_named", t.label)} />
             )}
           </span>
         )

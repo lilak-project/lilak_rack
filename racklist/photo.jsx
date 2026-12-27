@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import './strings.js'
 import { tr } from 'lilak-ui/i18n.jsx'
+import { IconButton } from './iconbutton.jsx'
 
 /**
  * A photo field's two windows: the camera (a viewfinder in the page, so a
@@ -149,8 +150,8 @@ export function RackPhotoEdit({ src, onSave, onClose }) {
           onPointerCancel={() => { drag.current = null }} />
         <span className="rl-hint">{tr(box ? "rk_edit_cut_hint" : "rk_edit_drag_hint")}</span>
         <div className="rl-over-bar">
-          <button type="button" className="rl-btn" disabled={!ready} onClick={turn}>{tr("rk_edit_turn")}</button>
-          <button type="button" className="rl-btn" disabled={!box} onClick={cut}>{tr("rk_edit_cut")}</button>
+          <IconButton icon="arrow-clockwise" title={tr("rk_edit_turn")} disabled={!ready} onClick={turn} />
+          <IconButton icon="crop" title={tr("rk_edit_cut")} disabled={!box} onClick={cut} />
           <button type="button" className="rl-btn rl-go" disabled={!ready}
             onClick={() => onSave(work.current.toDataURL('image/jpeg', 0.85))}>{tr("rk_photo_apply")}</button>
           <button type="button" className="rl-btn" onClick={onClose}>{tr("rk_close")}</button>

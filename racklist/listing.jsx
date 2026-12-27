@@ -2,6 +2,7 @@ import './strings.js'
 import { useState } from 'react'
 import { fill } from './sort.js'
 import { tr } from 'lilak-ui/i18n.jsx'
+import { Ico } from './iconbutton.jsx'
 
 /**
  * [나열] — the drawer under a table that turns its records into text by a rule.
@@ -34,7 +35,7 @@ export function RackListing({ list, picked, tokens, presets = [], say, open, set
           what you leave with. */}
       <button type="button" className={`rl-outhead${open ? ' on' : ''}`} onClick={() => setOpen(!open)}
         aria-expanded={open}>
-        <i className="rl-caret">{open ? '▾' : '▸'}</i>
+        <Ico name={open ? 'caret-down' : 'caret-right'} className="rl-caret" />
         <span>{tr("rk_listing")}</span>
         <span className="rl-hint">{picked ? tr("rk_selected_n", list.length, unit) : `${list.length}${unit}`}</span>
       </button>
@@ -46,7 +47,7 @@ export function RackListing({ list, picked, tokens, presets = [], say, open, set
           ))}
           {extra}
           <span className="rl-sp" />
-          <button type="button" className="rl-btn" disabled={!out} onClick={copy}>copy</button>
+          <button type="button" className="rl-btn" disabled={!out} onClick={copy}>Copy</button>
         </div>
         <div className="rl-rule-line">
           <span className="rl-hint">{tr("rk_listing_rule")}</span>

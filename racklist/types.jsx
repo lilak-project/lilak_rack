@@ -1,13 +1,17 @@
-import Select from 'lilak-ui/components/Select.jsx'
+import Select, { Combo } from 'lilak-ui/components/Select.jsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import './strings.js'
 import { tr, currentLang } from 'lilak-ui/i18n.jsx'
 import { RackTextRows } from './fields.jsx'
 import { RackCamera, RackPhotoEdit, canCamera } from './photo.jsx'
-import { authHeaders, linkProject, openInService, serviceColor, remoteDocOf } from './portal.js'
+import KitIcon from 'lilak-ui/icons.jsx'
+import { IC_ROW } from './iconsize.js'
+import { authHeaders, linkProject, openInService, serviceColor, serviceIcon, remoteDocOf } from './portal.js'
 import { useSharedTags, spellTag, tagKey, uniqueTags } from './tags.js'
 import { parseRule, describe, withUntil, withCount, withoutEnd, DAYS, dow, nth } from './rrule.js'
 import { chainKey, flowOf, flowFor, isFlowTag, sameFlow, withFlow, withFlowTag } from './chain.js'
+import { RackX, Ico } from './iconbutton.jsx'
+import { isMe, meClass, named, Who } from './me.jsx'
 
 /**
  * Field types — what a property of an [항목] IS, said once.
@@ -57,7 +61,7 @@ const BASE = {
 /** `grow`: as wide as the line leaves it (what is typed is text, and long). */
 function Input({ value, onChange, field, type = 'text', width, grow, placeholder, inputMode, maxLength }) {
   return (
-    <input className={`rl-in${field.mono ? ' rl-mono' : ''}`} type={type} inputMode={inputMode} maxLength={maxLength}
+    <input className={`rl-in${field.mono ? ' rl-mono' : ''}${field.person ? meClass(value) : ''}`} type={type} inputMode={inputMode} maxLength={maxLength}
       style={field.width ? { width: field.width } : grow ? { flex: '1 1 220px', minWidth: 0 } : { width }}
       value={str(value)}
       placeholder={placeholder || field.placeholder || ''}
@@ -67,8 +71,14 @@ function Input({ value, onChange, field, type = 'text', width, grow, placeholder
 
 /** `href: (v) => url` puts a link beside it (a doi → doi.org). `make: (rec)
  *  => value` puts a button beside it that writes the value by a rule (a name
- *  from the kind, the date and the title); `makeLabel` names the button. */
+ *  from the kind, the date and the title); `makeLabel` names the button.
+ *  `person`: it names a person, so mine is drawn as me (me.jsx): true, the name shown tells who; a
+ *  function of (rec, ctx), what does (a link { id }, an address, several spellings). */
 registerType('text', {
+  cell: (v, ctx) => {
+    const { person } = ctx?.field || {}
+    return person && str(v) ? named(str(v), typeof person === 'function' ? person(ctx.rec, ctx) : undefined) : str(v) || D
+  },
   Edit: (p) => {
     const made = p.field.make ? str(p.field.make(p.rec || {})) : ''
     return (
@@ -106,7 +116,7 @@ function GrowText({ value, onChange, field }) {
     el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`   // + its borders
     for (const [p, top] of kept) p.scrollTop = top
     // Typing at the end: the line just made stays in sight.
-    const pane = el.closest('.rl-edit')
+    const pane = el.closest('.rl-acts + .rl-rec:last-child') || el.closest('.rl-edit')     // what scrolls (rack.css .rl-edit)
     if (pane && document.activeElement === el && el.selectionStart === el.value.length) {
       const over = el.getBoundingClientRect().bottom - pane.getBoundingClientRect().bottom
       if (over > 0) pane.scrollTop += over
@@ -196,7 +206,8 @@ registerType('email', { Edit: (p) => <Input {...p} type="email" grow /> })
 
 registerType('check', {
   empty: () => false,
-  text: (v) => (v ? '✓' : ''),
+  text: (v) => (v ? '✓' : ''),       // as words: a filter, a listing
+  cell: (v) => (v ? <Ico name="check" /> : D),
   Edit: ({ value, onChange, field }) => (
     <label className="rl-hint">
       <input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} /> {field.hint || ''}
@@ -227,9 +238,11 @@ registerType('select', {
       <>
         {/* `selectWidth`: one width whatever is chosen, so a row of them does not shift (conference's field types) */}
         <Select className="rl-in" value={str(value)} onChange={(e) => onChange(e.target.value)}
+          title={field.bar ? field.label : undefined} steady={field.bar}      /* on the bar no label stands beside it, and nothing after it moves */
           style={field.selectWidth ? { width: field.selectWidth } : undefined}>
-          {/* An option that is itself the empty value ('' = "every one") stands in for the dash. */}
-          {!field.required && !flatOptions(options).some((o) => Array.isArray(o) && o[0] === '') && <option value="">—</option>}
+          {/* The dash empties the field. Not for one that starts with a value (`default`): it always has one, and
+              the dash is there only while it does not. An option that is itself '' ("every one") stands in for it. */}
+          {!field.required && !(field.default && str(value)) && !flatOptions(options).some((o) => Array.isArray(o) && o[0] === '') && <option value="">—</option>}
           {(options || []).map((o) => (o?.group
             ? <optgroup key={o.group} label={o.group}>{o.options.map(option)}</optgroup>
             : option(o)))}
@@ -284,12 +297,12 @@ function Chips({ value, onChange, field, ctx, single, shared }) {
   // whatever its case — and a tag typed takes the spelling already in use.
   const options = useMemo(() => (shared ? uniqueTags([...namesFor(field, ctx), ...shared]) : namesFor(field, ctx)),
     [field, ctx, shared])
-  const id = `rl-dl-${field.k}`
-  const put = () => {
-    const t = shared ? spellTag(add, options) : storedFor(field, ctx, add.trim())
+  const wears = (t) => vals.some((x) => (shared ? tagKey(x) === tagKey(t) : x === t))
+  const put = (name = add) => {
+    const t = shared ? spellTag(name, options) : storedFor(field, ctx, name.trim())
     if (!t) return
     if (single) onChange(t)
-    else if (!vals.some((x) => (shared ? tagKey(x) === tagKey(t) : x === t))) onChange([...vals, t])
+    else if (!wears(t)) onChange([...vals, t])
     setAdd('')
   }
   return (
@@ -305,19 +318,17 @@ function Chips({ value, onChange, field, ctx, single, shared }) {
               ? <button type="button" className="rl-lnk" onClick={() => ctx.openClass(field.of, classRec(field, ctx, t).id || t)}>
                 {isFlowTag(t) ? String(t).trim().slice(1) : shownAs(field, ctx, t)}</button>
               : isFlowTag(t) ? String(t).trim().slice(1) : shownAs(field, ctx, t)}
-            <button type="button" className="rl-x" title={tr("rk_detach")}
-              onClick={() => onChange(single ? '' : vals.filter((x) => x !== t))}>×</button>
+            <RackX title={tr("rk_detach")}
+              onClick={() => onChange(single ? '' : vals.filter((x) => x !== t))} />
           </span>
         ))}
         {vals.length === 0 && <span className="rl-hint">{tr("rk_none")}</span>}
       </div>
       {(!single || vals.length === 0) && (
         <div className="rl-rrow">
-          <input className="rl-in" style={{ flex: '1 1 220px', minWidth: 0 }} list={id} value={add}
-            placeholder={field.placeholder || field.label || ''} onChange={(e) => setAdd(e.target.value)}
-            onBlur={put} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); put() } }} />
-          <datalist id={id}>{options.map((t) => <option key={t} value={t} />)}</datalist>
-          <button type="button" className="rl-btn" onClick={put} disabled={!add.trim()}>+</button>
+          <Combo className="rl-in" style={{ flex: '1 1 220px', minWidth: 0 }} value={add} onChange={setAdd} options={options.filter((t) => !wears(shared ? t : storedFor(field, ctx, t)))}
+            placeholder={field.placeholder || field.label || ''} onPick={put} onEnter={() => put()} onLeave={() => put()} />
+          <button type="button" className="rl-btn rl-key" onClick={() => put()} disabled={!add.trim()}><Ico name="plus" /></button>
         </div>
       )}
     </div>
@@ -439,8 +450,8 @@ registerType('rows', {
               return <T.Edit key={s.k} value={e?.[s.k]} field={{ ...s, width: s.width || 140 }}
                 ctx={{ ...ctx, field: s }} onChange={(v) => put(i, s.k, v)} />
             })}
-            <button type="button" className="rl-x" title={tr("rk_delete_row")}
-              onClick={() => onChange(rows.filter((_, j) => j !== i))}>×</button>
+            <RackX title={tr("rk_delete_row")}
+              onClick={() => onChange(rows.filter((_, j) => j !== i))} />
           </div>
         ))}
         <button type="button" className="rl-btn" onClick={() => onChange([...rows, blank()])}>
@@ -497,8 +508,8 @@ function Files({ value, onChange, field, ctx }) {
         <div key={`${f.name}-${i}`} className="rl-rrow">
           <button type="button" className="rl-btn" onClick={() => download(f.data, f.name)}>{f.name}</button>
           <span className="rl-hint">{f.size ? kb(f.size) : ''}</span>
-          <button type="button" className="rl-x" title={tr("rk_delete")}
-            onClick={() => onChange(files.filter((_, j) => j !== i))}>×</button>
+          <RackX title={tr("rk_delete")}
+            onClick={() => onChange(files.filter((_, j) => j !== i))} />
         </div>
       ))}
       <button type="button" className="rl-btn" onClick={() => pick.current?.click()}>{tr("rk_add_file")}</button>
@@ -543,7 +554,37 @@ export function remoteDoc(svc, proj) {
   }
   return REMOTE.get(k)
 }
-export const forgetRemote = (svc, proj) => REMOTE.delete(`${svc}/${proj}`)
+const forgot = new Set()        // who reads them (schema.js useRemoteDocs), to read again
+export const onForgotten = (fn) => { forgot.add(fn); return () => { forgot.delete(fn) } }
+export const forgetRemote = (svc, proj) => { REMOTE.delete(`${svc}/${proj}`); forgot.forEach((fn) => fn(svc, proj)) }
+
+/** To a record of another service ({ svc, proj, id, label }): beside this one, as an editor tab. Pressed
+ *  with ⌘ (Ctrl), or on a page with no editors, over to that service instead. */
+export const openLink = (ctx, l, e) => (ctx?.openRecord && !e?.metaKey && !e?.ctrlKey
+  ? ctx.openRecord({ svc: l.svc, proj: l.proj, id: l.id, label: l.label }) : openInService(l.svc, l.proj, l.id))
+/** What the portal draws a service with. */
+export function useService(svc) {
+  const [s, setS] = useState({ color: '', icon: '' })
+  useEffect(() => {
+    let on = true
+    Promise.all([serviceColor(svc), serviceIcon(svc)]).then(([color, icon]) => { if (on) setS({ color, icon }) })
+    return () => { on = false }
+  }, [svc])
+  return s
+}
+/** A record of another service, wherever a record names one: that service's icon and colour, the record's
+ *  name. `children`: a × of the field's own. */
+export function LinkChip({ link, ctx, children }) {
+  const { color, icon } = useService(link.svc)
+  const mine = isMe(link)
+  return (
+    <span className={`rl-link${mine ? ' rl-me' : ''}`} style={mine ? { '--c': 'var(--rk-me)' } : color ? { '--c': color } : undefined}>
+      <button type="button" data-keep title={`${link.label}\n${tr('rk_open_beside', link.svc)}`}
+        onClick={(e) => openLink(ctx, link, e)}><KitIcon name={icon || 'link'} size={IC_ROW} /><span>{link.label}</span></button>
+      {children}
+    </span>
+  )
+}
 
 /** Where a ref field points, normalised. */
 export function refTarget(field, def) {
@@ -587,7 +628,6 @@ function RefEdit({ value, onChange, field, ctx }) {
   const links = list(value)
   const [q, setQ] = useState('')
   const byLabel = useMemo(() => new Map(options.map((o) => [o.label, o])), [options])
-  const id = `rl-ref-${field.k}`
   const mk = (o) => (t.local ? { id: o.id } : { svc: t.svc, proj: t.proj, id: o.id, label: o.label })
   const put = () => {
     const o = byLabel.get(q.trim())
@@ -610,32 +650,24 @@ function RefEdit({ value, onChange, field, ctx }) {
     <div className="rl-rows rl-chips">
       {!t.local && ctx.remote?.[`${t.svc}/${t.proj}`]?.denied && <span className="rl-hint rl-warn">{tr("rk_ref_denied", t.svc, t.proj)}</span>}
       <div className="rl-rrow">
-        {links.map((l) => (
-          <span key={l.id || `name:${l.label}`} className={`rl-tag${l.id ? '' : ' rl-unlinked'}`}
-            title={l.id ? '' : tr("rk_name_only_no_link")}>
-            {t.local && l.id && ctx.openItem
-              ? <button type="button" className="rl-lnk" onClick={() => ctx.openItem(l.id)}>{name(l)}</button>
-              // A record in another service: press it and you are there.
-              : !t.local && l.id
-                ? <button type="button" className="rl-lnk" title={tr("rk_open_in", t.svc)}
-                  // Framed in another service's pane (?solo=): the record opens in that page's editors, beside.
-                  onClick={() => (ctx.framed && ctx.openRecord
-                    ? ctx.openRecord({ svc: l.svc || t.svc, proj: l.proj || t.proj, id: l.id, label: name(l) })
-                    : openInService(l.svc || t.svc, l.proj || t.proj, l.id))}>{name(l)}</button>
-                : name(l)}
-            <button type="button" className="rl-x" title={tr("rk_unlink")}
-              onClick={() => onChange(field.many ? links.filter((x) => x !== l) : null)}>×</button>
-          </span>
-        ))}
+        {links.map((l) => {
+          const drop = <RackX title={tr("rk_unlink")} onClick={() => onChange(field.many ? links.filter((x) => x !== l) : null)} />
+          return !t.local && l.id
+            ? <LinkChip key={l.id} ctx={ctx} link={{ svc: l.svc || t.svc, proj: l.proj || t.proj, id: l.id, label: name(l) }}>{drop}</LinkChip>
+            : (
+              <span key={l.id || `name:${l.label}`} className={`rl-tag${l.id ? '' : ' rl-unlinked'}${meClass(l)}`}
+                title={l.id ? '' : tr("rk_name_only_no_link")}>
+                {l.id && ctx.openItem ? <button type="button" className="rl-lnk" onClick={() => ctx.openItem(l.id)}>{name(l)}</button> : name(l)}
+                {drop}
+              </span>
+            )
+        })}
         {links.length === 0 && <span className="rl-hint">{t.svc ? tr("rk_link_to_items_of", t.svc) : tr("rk_none")}</span>}
       </div>
       {(field.many || links.length === 0) && (
         <div className="rl-rrow">
-          <input className="rl-in" style={{ flex: '1 1 220px', minWidth: 0 }} list={id} value={q}
-            placeholder={options.length ? tr("rk_search_and_pick") : tr("rk_loading")}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); put() } }} />
-          <datalist id={id}>{options.map((o) => <option key={o.id} value={o.label} />)}</datalist>
+          <Combo className="rl-in" style={{ flex: '1 1 220px', minWidth: 0 }} value={q} options={[...byLabel.keys()]}
+            placeholder={options.length ? tr("rk_search_and_pick") : tr("rk_loading")} onChange={setQ} onEnter={put} />
           <button type="button" className="rl-btn" onClick={put} disabled={!byLabel.has(q.trim())}>{tr("rk_link")}</button>
           {field.names && q.trim() && !byLabel.has(q.trim()) && (
             <button type="button" className="rl-btn" onClick={putName}>{tr("rk_name_only")}</button>
@@ -650,6 +682,7 @@ registerType('ref', {
   empty: () => null,
   text(v, ctx) { return list(v).map((l) => refLabelOf(l, ctx.field, ctx)).filter(Boolean).join(', ') },
   sort(v, ctx) { return this.text(v, ctx) || null },
+  cell(v, ctx) { return named(this.text(v, ctx), list(v)) || D },
   Edit: (p) => <RefEdit {...p} />,
   tidy: (v) => v || null,
 })
@@ -664,11 +697,11 @@ function refCell(v, ctx) {
     <span key={l.id || `n${i}`}>
       {i > 0 && ', '}
       {l.id ? (
-        <button type="button" className="rl-lnk" title={tr("rk_open_in", t.svc)}
-          onClick={(e) => { e.stopPropagation(); openInService(l.svc || t.svc, l.proj || t.proj, l.id) }}>
+        <button type="button" className={`rl-lnk${meClass(l)}`} title={tr("rk_open_in", t.svc)}
+          onClick={(e) => { e.stopPropagation(); openLink(ctx, { svc: l.svc || t.svc, proj: l.proj || t.proj, id: l.id, label: refLabelOf(l, ctx.field, ctx) }, e) }}>
           {refLabelOf(l, ctx.field, ctx)}
         </button>
-      ) : refLabelOf(l, ctx.field, ctx)}
+      ) : <Who who={l}>{refLabelOf(l, ctx.field, ctx)}</Who>}
     </span>
   ))
 }
@@ -708,8 +741,8 @@ registerType('members', {
               {r ? <button type="button" className="rl-lnk rl-mono" onClick={() => ctx.openItem?.(id)}>{itemLabel(def, r)}</button>
                 : <span className="rl-hint">{tr("rk_missing_item_id", id)}</span>}
               {r && field.show && <span className="rl-hint">{field.show(r)}</span>}
-              <button type="button" className="rl-x" title={tr("rk_remove_from_list")}
-                onClick={() => onChange(ids.filter((x) => x !== id))}>×</button>
+              <RackX title={tr("rk_remove_from_list")}
+                onClick={() => onChange(ids.filter((x) => x !== id))} />
             </div>
           )
         })}
@@ -779,7 +812,7 @@ function Shot({ value, onChange, field, ctx }) {
         <button type="button" className="rl-btn" onClick={() => (canCamera() ? setOver('cam') : snapApp.current?.click())}>{tr("rk_cam_take")}</button>
         <button type="button" className="rl-btn" onClick={() => pick.current?.click()}>{tr("rk_photo_file")}</button>
         {value && <button type="button" className="rl-btn" onClick={() => setOver('edit')}>{tr("rk_photo_edit")}</button>}
-        {value && <button type="button" className="rl-x" title={tr("rk_delete")} onClick={() => onChange('')}>×</button>}
+        {value && <RackX title={tr("rk_delete")} onClick={() => onChange('')} />}
       </span>
       {fileIn(pick)}
       {fileIn(snapApp, 'environment')}
@@ -810,7 +843,9 @@ registerType('image', {
  *              field: 'papers', label: 'name' } }
  *
  *  Nothing is stored here: the other service's links are the only copy, so the
- *  two can never disagree. Each one opens that record there. */
+ *  two can never disagree. In the editor they stand in the row of links (links.jsx), not among the
+ *  fields; `make: { label, title, when(rec, ctx), run(rec, ctx) → { svc, proj, id, label } }` lets
+ *  that row's + make one. */
 export function backlinksOf(rec, field, ctx) {
   const f = field.from || {}
   const proj = linkProject(f.svc)
@@ -825,37 +860,21 @@ export function backlinksOf(rec, field, ctx) {
 registerType('backlinks', {
   text: (v) => list(v).map((l) => l.label).join(', '),
   sort: (v) => list(v).length || null,
-  cell: (v) => {
+  cell: (v, ctx) => {
     const links = list(v)
     if (!links.length) return D
     return links.map((l, i) => (
       <span key={l.id}>
         {i > 0 && ', '}
         <button type="button" className="rl-lnk" title={tr("rk_open_in", l.svc)}
-          onClick={(e) => { e.stopPropagation(); openInService(l.svc, l.proj, l.id) }}>{l.label}</button>
+          onClick={(e) => { e.stopPropagation(); openLink(ctx, l, e) }}>{l.label}</button>
       </span>
     ))
-  },
-  Show: ({ value }) => {
-    const links = list(value)
-    if (!links.length) return <span className="rl-hint">{tr("rk_none")}</span>
-    return (
-      <div className="rl-rows">
-        <div className="rl-rrow" style={{ flexWrap: 'wrap' }}>
-          {links.map((l) => (
-            <span key={l.id} className="rl-tag">
-              <button type="button" className="rl-lnk" title={tr("rk_open_in", l.svc)}
-                onClick={() => openInService(l.svc, l.proj, l.id)}>{l.label}</button>
-            </span>
-          ))}
-        </div>
-      </div>
-    )
   },
 })
 
 // ─── a note about the record, in the note service ─────────────────────────
-/** `type: 'note'` — the record's note in the note service (`svc`, `proj`;
+/** `type: 'note'` — in the editor's row of links (links.jsx), not among its fields: the record's note in the note service (`svc`, `proj`;
  *  'note' by default), named `title(rec)`. Made when asked; a note already
  *  there by that name is the one meant, not a second. Kept as { id, title }
  *  and found again by its id — or by its name, if the id never got saved. */
@@ -870,72 +889,40 @@ function notesOf(svc, proj, fresh) {
   }
   return NOTES.get(k)
 }
-/** bare: the button alone (노트 만들기 / 노트 열기), for an editor's action bar. */
-export function NoteEdit({ value, onChange, field, rec, ctx, bare }) {
+/** The record's note, for the row of links (links.jsx): `found` ({ id, title }) once there is one, `make()` to make
+ *  it (→ it, wearing the record's tags and flow; throws what went wrong), `ready` when the note service has answered. */
+export function useNote({ value, onChange, field, rec, ctx }) {
   const svc = field.svc || 'note', proj = linkProject(svc)
   const title = str(field.title ? field.title(rec || {}) : '').trim()
   const [notes, setNotes] = useState(null)
-  const [tone, setTone] = useState('')            // the note service's colour, for its tab
-  useEffect(() => { serviceColor(svc).then(setTone) }, [svc])
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  // Read again when the value changes: the same field's button elsewhere (the action bar) may have made the note.
-  useEffect(() => { let on = true; notesOf(svc, proj).then((n) => { if (on) setNotes(n) }); return () => { on = false } }, [svc, proj, value?.id])
-  const found = notes && (notes.find((n) => value?.id && n.id === value.id) || notes.find((n) => title && n.title === title))
+  useEffect(() => { let on = true; notesOf(svc, proj).then((n) => { if (on) setNotes(n) }); return () => { on = false } }, [svc, proj])
+  const found = notes?.find((n) => value?.id && n.id === value.id) || notes?.find((n) => title && n.title === title)
   async function make() {
-    setBusy(true); setErr('')
-    try {
-      const had = (await notesOf(svc, proj, true)).find((n) => n.title === title)
-      const r = had ? null : await noteApi(svc, proj, '/notes', { method: 'POST', body: JSON.stringify({ title }) })
-      if (r && !r.ok) throw new Error(tr("rk_note_create_failed", r.status))
-      let n = had || await r.json()
-      // A new note wears the record's tags, in its text, where a note's tags live —
-      // and its flow (chain.js) and the record's day, so the notes step as the
-      // records do (a note's flow goes by the notes' dates).
-      const tags = (rec?.tags || []).map((t) => `#${String(t).trim().replace(/\s+/g, '_')}`).join(' ')
-      const items = ctx?.doc?.[ctx.def?.item.key] || []
-      const flow = ctx?.def ? flowOf(ctx.def, rec, (x) => items.find((r) => String(r[ctx.def.item.id || 'id']) === x)) : ''
-      const day = String(rec?.[ctx?.def?.calendar?.start] || '').slice(0, 10)
-      if (!had && (tags || flow)) {
-        const put = await noteApi(svc, proj, `/notes/${encodeURIComponent(n.id)}`,
-          { method: 'PUT', body: JSON.stringify({ baseVersion: n.version, ...(tags ? { body: `${tags}\n\n` } : {}),
-            ...(flow && day ? { date: day } : {}),
-            // A flow that is a tag is among the tags above; an old one (an id) goes where it went.
-            ...(flow && !isFlowTag(flow) ? { fields: { ...(n.fields || {}), chain: flow } } : {}) }) })
-        if (put.ok) n = await put.json()
-        else setErr(tr("rk_note_create_failed", put.status))
-      }
-      // The list first, so the other button for this field finds the note when the value reaches it.
-      setNotes(await notesOf(svc, proj, true))
-      onChange({ id: n.id, title: n.title })
-    } catch (e) { setErr(String(e.message || e)) } finally { setBusy(false) }
+    const had = (await notesOf(svc, proj, true)).find((n) => n.title === title)
+    const r = had ? null : await noteApi(svc, proj, '/notes', { method: 'POST', body: JSON.stringify({ title }) })
+    if (r && !r.ok) throw new Error(tr("rk_note_create_failed", r.status))
+    let n = had || await r.json()
+    // A new note wears the record's tags, in its text, where a note's tags live —
+    // and its flow (chain.js) and the record's day, so the notes step as the
+    // records do (a note's flow goes by the notes' dates).
+    const tags = (rec?.tags || []).map((t) => `#${String(t).trim().replace(/\s+/g, '_')}`).join(' ')
+    const items = ctx?.doc?.[ctx.def?.item.key] || []
+    const flow = ctx?.def ? flowOf(ctx.def, rec, (x) => items.find((r) => String(r[ctx.def.item.id || 'id']) === x)) : ''
+    const day = String(rec?.[ctx?.def?.calendar?.start] || '').slice(0, 10)
+    if (!had && (tags || flow)) {
+      const put = await noteApi(svc, proj, `/notes/${encodeURIComponent(n.id)}`,
+        { method: 'PUT', body: JSON.stringify({ baseVersion: n.version, ...(tags ? { body: `${tags}\n\n` } : {}),
+          ...(flow && day ? { date: day } : {}),
+          // A flow that is a tag is among the tags above; an old one (an id) goes where it went.
+          ...(flow && !isFlowTag(flow) ? { fields: { ...(n.fields || {}), chain: flow } } : {}) }) })
+      if (put.ok) n = await put.json()
+      else ctx?.say?.(tr("rk_note_create_failed", put.status))      // the note is there, without its tags
+    }
+    setNotes(await notesOf(svc, proj, true))
+    onChange({ id: n.id, title: n.title })
+    return n
   }
-  if (!notes) return bare ? null : <span className="rl-hint">{tr("rk_note_finding")}</span>
-  if (found) {
-    // 노트 열기: the note's own editor, as a tab beside this record's. Its
-    // name goes to the note service itself.
-    const open = () => (ctx?.openFrame
-      ? ctx.openFrame({ id: `note:${found.id}`, label: found.title, color: tone, src: `/pp/${svc}/${proj}/?solo=${encodeURIComponent(found.id)}` })
-      : openInService(svc, proj, found.id))
-    if (bare) return <button type="button" className="rl-btn" onClick={open}>{tr("rk_note_open")}</button>
-    return (
-      <>
-        <button type="button" className="rl-lnk" title={tr("rk_open_in", svc)}
-          onClick={() => openInService(svc, proj, found.id)}>{found.title}</button>
-        <button type="button" className="rl-btn" onClick={open}>{tr("rk_note_open")}</button>
-      </>
-    )
-  }
-  const create = <button type="button" className="rl-btn" disabled={!title || busy} onClick={make}>{tr("rk_note_create")}</button>
-  if (bare) return <>{create}{err && <span className="rl-hint rl-warn">{err}</span>}</>
-  return (
-    <>
-      {create}
-      {title && <span className="rl-hint">{title}</span>}
-      {value?.id && <span className="rl-hint rl-warn">{tr("rk_note_gone")}</span>}
-      {err && <span className="rl-hint rl-warn">{err}</span>}
-    </>
-  )
+  return { svc, proj, title, ready: !!notes, found, make }
 }
 /** A record in a flow takes its note into that flow: notes step as their records
  *  do. The record's flow wins over what the note says; the note of a record in
@@ -979,9 +966,8 @@ registerType('note', {
   text: (v) => str(v?.title),
   cell: (v, ctx) => (v?.id ? (
     <button type="button" className="rl-lnk" title={v.title}
-      onClick={(e) => { e.stopPropagation(); openInService(ctx.field.svc || 'note', linkProject(ctx.field.svc || 'note'), v.id) }}>{tr("rk_note")}</button>
+      onClick={(e) => { e.stopPropagation(); openLink(ctx, { svc: ctx.field.svc || 'note', proj: linkProject(ctx.field.svc || 'note'), id: v.id, label: v.title }, e) }}>{tr("rk_note")}</button>
   ) : D),
-  Edit: (p) => <NoteEdit {...p} />,
   tidy: (v) => (v?.id ? { id: v.id, title: str(v.title) } : null),
 })
 
@@ -1023,24 +1009,21 @@ function ChainEdit({ value, rec, ctx, patch }) {
     patch(withFlow(def, rec, to))
     setQ('')
   }
-  const id = `rl-chain-${ctx.field.k}`
   return (
     <div className="rl-rows rl-chips">
       <div className="rl-rrow">
         {flow ? (
           <span className={isFlowTag(flow) ? 'rl-tag rl-flow' : 'rl-tag'}>
             {isFlowTag(flow) ? `${String(flow).trim().slice(1)} · ${inFlow.length}` : tr('rk_flow_in', name(inFlow[0] || rec), inFlow.length)}
-            {own && <button type="button" className="rl-x" title={tr('rk_flow_out')} onClick={() => patch(withFlow(def, rec, ''))}>×</button>}
+            {own && <RackX title={tr('rk_flow_out')} onClick={() => patch(withFlow(def, rec, ''))} />}
           </span>
         ) : <span className="rl-hint">{tr('rk_flow_none')}</span>}
         {flow && !own && <span className="rl-hint">{tr('rk_flow_repeat')}</span>}
       </div>
       {!own && (
         <div className="rl-rrow">
-          <input className="rl-in" style={{ flex: '1 1 220px', minWidth: 0 }} list={id} value={q}
-            placeholder={tr('rk_flow_pick')} onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); put() } }} />
-          <datalist id={id}>{[...options.keys()].map((o) => <option key={o} value={o} />)}</datalist>
+          <Combo className="rl-in" style={{ flex: '1 1 220px', minWidth: 0 }} value={q} options={[...options.keys()]}
+            placeholder={tr('rk_flow_pick')} onChange={setQ} onEnter={put} />
           <button type="button" className="rl-btn" onClick={put} disabled={!options.has(q.trim())}>{tr('rk_flow_put')}</button>
         </div>
       )}
@@ -1172,7 +1155,7 @@ function RepeatEdit({ value, onChange, field, rec }) {
           <span className="rl-hint">{tr("rk_skipped_dates")}</span>
           {v.ex.map((d) => (
             <span key={d} className="rl-tag">{d}
-              <button type="button" className="rl-x" title={tr("rk_put_back")} onClick={() => put(v.rule, v.ex.filter((x) => x !== d))}>×</button>
+              <RackX title={tr("rk_put_back")} onClick={() => put(v.rule, v.ex.filter((x) => x !== d))} />
             </span>
           ))}
         </div>

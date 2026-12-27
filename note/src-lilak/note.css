@@ -3,7 +3,7 @@
 
 /* Past its day and still open: said in the colour the rack keeps for warnings,
    not in a badge — the row is already the thing you are reading. */
-.rl-hit.nt-late .rl-c { color: var(--rk-danger, #b91c1c); }
+.rl-hit.nt-late .rl-c { color: var(--rk-danger); }
 
 /* A todo that is done is still worth seeing — just not first. */
 .rl-hit.rl-done .rl-c { color: var(--rk-mute); text-decoration: line-through; }
@@ -50,7 +50,7 @@
 .nt-embed-auto {
   position: absolute; right: 2px; top: 6px; height: 17px; padding: 0 5px;
   border: 1px solid var(--rk-line); background: var(--rk-panel);
-  font: inherit; font-size: var(--fs-tiny); line-height: 15px; color: var(--rk-dim);
+  font: inherit; font-size: var(--rk-fs-sub); line-height: 15px; color: var(--rk-dim);
   cursor: pointer; opacity: 0;
 }
 .nt-embed-box:hover .nt-embed-grip, .nt-embed-box:hover .nt-embed-auto { opacity: 1; }
@@ -84,8 +84,8 @@
   /* The clip takes a border off with the corner it cuts, so the edge IS the
      chip: the element is painted in the edge colour, and a copy of the
      silhouette one pixel in carries the fill. */
-  background: var(--rk-cite-t, #1d4ed8);
-  color: var(--rk-cite-t, #1d4ed8);
+  background: var(--rk-cite-t);
+  color: var(--rk-cite-t);
   font-size: .92em;
   z-index: 0;
 }
@@ -101,7 +101,7 @@
   position: absolute; inset: 0; z-index: -1;
   clip-path: polygon(1.3px 50%, 9.5px 1px, calc(100% - 1px) 1px,
                      calc(100% - 1px) calc(100% - 1px), 9.5px calc(100% - 1px));
-  background: var(--rk-cite, #dbeafe);
+  background: var(--rk-cite);
 }
 /* the hole */
 .nt-tag-in::before, .nt-tag::before {
@@ -109,7 +109,7 @@
   position: absolute;
   left: calc(var(--nt-point) + 2px); top: 50%;
   width: 3px; height: 3px; margin-top: -2.5px;
-  border: 1px solid var(--rk-cite-t, #1d4ed8); border-radius: 50%;
+  border: 1px solid var(--rk-cite-t); border-radius: 50%;
   background: var(--rk-panel, #fff);
 }
 
@@ -168,9 +168,9 @@
 }
 /* Its day has passed and the line is still open. */
 .nt-due-in.nt-due-late {
-  background: #fee2e2;
-  border-color: var(--rk-danger, #b91c1c);
-  color: var(--rk-danger, #b91c1c);
+  background: var(--rk-danger-bg);
+  border-color: var(--rk-danger);
+  color: var(--rk-danger);
 }
 /* `!!`: an urgent todo, in the colour its bar has on the calendar. */
 .nt-urgent { color: #c2410c; font-weight: 400; margin-right: 4px; }
@@ -221,6 +221,10 @@
   mask: var(--face) no-repeat center / 19px 19px;
 }
 
+.nt-auth-in.shared, .nt-auth.shared { --face: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M232,128c0,.51,0,1,0,1.52-.34,14.26-5.63,30.48-28,30.48-23.14,0-28-17.4-28-32V88a8,8,0,0,0-8.53-8A8.17,8.17,0,0,0,160,88.27v4a48,48,0,1,0,6.73,64.05,40.19,40.19,0,0,0,3.38,5C175.48,168,185.71,176,204,176a54.81,54.81,0,0,0,9.22-.75,4,4,0,0,1,4.09,6A104.05,104.05,0,0,1,125.91,232C71.13,230.9,26.2,186.86,24.08,132.11A104,104,0,1,1,232,128ZM96,128a32,32,0,1,0,32-32A32,32,0,0,0,96,128Z'/%3E%3C/svg%3E"); border-color: var(--rk-shared, #0f766e); color: var(--rk-shared, #0f766e); background: color-mix(in srgb, var(--rk-shared, #0f766e) 10%, var(--rk-panel, #fff)); }
+
+.nt-auth-in.rl-me, .nt-auth.rl-me { border-color: var(--rk-me-l); color: var(--rk-me); background: var(--rk-me-bg); }
+
 /* The calendar `>> ` opens: it stands in the line, in the field's own clothes.
    Picking a day writes the 📅 mark and the field goes away. */
 /* The little month that `>>` opens, and that pressing a date re-opens. It
@@ -231,11 +235,11 @@
   position: absolute; z-index: 30; top: 1.4em; left: 0;
   padding: 4px; border: 1px solid var(--rk-cite-t); border-radius: 3px;
   background: var(--rk-panel); box-shadow: 0 4px 14px rgba(0,0,0,.18);
-  font-family: var(--rk-sans); font-size: 12px; line-height: 1;
+  font-family: var(--rk-sans); font-size: var(--rk-cal-fs); line-height: 1;
   user-select: none;
 }
 .nt-cal.nt-cal-left { left: auto; right: 0; }
-.nt-cal:focus { outline: 1px solid var(--rk-accent, var(--rk-cite-t)); }
+.nt-cal:focus { outline: 1px solid var(--rk-cite-t); }
 .nt-cal-head { display: flex; align-items: center; gap: 2px; padding: 1px 2px 4px; }
 .nt-cal-head b { flex: 1; text-align: center; font-weight: 600; letter-spacing: .02em; }
 .nt-cal-step {
@@ -247,7 +251,7 @@
 .nt-cal-grid { display: grid; grid-template-columns: repeat(7, 22px); gap: 1px; }
 .nt-cal-wd {
   height: 14px; display: grid; place-items: center;
-  font-style: normal; font-size: 10px; color: var(--rk-dim, #888);
+  font-style: normal; font-size: var(--rk-cal-mark); color: var(--rk-dim, #888);
 }
 .nt-cal-d {
   height: 20px; padding: 0;
@@ -276,7 +280,7 @@ body.nt-paper #root { height: auto; min-height: 100%; }
   position: sticky; top: 0; z-index: 2;
   display: flex; align-items: center; gap: 10px;
   padding: 8px 16px; background: #f1f5f9; border-bottom: 1px solid #cbd5e1;
-  font: 13px/1.4 system-ui; color: #475569;
+  font: var(--rk-fs-sub)/1.4 system-ui; color: #475569;
 }
 .nt-print-bar button {
   height: 26px; padding: 0 12px; border: 1px solid #1d4ed8; border-radius: 0;
@@ -348,14 +352,6 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 /* Reading, the sheet carries the title itself — and `display: flex` here would
    otherwise outrank the `hidden` that says so. */
 /* The mode menu (ModePick). */
-.nt-mode-box { position: relative; display: inline-flex; }
-.nt-mode { cursor: pointer; white-space: nowrap; }
-.nt-mode-menu {
-  position: absolute; top: 100%; left: 0; z-index: 30;
-  display: flex; flex-direction: column; min-width: 100%;
-  background: var(--rk-panel); border: 1px solid var(--rk-edge);
-}
-.nt-mode-menu .rl-btn { border: 0; text-align: left; white-space: nowrap; }
 .nt-titlerow[hidden] { display: none; }
 .nt-titlerow {
   flex: 0 0 auto;
@@ -370,7 +366,7 @@ body.nt-paper #root { height: auto; min-height: 100%; }
      begins exactly where the first line of the note does. */
   height: 30px; padding: 0 0 0 14px;
   border: 0; background: none;
-  font: inherit; font-size: 17px; color: var(--rk-ink);
+  font: inherit; font-size: var(--rk-fs); color: var(--rk-ink);
   align-self: center;
 }
 
@@ -408,8 +404,7 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 /* The `#tags` the body wears — in 공용 now, where the rest of what is worked
    out about the note is, rather than crowding the title. */
 .nt-tagline { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rk-cite-t); }
-/* The folder a note's files live in: a long path, said whole. */
-.nt-path { word-break: break-all; }
+
 /* The body takes everything that is left — to the right edge, to the bottom.
    The editor is a page: one family, sizes that step, nothing bold that is not
    bold in the text. No active-line tint, no visible markup. */
@@ -447,8 +442,8 @@ body.nt-paper #root { height: auto; min-height: 100%; }
   flex: 0 0 auto; display: flex; align-items: center; gap: 6px;
   padding: 4px 8px; border-top: 1px solid var(--rk-line); background: var(--rk-gut);
 }
-.nt-ref { width: 130px; margin-left: 4px; }
-.nt-ref-no { color: #b91c1c; }
+
+.nt-ref-no { color: var(--rk-danger); }
 .nt-pdfbar .rl-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nt-pdfbar a.rl-btn { text-decoration: none; display: inline-flex; align-items: center; }
 /* The reading between − and +: fixed width so the two buttons do not shift
@@ -461,25 +456,6 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .nt-pdfscroll { flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; border-top: 1px solid var(--rk-line); background: var(--rk-gut); }
 .nt-pdf { display: block; height: 100%; width: 100%; margin: 0 auto; border: 0; background: var(--rk-gut); }
 
-/* What stopped it, and nothing else: a LaTeX log is thousands of words long
-   and the three lines that matter are these. */
-.nt-texerr {
-  flex: 0 0 auto; max-height: 20vh; overflow: auto;
-  padding: 4px 10px; border-top: 1px solid var(--rk-line);
-  background: var(--rk-gut); font-family: var(--rk-mono); font-size: var(--fs-small);
-  /* The rack's own red, the one delete wears. */
-  color: #b91c1c;
-}
-.nt-texerr b { font-weight: 600; margin-right: 6px; }
-
-/* What a zip import brought in — one line, said once, then dismissed. Sits
-   where the compile errors sit, because both report on the last act. */
-.nt-zipin {
-  flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
-  padding: 4px 10px; border-top: 1px solid var(--rk-line);
-  background: var(--rk-gut); font-size: var(--fs-small);
-}
-.nt-zipin > span:first-child { font-family: var(--rk-mono); }
 /* A file input wearing a button: the input itself is hidden, and the label is
    what the bar draws — so it has to centre its text like a button does. */
 .nt-zipbtn { display: inline-flex; align-items: center; cursor: pointer; }
@@ -541,36 +517,10 @@ body.nt-paper #root { height: auto; min-height: 100%; }
    you are working on. */
 .nt-work { flex: 1; min-height: 0; display: flex; }
 .nt-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-/* A tool that is a list of rows gets the padding; one that is a field grid
-   (공용) or a sheet (미리보기) runs to the edges. */
-.rl-toolbox-body > .nt-mrow:first-child { padding: 6px 10px 0; }
-.rl-toolbox-body > :not(.rl-rec):not(.nt-read) { padding-left: 10px; padding-right: 10px; }
-.rl-toolbox-body > .nt-read { margin-top: 6px; }
-.nt-mrow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+
 /* The one thing the tab is for — compile, 맞추기 — reads as the one thing. */
 .rl-toolbox-body .rl-btn.nt-go { font-weight: 600; }
-/* A line the tool says back: what the import brought, what the .bib will be. */
-.nt-mnote {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
-  margin-top: 6px; padding: 4px 8px;
-  background: var(--rk-gut); border: 1px solid var(--rk-line); border-radius: 3px;
-}
-.rl-toolbox-body .nt-texerr { margin-top: 6px; border-top: 0; border-radius: 3px; max-height: none; }
-.rl-toolbox-body .nt-path { flex: 1 1 200px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-/* ── 목차 ─────────────────────────────────────────────────────────────── */
-.nt-outline { display: flex; flex-direction: column; padding: 4px 0 8px; }
-.nt-out {
-  display: flex; align-items: baseline; gap: 8px;
-  padding: 3px 10px 3px 8px;
-  border: 0; background: none;
-  font: inherit; font-size: var(--rk-fs); color: var(--rk-text);
-  text-align: left; cursor: pointer;
-}
-.nt-out:hover { background: var(--rk-gut); color: var(--rk-ink); }
-.nt-out-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nt-out-n { flex: 0 0 auto; font-family: var(--rk-mono); }
-.nt-empty { padding: 8px 10px; }
 /* A run of `%` lines, folded away (comments.js): a dashed rule where they
    were. It says something is here without being something to read — which was
    the point of folding them. It runs the width of the text and starts at the
@@ -582,79 +532,39 @@ body.nt-paper #root { height: auto; min-height: 100%; }
   border-top: 1px dashed var(--rk-dim);
   cursor: default;
 }
-/* A comment's own text, which is prose rather than a name. */
-.nt-cmts .nt-out-text { font-family: var(--rk-sans); color: var(--rk-dim); }
 
-/* ── 서식 ─────────────────────────────────────────────────────────────── */
-.nt-fmt { padding-top: 6px; }
-.nt-fmt .rl-btn { min-width: 30px; justify-content: center; }
 .nt-tbl { display: inline-flex; align-items: center; gap: 6px; }
-.nt-tbl label { display: inline-flex; align-items: center; gap: 3px; }
-.nt-num { width: 48px; height: 22px; padding: 0 2px 0 4px; font: inherit; font-size: var(--rk-fs); }
-.nt-fmt-hint { padding: 8px 10px 2px; line-height: 1.6; }
+/* a number typed into a toolbox */
+.nt-num { width: 48px; height: 24px; padding: 0 2px 0 6px; }
 
 /* ── 참조: the labels, and what points at them ───────────────────────────
    A label nobody calls for is not an error, only worth seeing — it greys
    rather than shouts. */
-.nt-refs { margin: 6px 0 0; padding: 0; list-style: none; }
-.nt-refs li { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--rk-line); }
-.nt-refs li:last-child { border-bottom: 0; }
-.nt-refs li.off .nt-out-text { color: var(--rk-mute); }
-/* Defined twice: not greyed like an unused one — it is a mistake, not a
-   leftover. */
-.nt-refs li.dup .nt-out-text { color: var(--rk-ink); }
+
 .nt-dupmark {
   flex: 0 0 auto; padding: 0 5px;
-  border: 1px solid #b91c1c; border-radius: 2px;
-  color: #b91c1c; font-size: var(--fs-small);
+  border: 1px solid var(--rk-danger); border-radius: 2px;
+  color: var(--rk-danger); font-size: var(--rk-fs-sub);
 }
-.nt-refs .nt-out { flex: 1; min-width: 0; }
-/* 참고문헌: the search, and where each paper is kept. */
-.nt-cite-find { padding: 6px 10px 0; }
-.nt-cite-q { flex: 1; min-width: 120px; }
-.nt-cite-at { flex: 0 0 auto; padding: 0 5px; border: 1px solid var(--rk-edge); font-size: var(--fs-small); color: var(--rk-ink); }
+
+.nt-cite-at { flex: 0 0 auto; padding: 0 5px; border: 1px solid var(--rk-edge); font-size: var(--rk-fs-sub); color: var(--rk-ink); }
 .nt-cite-at.off { color: var(--rk-mute); border-style: dashed; }
 /* One paper, on two lines: its key with what can be done to it, then what it is. */
-.nt-bibs li { display: block; padding: 3px 10px 4px; }
+.nt-refs.nt-bibs > li { display: block; padding: 1px 8px 4px 10px; }
 .nt-cite-row { display: flex; align-items: center; gap: 6px; }
-.nt-cite-row .nt-cite-key { flex: 1; min-width: 0; padding-left: 0; }
-.nt-cite-n { flex: 0 0 auto; font-size: var(--fs-small); color: var(--rk-mute); }
+
+.nt-cite-n { flex: 0 0 auto; font-size: var(--rk-fs-sub); color: var(--rk-mute); }
 .nt-cite-n.on { color: var(--rk-ink); font-weight: 600; }
-.nt-cite-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-small); }
-.nt-cite-row + .nt-cite-row { margin-top: 2px; }
-.nt-refs .nt-out:disabled { cursor: default; }
-/* A bib entry says what it is, after its key: the title is why you know which
-   paper `Pain2007` is. */
-.nt-bibs .nt-out-text { flex: 0 0 auto; max-width: 45%; }
-.nt-bib-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nt-refs .rl-btn { flex: 0 0 auto; margin-right: 10px; }
-/* 흐름: what to do, then the notes in order (this one bold), then where to put it. */
-.nt-flow-do, .nt-flow-put { display: flex; gap: 4px; margin: 6px 0; }
-.nt-flow-put .rl-in { flex: 1; min-width: 0; }
+.nt-cite-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--rk-fs-sub); }
+
+
 /* A rack list in little: the gutter number, then the row, then what can be
    done to it. The number is where the note stands in the flow. */
 .nt-flow { margin: 0; padding: 0; list-style: none; }
-.nt-flow li { display: flex; align-items: center; border-bottom: 1px solid var(--rk-line); }
-.nt-flow li:last-child { border-bottom: 0; }
-.nt-flow li.on { background: var(--rk-gut); }
-.nt-flow li.on .nt-out-text { font-weight: 700; color: var(--rk-ink); }
-.nt-flow .rl-gut { flex: 0 0 26px; padding-right: 5px; font-family: var(--rk-mono); font-size: var(--fs-small); }
-.nt-flow .nt-out { flex: 1 1 auto; min-width: 0; }
-.nt-flow .nt-out:disabled { cursor: default; }
+
 /* Up and down, side by side and out of the way: they are for the rare day the
    notes came out in the wrong order, not for every press. */
-.nt-flow-mv { display: flex; flex: 0 0 auto; gap: 2px; padding-right: 6px; }
-.nt-flow-mv .rl-btn { padding: 0 5px; }
-.nt-flow-hits { margin-bottom: 6px; border-top: 1px solid var(--rk-line); }
-.nt-flow-in { flex: 0 0 auto; }
 
-/* The folder, as it is. A tex note's files are a tree now, and a tree nobody
-   can see is a tree you guess at. */
-.nt-files { margin: 6px 0 0; padding: 0; list-style: none; }
-.nt-files li {
-  display: flex; align-items: center; gap: 8px;
-  padding: 2px 0; border-bottom: 1px solid var(--rk-line);
-}
 /* A picture says what it is better than its name does; one that is not a
    picture keeps the same square of space so the names stay in a column. */
 .nt-thumb {
@@ -683,18 +593,15 @@ body.nt-paper #root { height: auto; min-height: 100%; }
   width: 100%; height: auto; max-height: var(--gal-h, 72px);
   object-fit: contain; background: var(--rk-gut);
 }
-/* What the list is divided into: pictures, and what the document is made of. */
-.nt-files-head { padding: 8px 10px 2px; }
+
 .nt-gal .rl-mono {
-  font-size: var(--fs-small); color: var(--rk-dim);
+  font-size: var(--rk-fs-sub); color: var(--rk-dim);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.nt-files li:last-child { border-bottom: 0; }
-.nt-files a { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Something inside wants reading — on the shut button, and on the tab it is
    in once the panel is open. */
-.nt-dot { margin-left: 4px; font-style: normal; font-size: 0.7em; color: #b91c1c; vertical-align: middle; }
+.nt-dot { margin-left: 4px; font-style: normal; font-size: var(--rk-fs-mark); color: var(--rk-danger); vertical-align: middle; }
 
 /* ── 라이브: the markdown drawn over the text that is still the file ──────
    Only paint — every rule here is a decoration over characters that stay
@@ -730,8 +637,8 @@ body.nt-paper #root { height: auto; min-height: 100%; }
   --sheet: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 1h6.5L13 4.5V15H3z M9 1.5V5h3.5' fill='none' stroke='%23000' stroke-width='1.4' stroke-linejoin='round'/%3E%3Cpath d='M5.5 8h5M5.5 10.5h5' stroke='%23000' stroke-width='1.2'/%3E%3C/svg%3E");
   display: inline-block; position: relative; max-width: 100%;
   padding: 0 7px 0 22px; line-height: 1.6;
-  border: 1px solid var(--rk-cite-t, #1d4ed8);
-  background: color-mix(in srgb, var(--rk-cite-t, #1d4ed8) 9%, var(--rk-panel, #fff));
+  border: 1px solid var(--rk-cite-t);
+  background: color-mix(in srgb, var(--rk-cite-t) 9%, var(--rk-panel, #fff));
   font-size: .92em; text-decoration: none; cursor: pointer;
 }
 .nt-cm-wiki::before {
@@ -835,6 +742,7 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .nt-flow rect { fill: var(--nt-deck-bg, var(--rk-panel, #fff)); }    /* square corners; a coloured box says its own (diagram.js) */
 .nt-flow text { fill: currentColor; stroke: none; font-family: var(--rk-sans); font-size: 1px; }
 .nt-flow line.nt-flow-thick { stroke-width: .16; }
+
 /* What an arrow says sits on the arrow, the page's colour drawn round the
    letters first so the line stops short of them. */
 .nt-flow .nt-flow-label {
@@ -906,13 +814,10 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 }
 .nt-tbl-bar .rl-btn { border: 0; border-right: 1px solid var(--rk-line); }
 .nt-tbl-bar .rl-btn:last-child { border-right: 0; }
-/* 녹음 (tools/record.jsx), and a recording in the note. */
-.nt-rec { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; }
-.nt-rec-row { display: flex; align-items: center; gap: 8px; }
-.nt-rec-on { color: var(--rk-danger, #b91c1c); border-color: var(--rk-danger, #b91c1c); }
-.nt-rec-setup { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-left: 2px solid var(--rk-edge); }
+
+.nt-rec-on { color: var(--rk-danger); border-color: var(--rk-danger); }
+
 .nt-rec-cmd { user-select: all; overflow-wrap: anywhere; }
-.nt-rec-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .nt-rec-item audio, audio.nt-audio { height: 28px; max-width: 100%; vertical-align: middle; }
 /* `==형광==`, and `%% 주석 %%` while the caret is in it. */
 .nt-hl { background: #fef08a; color: #111; }
@@ -933,7 +838,6 @@ body.nt-paper #root { height: auto; min-height: 100%; }
   border-left: 1.5px solid #fff; border-bottom: 1.5px solid #fff;
   transform: rotate(-45deg);
 }
-
 
 /* An editor column: its tabs, and the one button that moves a note to the
    other column. Two columns is two notes side by side, which is what a split
@@ -965,10 +869,10 @@ body.nt-paper #root { height: auto; min-height: 100%; }
   display: flex; flex-direction: column; min-width: 160px; max-width: 320px; padding: 3px 0;
   background: var(--rk-panel, #fff); border: 1px solid var(--rk-edge, #cbd5e1);
   box-shadow: 0 4px 14px rgba(15, 23, 42, .12);
-  font-size: var(--fs-small); line-height: 1.6; white-space: nowrap;
+  font-size: var(--rk-fs-sub); line-height: 1.6; white-space: nowrap;
 }
-.nt-tagsug-i { padding: 0 10px; color: var(--rk-cite-t, #1d4ed8); cursor: pointer; overflow: hidden; text-overflow: ellipsis; }
-.nt-tagsug-i.on, .nt-tagsug-i:hover { background: var(--rk-cite, #dbeafe); }
+.nt-tagsug-i { padding: 0 10px; color: var(--rk-cite-t); cursor: pointer; overflow: hidden; text-overflow: ellipsis; }
+.nt-tagsug-i.on, .nt-tagsug-i:hover { background: var(--rk-cite); }
 
 /* A file being dragged over the editor: the editor says it will take it, and
    the drop cursor (CodeMirror's own) says onto which line. */
@@ -991,16 +895,6 @@ body.nt-paper #root { height: auto; min-height: 100%; }
   content: '\2014';
   position: absolute; inset: 0;
   text-align: center; color: var(--rk-cite-t);
-}
-
-/* 서식: a button wears the mark it writes — a strike really struck through, a
-   code chip really a chip, a list item with its bullet. Quicker to read than
-   the word for it, and it says what the text will come out as. */
-.nt-fmt .rl-btn code { margin: 0; }
-.nt-fmt-as { font-family: var(--rk-mono); color: var(--rk-dim); margin-right: 4px; }
-.nt-fmt-q {
-  border-left: 2px solid var(--rk-mute); padding-left: 5px;
-  color: var(--rk-dim); font-style: italic;
 }
 
 /* The line a picture came from, drawn as what it DOES: which figure it is,
@@ -1394,7 +1288,7 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .nt-show { position: fixed; inset: 0; z-index: 10000; overflow: hidden; background: #000; cursor: default; user-select: none; }
 .nt-show-x {
   position: absolute; top: 0; right: 0; width: 48px; height: 48px; border: 0;
-  background: rgb(0 0 0 / 55%); color: #fff; font-size: 24px; cursor: pointer; opacity: 0;
+  background: rgb(0 0 0 / 55%); color: #fff; font-size: var(--rk-fs-title); cursor: pointer; opacity: 0;
 }
 .nt-show-x:hover, .nt-show-x:focus-visible { opacity: 1; }
 
@@ -1402,10 +1296,7 @@ body.nt-paper #root { height: auto; min-height: 100%; }
    alone does not say what it chooses between. */
 .nt-choice { display: flex; flex-direction: column; gap: 2px; }
 .nt-choice + .nt-choice { margin-top: 4px; }
-.nt-choice-t { font-size: 11px; line-height: 1.3; color: var(--rk-dim); }
-
-/* A button that is its icon: square, the glyph in the middle. */
-.rl-btn.nt-icon-btn { padding: 0 6px; justify-content: center; }
+.nt-choice-t { font-size: var(--rk-fs-sub); line-height: 1.3; color: var(--rk-dim); }
 
 /* ── dark (racklist theme.js) ────────────────────────────────────────────
    Most of this file paints with --rk-* and follows by itself; these are the
@@ -1421,16 +1312,13 @@ body.nt-paper #root { height: auto; min-height: 100%; }
   /* What is selected: --rk-cite is all but the ground itself in dark. */
   --nt-sel: color-mix(in srgb, var(--rk-cite-t) 38%, var(--rk-panel));
 }
-:root[data-lilak-theme="dark"] .nt-due-in.nt-due-late { background: color-mix(in srgb, var(--rk-danger, #f87171) 18%, var(--rk-panel)); }
 :root[data-lilak-theme="dark"] .nt-urgent { color: #fb923c; }
 /* A marker on a dark page: a quiet amber under pale ink — bright enough to
    find, not a lamp. (--rk-hl, the list's search mark, was all but the page's
    own colour here.) */
 :root[data-lilak-theme="dark"] .nt-hl { background: #8a6d14; color: #fff7dc; }
 :root[data-lilak-theme="dark"] .nt-hl * { color: inherit; }
-:root[data-lilak-theme="dark"] :is(.nt-ref-no, .nt-dot) { color: var(--rk-danger, #f87171); }
-:root[data-lilak-theme="dark"] .nt-texerr { color: var(--rk-danger, #f87171); }
-:root[data-lilak-theme="dark"] .nt-dupmark { border-color: var(--rk-danger, #f87171); color: var(--rk-danger, #f87171); }
+
 /* The note read in its pane: the print sheet, but on the screen's ground. */
 :root[data-lilak-theme="dark"] .nt-read { background: var(--rk-panel); color: var(--rk-text); }
 :root[data-lilak-theme="dark"] .nt-read .nt-sheet h1 { color: var(--rk-ink); }
@@ -1445,9 +1333,8 @@ body.nt-paper #root { height: auto; min-height: 100%; }
    unless told; on a dark ground it is the rack's light blue. */
 :root[data-lilak-theme="dark"] :is(.nt-read, .nt-show) a { color: var(--rk-cite-t); }
 
-
 /* A locked note (공용 → 읽기 전용): said beside the title and in the tool. */
-.nt-locked { flex: 0 0 auto; align-self: center; padding: 0 6px; font-size: var(--fs-small); line-height: 1.6;
+.nt-locked { flex: 0 0 auto; align-self: center; padding: 0 6px; font-size: var(--rk-fs-sub); line-height: 1.6;
   color: var(--rk-danger); border: 1px solid var(--rk-danger); white-space: nowrap; }
 
 /* Code mode (CodeArea.jsx): the file fills the editor's place. */
@@ -1463,8 +1350,9 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .nt-zoom .rl-btn:not(:disabled) { position: relative; z-index: 1; }
 /* −, + and the flow's ‹ › : a bigger glyph in the same box (widths pinned to
    what the 15px glyph gave them, so nothing beside them moves). */
-.rl-btn.nt-sym { font-size: calc(var(--rk-fs) + 4px); line-height: 1; padding: 0; justify-content: center; width: 24.6px; }
-.nt-zoom .rl-btn.nt-sym { width: 22px; min-width: 0; }
+.rl-btn.nt-sym { line-height: 1; padding: 0; justify-content: center; width: 24.6px; }
+.rl-acts .rl-btn.nt-sym { width: calc(var(--rk-ctl) - 2px); }
+.nt-zoom .rl-btn.nt-sym { width: calc(var(--rk-ctl) - 2px); min-width: 0; }
 .nt-code-pane .cm-editor { font-size: calc(var(--rk-fs) + var(--nt-zoom, 0px)); }
 /* MD bullets by level (livemd.js, #26): • ◦ ▪ ▫ and round again. The `-`
    stays in the file; it is only not drawn. */
@@ -1501,6 +1389,7 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .nt-tx-cite { color: var(--rk-cite-t); background: var(--rk-cite); }
 .nt-tx-ref { color: var(--rk-ink); border: 1px solid var(--rk-edge); }
 .nt-tx-label { color: var(--rk-mute); }
+.nt-tx-env > .rl-ico { margin-right: 4px; }
 .nt-tx-env { padding: 0 5px; font-size: .8em; color: var(--rk-dim); border: 1px dashed var(--rk-edge); }
 .nt-tx-item { color: var(--rk-dim); }
 /* vim keys on (#9): the mark in the bar, and everything but the editor tabs
@@ -1511,24 +1400,23 @@ body.nt-vim .rl-bar, body.nt-vim .rl-rail, body.nt-vim .rl-foot, body.nt-vim .rl
    editor; the list in the tool. */
 .nt-rr-comment { background: color-mix(in srgb, #facc15 30%, transparent); border-bottom: 2px solid #eab308; }
 .nt-rr-suggest { background: color-mix(in srgb, #60a5fa 25%, transparent); border-bottom: 2px solid #3b82f6; }
-.nt-rr-delete { text-decoration: line-through; text-decoration-color: var(--rk-danger, #dc2626); background: color-mix(in srgb, #f87171 18%, transparent); }
-.nt-locked.nt-round { color: #2563eb; border-color: #2563eb; }
-.nt-rr { display: grid; gap: 8px; padding: 8px 10px; }
+.nt-rr-delete { text-decoration: line-through; text-decoration-color: var(--rk-danger); background: color-mix(in srgb, #f87171 18%, transparent); }
+.nt-locked.nt-round { color: var(--rk-cite-t); border-color: var(--rk-cite-t); }
+
 .nt-rr-list:empty { display: none; }
-.nt-rr-tools, .nt-rr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-/* The round's state on one line, its button on the next (2026-11-30). */
-.nt-rr-head { display: grid; gap: 6px; justify-items: start; }
-.nt-rr-new { display: grid; gap: 5px; }
+ .nt-rr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+.nt-rr-new { display: grid; gap: 5px; padding: 7px 8px; }
 .nt-rr-new textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
-.nt-rr-people { display: inline-flex; flex-wrap: wrap; gap: 3px; }
-.nt-rr-list { margin: 0; padding-left: 1.6em; display: grid; gap: 6px; }
+
+.nt-rr-list { list-style: none; margin: 0; padding: 7px 8px; display: grid; gap: 6px; }
 .nt-rr-item { padding: 4px 6px; border-left: 3px solid #eab308; background: var(--rk-gut); }
 .nt-rr-item.nt-rr-suggest { border-left-color: #3b82f6; }
-.nt-rr-item.nt-rr-delete { border-left-color: var(--rk-danger, #dc2626); }
+.nt-rr-item.nt-rr-delete { border-left-color: var(--rk-danger); }
 .nt-rr-item:not(.open) { opacity: .6; }
 .nt-rr-where { display: block; width: 100%; text-align: left; border: 0; padding: 0; background: none; color: var(--rk-text); font: inherit; cursor: pointer; overflow-wrap: anywhere; }
 .nt-rr-text { margin-top: 2px; white-space: pre-wrap; }
-.nt-rr-state { font-size: var(--fs-small); padding: 0 4px; border: 1px solid var(--rk-edge); }
+.nt-rr-state { font-size: var(--rk-fs-sub); padding: 0 4px; border: 1px solid var(--rk-edge); }
 .nt-rr-state.accepted { color: #15803d; border-color: #15803d; }
 .nt-rr-state.rejected { color: var(--rk-mute); }
 /* Picking by unit in a review round (pick.js, #6). */
@@ -1553,7 +1441,7 @@ body.nt-vim .rl-bar, body.nt-vim .rl-rail, body.nt-vim .rl-foot, body.nt-vim .rl
    line does, so it stays put and every number lines up. */
 .nt-pick-sentence .nt-cm-li, .nt-pick-sentence .nt-cm-sub, .nt-pick-paragraph .nt-cm-li, .nt-pick-paragraph .nt-cm-sub { position: static; }
 .nt-pick-sentence .cm-lineNumbers .cm-gutterElement, .nt-pick-paragraph .cm-lineNumbers .cm-gutterElement { color: transparent; }
-.nt-sn { position: absolute; right: 100%; z-index: 250; padding: 0 8px 0 4px; font-family: var(--rk-mono); font-size: calc(var(--fs-small) + var(--nt-zoom, 0px)); color: var(--rk-dim); cursor: pointer; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+.nt-sn { position: absolute; right: 100%; z-index: 250; padding: 0 8px 0 4px; font-family: var(--rk-mono); font-size: calc(var(--rk-fs-sub) + var(--nt-zoom, 0px)); color: var(--rk-dim); cursor: pointer; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
 .nt-sn:hover { color: var(--rk-ink); text-decoration: underline; }
 .nt-sn.on { color: var(--rk-ink); background: color-mix(in srgb, #4ade80 40%, transparent); }
 /* Counted by sentence or paragraph, it is their numbers that are painted, not the lines'. */
@@ -1561,40 +1449,31 @@ body.nt-vim .rl-bar, body.nt-vim .rl-rail, body.nt-vim .rl-foot, body.nt-vim .rl
 .nt-sn-break { display: block; height: 0; }
 /* The boxes the editor opens in a round: Enter's, under what is picked, and
    a number's, the list of what was said there. */
-.nt-rc, .nt-rt { margin: 4px 12px 8px 0; padding: 8px 10px; display: grid; gap: 6px; font-family: var(--rk-sans); font-size: var(--fs-small);
+.nt-rc, .nt-rt { margin: 4px 12px 8px 0; padding: 8px 10px; display: grid; gap: 6px; font-family: var(--rk-sans); font-size: var(--rk-fs-sub);
   white-space: normal; background: var(--rk-gut); border: 1px solid var(--rk-edge); border-left: 3px solid #eab308; cursor: default; }
 .nt-rc textarea { width: 100%; box-sizing: border-box; resize: none; font: inherit; }
 .nt-rc-kinds .rl-btn { padding: 0 9px; }
 .nt-rc-foot { display: flex; gap: 6px; justify-content: flex-end; }
 .nt-rt { border-left-color: #3b82f6; }
 .nt-rt-head { display: flex; align-items: center; justify-content: space-between; }
-.nt-rt-x { padding: 0 7px; }
 .nt-rt-item { list-style: none; }
 .nt-rt-what { overflow-wrap: anywhere; }
 /* Stage 3 (#6): words a review was about, gone from the text, struck where they
    stood; what an open round accepted, lit; the original beside the text now. */
-.nt-rr-ghost { padding: 0 2px; color: var(--rk-mute); text-decoration: line-through; text-decoration-color: var(--rk-danger, #dc2626); background: color-mix(in srgb, #f87171 12%, transparent); border-radius: 2px; }
+.nt-rr-ghost { padding: 0 2px; color: var(--rk-mute); text-decoration: line-through; text-decoration-color: var(--rk-danger); background: color-mix(in srgb, #f87171 12%, transparent); border-radius: 2px; }
 .nt-rr-ghost.nt-rr-gone { outline: 1px dashed color-mix(in srgb, #eab308 70%, transparent); }
 .nt-rr-accepted { background: color-mix(in srgb, #22c55e 22%, transparent); border-bottom: 2px solid #16a34a; }
 .nt-rr-item.gone { border-left-style: dashed; }
 .nt-rr-gone-note { margin-top: 2px; }
-.nt-rr-rounds { display: grid; gap: 4px; padding-top: 6px; border-top: 1px solid var(--rk-edge); }
-.nt-rr-rounds ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
-.nt-rr-rounds li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; }
-.nt-rr-round-do { display: inline-flex; gap: 3px; }
+
 .nt-orig { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; overflow: hidden; }
 .nt-orig-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--rk-edge); background: var(--rk-gut); }
-.nt-orig-text { flex: 1 1 auto; overflow: auto; padding: 6px 0; font-family: var(--rk-mono); font-size: calc(var(--fs-small) + var(--nt-zoom, 0px)); line-height: 1.55; }
+.nt-orig-text { flex: 1 1 auto; overflow: auto; padding: 6px 0; font-family: var(--rk-mono); font-size: calc(var(--rk-fs-sub) + var(--nt-zoom, 0px)); line-height: 1.55; }
 .nt-orig-line { display: flex; gap: 10px; padding: 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .nt-orig-n { flex: 0 0 3em; text-align: right; color: var(--rk-mute); user-select: none; }
 .nt-orig-line.gone { background: color-mix(in srgb, #f87171 14%, transparent); }
-.nt-orig-line.gone s { text-decoration-color: var(--rk-danger, #dc2626); }
+.nt-orig-line.gone s { text-decoration-color: var(--rk-danger); }
 .nt-orig-line.new { background: color-mix(in srgb, #22c55e 14%, transparent); }
-/* The mode (and language) menu's button keeps one width: every choice laid in
-   the same cell, only the one shown visible. */
-.nt-mode-size { display: inline-grid; text-align: left; }
-.nt-mode-size > span { grid-area: 1 / 1; visibility: hidden; white-space: nowrap; }
-.nt-mode-size > span.on { visibility: visible; }
 /* The title row's right end: find in this note (its box when open), then
    expand — icons the height of the row. */
 .nt-titlebtn {
@@ -1602,18 +1481,19 @@ body.nt-vim .rl-bar, body.nt-vim .rl-rail, body.nt-vim .rl-foot, body.nt-vim .rl
   width: 28px; height: 28px; padding: 0; margin-left: 2px;
   display: inline-flex; align-items: center; justify-content: center;
   border: 1px solid transparent; border-radius: 3px; background: none;
-  color: var(--rk-mute); cursor: pointer;
+  color: var(--rk-ink); cursor: pointer;
 }
+.nt-titlebtn:not(.on, :hover) > svg { opacity: .8; }     /* as rack.css .rl-to */
 .nt-titlebtn:hover { color: var(--rk-ink); background: var(--rk-line); }
 .nt-titlebtn.on { color: var(--rk-ink); border-color: var(--rk-edge); background: var(--rk-gut); }
 .rl-pfind.nt-tfind { flex: 0 1 340px; min-width: 180px; align-self: center; height: 28px; padding: 0 4px; gap: 4px;
   background: none; border: 0; }
 .rl-pfind.nt-tfind .rl-find { flex: 1 1 auto; min-width: 0; }
 /* The middle of − ·· +: a small A and a big A — the text at its usual size. */
-.nt-zoom-aa { font-size: 13px; letter-spacing: -0.5px; line-height: 1; }
-.nt-zoom-aa small { font-size: 9px; }
+.nt-zoom-aa { font-size: var(--rk-fs-sub); letter-spacing: -0.5px; line-height: 1; }
+.nt-zoom-aa small { font-size: var(--rk-fs-mark); }
 /* …and the text's size now (px), beside it: one width for every step. */
-.nt-zoom-n { display: inline-block; min-width: 2ch; margin-left: 2px; text-align: right; font-size: 10px; font-variant-numeric: tabular-nums; }
+.nt-zoom-n { display: inline-block; min-width: 2ch; margin-left: 2px; text-align: right; font-size: var(--rk-fs-mark); font-variant-numeric: tabular-nums; }
 /* A list row wears its kind's class for its edge colour only — not the
    editor's mark of that kind (underline, strike, tint), which struck the
    whole row of a deletion through, buttons and all. */
@@ -1631,12 +1511,11 @@ body.nt-vim .rl-bar, body.nt-vim .rl-rail, body.nt-vim .rl-foot, body.nt-vim .rl
    in them; a comment and a suggestion each with its label, a deletion struck. */
 textarea.nt-rr-in.rl-in { font-family: var(--rk-sans); font-size: calc(var(--rk-fs) + var(--nt-zoom, 0px)); line-height: 1.45;
   resize: none; overflow: hidden; min-height: 2em; field-sizing: content; }
-.nt-rr-lab { display: flex; align-items: center; gap: 6px; font-size: var(--fs-small); color: var(--rk-dim); }
-.nt-rr-lab .rl-btn { padding: 0 8px; }
+
 .nt-rr-in.nt-rr-del::placeholder { text-decoration: line-through; }
 .nt-rr-reply { margin: 3px 0 0 14px; padding-left: 8px; border-left: 2px solid var(--rk-edge); white-space: pre-wrap; }
 .nt-rr-answer { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0 0 14px; }
-.nt-rr-answer textarea.nt-rr-in.rl-in { flex: 1; font-size: var(--fs-small); min-height: 1.6em; }
+.nt-rr-answer textarea.nt-rr-in.rl-in { flex: 1; font-size: var(--rk-fs-sub); min-height: 1.6em; }
 /* Refused: still marked, faintly — something was said here. */
 .nt-rr-rejected { border-bottom: 1px dotted var(--rk-dim); }
 
@@ -1653,10 +1532,35 @@ textarea.nt-rr-in.rl-in { font-family: var(--rk-sans); font-size: calc(var(--rk-
 .nt-deck-cut.nt-deck-head { background: none; height: calc(40px * var(--nt-k, 1)); }
 .nt-deck.nt-deck-pdf { padding: 0; }
 .nt-deck-pdf .nt-pdf-host, .nt-deck-pdf .nt-pdf-host > .nt-pdf-page { width: 100%; height: 100%; }
-.nt-tags-in { width: 100%; box-sizing: border-box; }
+.nt-tags-in, .nt-grow { flex: 1; min-width: 0; box-sizing: border-box; }
 /* A slide file dropped in a note that has words: asked in place (App.jsx slideDrop). */
-.nt-ask { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--rk-dim); font-size: var(--fs-small); }
+.nt-ask { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--rk-dim); font-size: var(--rk-fs-sub); }
 .nt-ask span { flex: 1 1 auto; }
 /* The figure bar's copy icons: the file's name, the picture. */
 .nt-fig-copy { display: inline-flex; align-items: center; padding: 0 6px; }
 .nt-fig-copy svg { display: block; }
+
+/* What the text offers after #, +, @, :: and \cite{ — CodeMirror's own list, drawn as the kit's (Select.css .lk-list). */
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete { border: 1px solid color-mix(in srgb, var(--rk-ink) 35%, transparent); background: var(--rk-panel); color: var(--rk-text); box-shadow: 0 4px 14px rgb(0 0 0 / .18); }
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--rk-sans); font-size: var(--rk-fs); max-height: 262px; }
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li { padding: 3px 8px; line-height: 1.3; }
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--rk-cite); color: var(--rk-ink); }
+.cm-editor .cm-tooltip-autocomplete .cm-completionDetail { margin-left: 10px; font-size: var(--rk-fs-sub); font-style: normal; opacity: .6; }
+
+/* ── the toolbox's tabs: what the kit's parts (racklist boxparts.jsx) do not have ── */
+.nt-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.nt-check input { margin: 0; }
+.nt-tfind { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; padding: 5px 8px; border-bottom: 1px solid var(--rk-line); }
+.nt-tfind .rl-in { flex: 1; min-width: 0; height: 24px; box-sizing: border-box; }
+.nt-tfind .rl-seg .rl-btn { flex: 1 1 auto; height: 24px; padding: 0 6px; font-size: var(--rk-fs-sub); }
+.nt-pin-tmp.rl-tgo { font-style: italic; color: var(--rk-dim); }
+.nt-refs li.off .rl-tgo { color: var(--rk-mute); }
+.nt-cite-row .rl-tgo { padding: 0; }
+/* moving a note along its flow: on the row under the pointer, and this note's own */
+.nt-flow-mv { flex: none; display: none; }
+.rl-tlist > li:is(.on, :hover, :focus-within) > .nt-flow-mv { display: inline-flex; }
+@media (hover: none) { .nt-flow-mv { display: inline-flex; } }
+.rl-tlist > .nt-rec-item { flex-wrap: wrap; padding-bottom: 5px; }
+.nt-rec-item audio { flex: 1 0 100%; }
+.nt-rr-new .nt-rc-foot { align-items: center; justify-content: space-between; }
+.nt-rr-new .nt-rc-foot > .rl-btn:only-child { margin-left: auto; }

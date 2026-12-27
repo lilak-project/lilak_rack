@@ -3,11 +3,11 @@ import './strings.js'
 import { useEffect, useState } from 'react'
 import { PORTAL_BASE, authHeaders } from './portal.js'
 import { registerType } from './types.jsx'
-import { McpRoute } from './mcproute.jsx'
-import { RackActions } from './actions.jsx'
+import { SettingCard } from './settings.jsx'
 import { RackField, RackTextRows } from './fields.jsx'
 import { tr } from 'lilak-ui/i18n.jsx'
-import { BrowseList, BrowseWhere } from './browse.jsx'
+import { IconButton, RackX, Ico, iconed } from './iconbutton.jsx'
+import { RackFileBrowser } from './filelist.jsx'
 
 /**
  * Files on disk — the rack's one way to say "the material for this is over
@@ -110,7 +110,7 @@ registerType('folder', {
     if (!path) return D
     return (
       <button type="button" className="rl-ok rl-lnk" title={path}
-        onClick={(e) => { e.stopPropagation(); ctx.openFolder?.(v) }}>✓</button>
+        onClick={(e) => { e.stopPropagation(); ctx.openFolder?.(v) }}><Ico name="check" /></button>
     )
   },
   // Computed from the record's name, so shown rather than edited.
@@ -151,7 +151,7 @@ function FolderRow({ name, ctx, field }) {
           else if (got.dir === false) say?.(tr("rk_is_file_not_folder", got.name))
           else setCand(got.path || got.name)
         }}>
-        <span className="rl-hint">{tr("rk_folder_missing", name, homeOf(name, folders))}</span>
+        <span className="rl-hint">{tr("rk_folder_missing")}</span>
         {cand ? (
           <div className="rl-rrow">
             <span className="rl-mono" title={cand}>{shown}</span>
@@ -161,7 +161,7 @@ function FolderRow({ name, ctx, field }) {
           </div>
         ) : (
           <div className="rl-rrow">
-            <button type="button" className="rl-btn rl-go" disabled={busy} onClick={async () => {
+            <button type="button" className="rl-btn rl-go" disabled={busy} title={`${homeOf(name, folders)}/${name}`} onClick={async () => {
               setBusy(true)
               if (await post('/make', { name }, say)) { say?.(tr("rk_folder_made", name)); ctx.reloadFolders?.() }
               setBusy(false)
@@ -186,11 +186,11 @@ function FolderRow({ name, ctx, field }) {
       <button type="button" className="rl-path rl-mono" title={tr("rk_copy_path")}
         onClick={() => copyText(path, say)}>{path}</button>
       <div className="rl-rrow">
-        <button type="button" className="rl-btn" onClick={() => ctx.openFolder?.(name)}>{tr("rk_open")}</button>
+        <IconButton icon="arrow-square-out" title={tr("rk_open")} onClick={() => ctx.openFolder?.(name)} />
         {onThisMachine && (
-          <button type="button" className="rl-btn" onClick={() => onDesktop(name, '', 'open', say)}>{tr("rk_show_in_folder")}</button>
+          <IconButton icon="folder" title={tr("rk_show_in_folder")} onClick={() => onDesktop(name, '', 'open', say)} />
         )}
-        <button type="button" className="rl-btn" onClick={() => copyText(path, say)}>{tr("rk_copy_path")}</button>
+        <IconButton icon="copy" title={tr("rk_copy_path")} onClick={() => copyText(path, say)} />
       </div>
     </div>
   )
@@ -210,19 +210,18 @@ export function folderLevel(files, sub = '') {
   for (const f of files) {
     if (!f.path.startsWith(pre)) continue
     const rest = f.path.slice(pre.length), i = rest.indexOf('/')
-    if (i < 0) here.push({ name: rest, size: f.size, mtime: f.mtime, path: f.path })
-    else dirs.set(rest.slice(0, i), Math.max(dirs.get(rest.slice(0, i)) || 0, f.mtime || 0))
+    if (i < 0) { here.push({ ...f, name: rest }); continue }
+    const d = dirs.get(rest.slice(0, i)) || { name: rest.slice(0, i), mtime: 0, n: 0 }
+    dirs.set(d.name, { ...d, mtime: Math.max(d.mtime, f.mtime || 0), n: d.n + 1 })
   }
   return { path: sub, up: sub ? sub.split('/').slice(0, -1).join('/') : null,
-    dirs: [...dirs].sort(([a], [b]) => a.localeCompare(b)).map(([n, mtime]) => ({ name: n, mtime })), files: here }
+    dirs: [...dirs.values()].sort((a, b) => a.name.localeCompare(b.name)), files: here }
 }
 
-/** One folder: its files, a level at a time, and the one you picked. */
+/** One folder on the disk, with its files (filelist.jsx). */
 export function RackFolder({ name, say }) {
   const [list, setList] = useState(null)
   const [err, setErr] = useState('')
-  const [pick, setPick] = useState('')
-  const [sub, setSub] = useState('')          // the folder inside it being looked at
   const [n, setN] = useState(0)
   useEffect(() => {
     setErr('')
@@ -233,49 +232,22 @@ export function RackFolder({ name, say }) {
 
   if (err) return <p className="rl-msg">{err}</p>
   if (!list) return <p className="rl-msg">{tr("rk_loading")}</p>
-  const full = pick ? `${list.path}/${pick}` : sub ? `${list.path}/${sub}` : list.path
-  const at = { ...folderLevel(list.files, sub), more: list.more }
-
+  const copy = (path) => <IconButton icon="copy" title={tr("rk_copy_path")} onClick={() => copyText([list.path, path].filter(Boolean).join('/'), say)} />
   return (
-    <div className="rl-pdf rl-browse">
-      <div className="rl-pdfbar">
-        {pick ? (
-          <button type="button" className="rl-path rl-mono" title={tr("rk_copy_path")}
-            onClick={() => copyText(full, say)}>{full}</button>
-        ) : <BrowseWhere path={full} up={at.up} go={setSub} copied={say} />}
-        <div className="rl-pdfacts">
-          {pick ? (
-            <>
-              <button type="button" className="rl-btn" onClick={() => setPick('')}>{tr("rk_back_to_list")}</button>
-              <a className="rl-btn" href={fileSrc(name, pick)} target="_blank" rel="noreferrer">{tr("rk_new_window")}</a>
-              <a className="rl-btn" href={fileSrc(name, pick, true)} download>{tr("rk_download")}</a>
-              {onThisMachine && (
-                <>
-                  <button type="button" className="rl-btn" onClick={() => onDesktop(name, pick, 'open', say)}>{tr("rk_open_in_app")}</button>
-                  <button type="button" className="rl-btn" onClick={() => onDesktop(name, pick, 'reveal', say)}>{tr("rk_show_in_folder")}</button>
-                </>
-              )}
-            </>
-          ) : (
-            <>
-              {onThisMachine && (
-                <button type="button" className="rl-btn" onClick={() => onDesktop(name, '', 'open', say)}>{tr("rk_show_in_folder")}</button>
-              )}
-              <button type="button" className="rl-btn" onClick={() => setN((x) => x + 1)}>{tr("rk_reload")}</button>
-            </>
-          )}
-          <span className="rl-sp" />
-          <button type="button" className="rl-btn" onClick={() => copyText(full, say)}>{tr("rk_copy_path")}</button>
-        </div>
-      </div>
-      {pick ? (
-        VIEWABLE.test(pick)
-          ? <iframe className="rl-pdfview" src={fileSrc(name, pick)} title={pick} />
-          : <p className="rl-msg">{onThisMachine ? tr('rk_cannot_show_open_app') : tr('rk_cannot_show_download')}</p>
-      ) : (
-        <BrowseList at={at} go={setSub} onFile={(f) => setPick(f.path)} fileTitle={tr("rk_click_view")} />
-      )}
-    </div>
+    <RackFileBrowser files={list.files} more={list.more} top={list.path.split('/').pop()} where={list.path}
+      view={(f) => (VIEWABLE.test(f.path) ? fileSrc(name, f.path) : '')} get={(f) => fileSrc(name, f.path, true)}
+      acts={(sub) => <>
+        {onThisMachine && <IconButton icon="folder" title={tr("rk_show_in_folder")} onClick={() => onDesktop(name, sub, 'open', say)} />}
+        <IconButton icon="arrow-clockwise" title={tr("rk_reload")} onClick={() => setN((x) => x + 1)} />
+        {copy(sub)}
+      </>}
+      tools={(f) => <>
+        {onThisMachine && <>
+          <IconButton icon="browser" title={tr("rk_open_in_app")} onClick={() => onDesktop(name, f.path, 'open', say)} />
+          <IconButton icon="folder" title={tr("rk_show_in_folder")} onClick={() => onDesktop(name, f.path, 'reveal', say)} />
+        </>}
+        {copy(f.path)}
+      </>} />
   )
 }
 
@@ -344,7 +316,7 @@ registerType('file', {
     if (!path) return D
     return (
       <button type="button" className="rl-ok rl-lnk" title={path}
-        onClick={(e) => { e.stopPropagation(); ctx.openFile?.(ctx.rec, ctx.field) }}>✓</button>
+        onClick={(e) => { e.stopPropagation(); ctx.openFile?.(ctx.rec, ctx.field) }}><Ico name="check" /></button>
     )
   },
   Edit: (p) => <FileRow {...p} />,
@@ -398,13 +370,13 @@ function FileRow({ value, onChange, field, ctx, rec }) {
       <div className="rl-rrow">
         {path ? (
           <>
-            <a className="rl-btn" href={fileUrl(path)} target="_blank" rel="noreferrer">{tr("rk_open")}</a>
-            <a className="rl-btn" href={fileUrl(path, true)} download>{tr("rk_download")}</a>
+            <IconButton icon="arrow-square-out" title={tr("rk_open")} href={fileUrl(path)} target="_blank" rel="noreferrer" />
+            <IconButton icon="download" title={tr("rk_download")} href={fileUrl(path, true)} download />
             {onThisMachine && (
-              <button type="button" className="rl-btn" onClick={() => revealFile(path, say)}>{tr("rk_show_in_folder")}</button>
+              <IconButton icon="folder" title={tr("rk_show_in_folder")} onClick={() => revealFile(path, say)} />
             )}
-            <button type="button" className="rl-btn" onClick={() => copyFilePath(path, say)}>{tr("rk_copy_path")}</button>
-            <button type="button" className="rl-x" title={tr("rk_unlink")} onClick={() => set('')}>×</button>
+            <IconButton icon="copy" title={tr("rk_copy_path")} onClick={() => copyFilePath(path, say)} />
+            <RackX title={tr("rk_unlink")} onClick={() => set('')} />
           </>
         ) : field.find && (
           <button type="button" className="rl-btn rl-go" disabled={busy} onClick={look}>
@@ -430,12 +402,12 @@ export function RackFilePane({ value, say }) {
           onClick={() => copyFilePath(path, say)}>{path}</button>
         <div className="rl-pdfacts">
           {onThisMachine && (
-            <button type="button" className="rl-btn" onClick={() => revealFile(path, say)}>{tr("rk_show_in_folder")}</button>
+            <IconButton icon="folder" title={tr("rk_show_in_folder")} onClick={() => revealFile(path, say)} />
           )}
-          <a className="rl-btn" href={fileUrl(path)} target="_blank" rel="noreferrer">{tr("rk_new_window")}</a>
-          <a className="rl-btn" href={fileUrl(path, true)} download>{tr("rk_download")}</a>
+          <IconButton icon="arrow-square-out" title={tr("rk_new_window")} href={fileUrl(path)} target="_blank" rel="noreferrer" />
+          <IconButton icon="download" title={tr("rk_download")} href={fileUrl(path, true)} download />
           <span className="rl-sp" />
-          <button type="button" className="rl-btn" onClick={() => copyFilePath(path, say)}>{tr("rk_copy_path")}</button>
+          <IconButton icon="copy" title={tr("rk_copy_path")} onClick={() => copyFilePath(path, say)} />
         </div>
       </div>
       {VIEWABLE.test(path)
@@ -496,80 +468,67 @@ export function RackSettings({ def, doc, folders, onSave, say, onReload, onOpenF
 
   const finders = fields.filter(({ f }) => f.type === 'file' && f.find)
   return (
-    <div className="rl-edit">
-      <RackActions onSave={save} saveDisabled={!dirty} onRevert={() => setRoots(saved)}
-        hint={dirty ? tr("rk_unsaved_changes") : ''}
-        extra={finders.map(({ f }) => (
-          // It reads the roots the SERVICE has, which is why it waits for them to be saved.
-          <button key={f.k} type="button" className="rl-btn" disabled={busy || dirty || !tidy(saved[f.roots || 'fileRoots']).length}
-            title={dirty ? tr("rk_save_first") : tr("rk_links_when_name_matches", f.find)}
-            onClick={() => linkAll(f)}>{busy ? tr("rk_scanning") : tr("rk_scan_and_link")}</button>
-        ))} />
-      <div className="rl-rec">
-        <McpRoute />
-        {keys.map((k) => {
-          const users = fields.filter((x) => x.key === k).map((x) => x.f)
-          const isFolder = users.some((f) => f.type === 'folder')
-          return (
-            <RackField key={k} label={tr("rk_x_roots", users.map((f) => f.label).join(' · '))}>
-              {/* A root is easiest given by dropping the folder from Finder. */}
-              <div className="rl-rows" onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault()
-                  const got = dropped(e)
-                  // A root needs the whole path, and only some browsers give it.
-                  if (!got.path) { say?.(tr("rk_browser_no_path")); return }
-                  const p = got.path
-                  setRoots((s) => ({ ...s, [k]: [...(s[k] || []).filter((x) => str(x).trim() && x !== p), p] }))
-                }}>
-              <RackTextRows value={roots[k] || []} add={tr("rk_add_root")} width={560}
-                placeholder={isFolder ? '/Users/…/Academic Activities' : '/Users/…/Papers'}
-                onChange={(v) => setRoots((s) => ({ ...s, [k]: v }))} />
-              <span className="rl-hint">{isFolder ? tr('rk_roots_hint_folders') : tr('rk_roots_hint_files')}</span>
-              </div>
-            </RackField>
-          )
-        })}
-        {fields.filter(({ f }) => f.type === 'folder').map(({ f }) => {
-          const dirs = Object.keys(folders?.dirs || {})
-          const named = new Set(items.map((r) => nfc(f.get ? f.get(r, { doc }) : r[f.k])).filter(Boolean))
-          const orphans = dirs.filter((d) => !named.has(d)).sort()
-          const linked = dirs.length - orphans.length
-          return (
-            <RackField key={`${f.k}:state`} label={tr("rk_x_links", f.label)}>
-              <div className="rl-rows">
-                <span className="rl-hint rl-mono">{tr("rk_folder_stats", dirs.length, linked, def.item.noun, Math.max(0, items.length - linked))}</span>
-                {orphans.length === 0
-                  ? <span className="rl-hint">{tr("rk_no_orphans", def.item.noun)}</span>
-                  : <span className="rl-hint">{tr("rk_orphans", def.item.noun)}</span>}
-                {orphans.map((d) => (
-                  <div key={d} className="rl-rrow">
-                    <button type="button" className="rl-lnk rl-mono" onClick={() => onOpenFolder?.(d)}>{d}</button>
-                  </div>
-                ))}
-              </div>
-            </RackField>
-          )
-        })}
-        {finders.map(({ f }) => (
-          <RackField key={`${f.k}:state`} label={tr("rk_x_links", f.label)}>
-            <div className="rl-rows">
-              <span className="rl-hint">{tr("rk_above")} <b>{tr("rk_scan_and_link")}</b>{tr("rk_scan_hint", f.find)}</span>
-              {found && (
-                <span className="rl-hint">{tr("rk_scan_stats", found.files, found.linked, found.already)}</span>
-              )}
+    <SettingCard icon="folder" title={tr("rk_set_disk")} dirty={dirty} onSave={save} onRevert={() => setRoots(saved)}
+      tools={finders.map(({ f }) => (
+        // It reads the roots the SERVICE has, which is why it waits for them to be saved.
+        <button key={f.k} type="button" className="rl-btn" disabled={busy || dirty || !tidy(saved[f.roots || 'fileRoots']).length}
+          title={dirty ? tr("rk_save_first") : tr("rk_links_when_name_matches", f.find)}
+          onClick={() => linkAll(f)}>{busy ? tr("rk_scanning") : tr("rk_scan_and_link")}</button>
+      ))}>
+      {keys.map((k) => {
+        const users = fields.filter((x) => x.key === k).map((x) => x.f)
+        const isFolder = users.some((f) => f.type === 'folder')
+        return (
+          <RackField key={k} label={tr("rk_x_roots", users.map((f) => f.label).join(' · '))}>
+            {/* A root is easiest given by dropping the folder from Finder. */}
+            <div className="rl-rows" onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault()
+                const got = dropped(e)
+                // A root needs the whole path, and only some browsers give it.
+                if (!got.path) { say?.(tr("rk_browser_no_path")); return }
+                const p = got.path
+                setRoots((s) => ({ ...s, [k]: [...(s[k] || []).filter((x) => str(x).trim() && x !== p), p] }))
+              }}>
+            <RackTextRows value={roots[k] || []} add={tr("rk_add_root")} width={700}
+              placeholder={isFolder ? '/Users/…/Academic Activities' : '/Users/…/Papers'}
+              onChange={(v) => setRoots((s) => ({ ...s, [k]: v }))} />
+            <span className="rl-hint">{isFolder ? tr('rk_roots_hint_folders') : tr('rk_roots_hint_files')}</span>
             </div>
           </RackField>
-        ))}
-        <RackField label={tr("rk_documents")}>
-          <span className="rl-hint rl-mono">
-            {def.item.noun} {items.length}
-            {def.classes.filter((c) => c.stored).map((c) => ` · ${c.label} ${(doc[c.k] || []).length}`).join('')}
-            {fields.filter(({ f }) => f.type === 'file').map(({ f }) => tr("rk_x_linked_n", f.label, items.filter((r) => filePath(r[f.k])).length)).join('')}
-            {' · '}version {doc.version}
-          </span>
+        )
+      })}
+      {fields.filter(({ f }) => f.type === 'folder').map(({ f }) => {
+        const dirs = Object.keys(folders?.dirs || {})
+        const named = new Set(items.map((r) => nfc(f.get ? f.get(r, { doc }) : r[f.k])).filter(Boolean))
+        const orphans = dirs.filter((d) => !named.has(d)).sort()
+        const linked = dirs.length - orphans.length
+        return (
+          <RackField key={`${f.k}:state`} label={tr("rk_x_links", f.label)}>
+            <div className="rl-rows">
+              <span className="rl-hint rl-mono">{tr("rk_folder_stats", dirs.length, linked, def.item.noun, Math.max(0, items.length - linked))}</span>
+              {orphans.length === 0
+                ? <span className="rl-hint">{tr("rk_no_orphans", def.item.noun)}</span>
+                : <span className="rl-hint">{tr("rk_orphans", def.item.noun)}</span>}
+              {orphans.map((d) => (
+                <div key={d} className="rl-rrow">
+                  <button type="button" className="rl-lnk rl-mono" onClick={() => onOpenFolder?.(d)}>{d}</button>
+                </div>
+              ))}
+            </div>
+          </RackField>
+        )
+      })}
+      {finders.map(({ f }) => (
+        <RackField key={`${f.k}:state`} label={tr("rk_x_links", f.label)}>
+          <div className="rl-rows">
+            <span className="rl-hint">{tr("rk_above")} <b>{tr("rk_scan_and_link")}</b>{tr("rk_scan_hint", f.find)}</span>
+            {found && (
+              <span className="rl-hint">{tr("rk_scan_stats", found.files, found.linked, found.already)}</span>
+            )}
+          </div>
         </RackField>
-      </div>
-    </div>
+      ))}
+    </SettingCard>
   )
 }

@@ -3,7 +3,7 @@ import {
   useColumnWidths, useViewportWidth, useSelection, useFindKey, useNote,
   useViewState, usePaneSplit,
 } from './hooks.js'
-import { useEditorPanes } from './panes.jsx'
+import { rememberClosed, useEditorPanes } from './panes.jsx'
 import { useFacetFilter } from './filter.jsx'
 import { projectKey } from './portal.js'
 
@@ -138,11 +138,19 @@ export function useRackList(cfg) {
   }, [])
   /** Closing the tab you are on lands on `to` — the first tab unless the
    *  service knows a better one (a list's own tab goes back to the lists). */
+  const { setClosed } = panes
   const closeTab = useCallback((id, to = firstTab) => {
-    setOwn((ts) => ts.filter((t) => t.id !== id))
+    setOwn((ts) => {
+      const gone = ts.find((t) => t.id === id)
+      if (gone) setClosed((c) => rememberClosed(c, gone, 'list'))
+      return ts.filter((t) => t.id !== id)
+    })
     setActive((a) => (a === id ? to : a))
-  }, [firstTab])
-  const closeOpened = useCallback(() => { setOwn([]); setActive(firstTab) }, [firstTab])
+  }, [firstTab, setClosed])
+  const closeOpened = useCallback(() => {
+    setOwn((ts) => { setClosed((c) => ts.reduce((all, t) => rememberClosed(all, t, 'list'), c)); return [] })
+    setActive(firstTab)
+  }, [firstTab, setClosed])
 
   // The editor takes half when there is room for it and the list; below that it
   // has the width to itself while it is open, and so do editors on both sides.

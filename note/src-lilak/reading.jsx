@@ -9,8 +9,9 @@ import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 import { remarkSoftBreaks } from 'lilak-ui/log/Markdown.jsx'
 import { tr } from 'lilak-ui/i18n.jsx'
-import { TAG_RE, PROJ_RE, AUTH_RE, JOB_RE, jobOf, URGENT_RE, FIGURE_RE, embedSpec, figureOf, isAudio, isPicture, isProject, isAuthor, authorShow, overdue, plainRules, replaceOutsideCode, dropComments, dollarMath, highlightSpans, withArrows } from './marks.js'
+import { TAG_RE, PROJ_RE, AUTH_RE, JOB_RE, jobOf, URGENT_RE, FIGURE_RE, embedSpec, figureOf, isAudio, isPicture, isProject, isAuthor, authorOf, authorShow, overdue, plainRules, replaceOutsideCode, dropComments, dollarMath, highlightSpans, withArrows } from './marks.js'
 import { fileSrc, openJob } from './api.js'
+import { meClass } from 'racklist/me.jsx'
 
 /** The body, rendered — with `#태그` drawn as a tag and `» 2026-12-24` as the
  *  calendar label the editor draws, rather than left as the text they are in
@@ -42,7 +43,7 @@ function tagify(children, box) {
       if (at > last) out.push(child.slice(last, at))
       out.push(job ? <JobTicket key={at} short={m[12]} name={job.name} /> : tag ? <span className="nt-tag" key={at}>{m[2]}</span>
         : proj ? <span className="nt-proj" key={at}>{m[6]}</span>
-          : auth ? <span className="nt-auth" key={at}>{authorShow(m[8])}</span>
+          : auth ? <span className={`nt-auth${authorOf(m[8])?.shared ? ' shared' : ''}${meClass(authorOf(m[8]))}`} key={at}>{authorShow(m[8])}</span>
             : wiki ? <span className="nt-cm-wiki" key={at} data-note={m[9].split('|')[0].trim()}>{m[9].split('|').pop().trim()}</span>
               : urgent ? <span className="nt-urgent" key={at}>!!</span>
                 : <span className={'»📅'.includes(m[3]) ? `nt-due-in${!done && overdue(m[4]) ? ' nt-due-late' : ''}` : 'nt-done-in'} key={at}>{m[4]}</span>)

@@ -1,5 +1,6 @@
 import './strings.js'
 import { tr } from 'lilak-ui/i18n.jsx'
+import { RackX } from './iconbutton.jsx'
 /**
  * The two shapes every record form is made of.
  *
@@ -33,8 +34,8 @@ export function RackTextRows({ value = [], onChange, add, placeholder, link, wid
           {link && /^https?:\/\//.test(v) && (
             <a href={v} target="_blank" rel="noreferrer" className="rl-hint">{tr("rk_open")}</a>
           )}
-          <button type="button" className="rl-x" title={tr("rk_delete_row")}
-            onClick={() => onChange(value.filter((_, j) => j !== i))}>×</button>
+          <RackX title={tr("rk_delete_row")}
+            onClick={() => onChange(value.filter((_, j) => j !== i))} />
         </div>
       ))}
       <button type="button" className="rl-btn" onClick={() => onChange([...value, ''])}>{add}</button>

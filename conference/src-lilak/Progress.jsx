@@ -10,6 +10,7 @@ import { useState } from 'react'
 import { tr } from 'lilak-ui/i18n.jsx'
 import Select from 'lilak-ui/components/Select.jsx'
 import { portalUser } from 'racklist/portal.js'
+import { meClass } from 'racklist/me.jsx'
 import { sortedTasks, byStatus, withMark } from './tasks.js'
 import { ROLES } from './def.jsx'
 
@@ -31,7 +32,7 @@ export default function Progress({ api, canMove = () => true }) {
       <h4>{g.label || g.key} <span className="rl-hint">{g.people.length}</span></h4>
       {g.people.map((p) => (
         <div key={p.id} className="cf-person">
-          <button type="button" className="rl-lnk" onClick={() => api.openItem(p.id)}>{nameOf(p)}</button>
+          <button type="button" className={`rl-lnk${meClass(p.person)}`} onClick={() => api.openItem(p.id)}>{nameOf(p)}</button>
           {canMove(task) && (
             <Select className="rl-in" value={g.key} aria-label={tr('cf_progress_move')} onChange={(e) => move(p.id, e.target.value)}>
               {groups.map((x) => <option key={x.key} value={x.key}>{x.label || x.key}</option>)}

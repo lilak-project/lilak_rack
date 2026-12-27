@@ -3,48 +3,110 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { RackPaneStrip, LEFT } from '../racklist/panes.jsx'
 
-// #46: the tab list shares the pane with the record (the pane's --rl-tablist, which
-// moves the record over) and its right edge is dragged; it never lies over the record.
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 // The kit's icons bring the kit's own React copy; the strip's buttons need none here.
 vi.mock('lilak-ui/icons.jsx', () => ({ default: () => null }))
-// jsdom here has no working localStorage: a plain one, for the width it remembers.
-const mem = new Map()
-Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-  getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)),
-  removeItem: (k) => mem.delete(k), clear: () => mem.clear() } })
 globalThis.ResizeObserver ??= class { observe() {} disconnect() {} unobserve() {} }
 
 const tabs = [1, 2, 3].map((i) => ({ id: `item:${i}`, kind: 'item', who: `${i}`, label: `tab ${i}`, col: LEFT }))
 const panes = { inCol: () => tabs, current: () => tabs[0], full: false, hidden: false, pick() {}, leave() {},
   dock() {}, dockAll() {}, setFull() {}, setHidden() {}, leaveAll() {} }
 
-describe('tab list width', () => {
-  it('opens at 180px, drags wider, is remembered, double-click goes back', async () => {
-    localStorage.clear()
-    const pane = document.createElement('div')
-    pane.className = 'rl-epane'
-    document.body.appendChild(pane)
-    Object.defineProperty(pane, 'clientWidth', { value: 900 })
-    const root = createRoot(pane)
-    await act(async () => root.render(<RackPaneStrip panes={panes} col={LEFT} />))
-    await act(async () => pane.querySelector('.rl-pane-all').click())
-    expect(pane.style.getPropertyValue('--rl-tablist')).toBe('180px')
-    const grip = pane.querySelector('.rl-tablist-grip')
-    const ev = (t, x) => new MouseEvent(t, { bubbles: true, clientX: x })
-    await act(async () => {
-      grip.dispatchEvent(ev('pointerdown', 100))
-      window.dispatchEvent(ev('pointermove', 160))
-      window.dispatchEvent(ev('pointerup', 160))
+describe('the strip: one tab open, the others folded', () => {
+  const mount = async (p) => {
+    const pane = document.body.appendChild(document.createElement('div')), root = createRoot(pane)
+    await act(async () => root.render(<RackPaneStrip panes={{ ...panes, ...p }} col={LEFT} />))
+    const strip = pane.querySelector('.rl-strip-tabs')
+    return { pane, root, strip, t: [...strip.querySelectorAll('.rl-tab')], folded: () => strip.classList.contains('rl-strip-fold') }
+  }
+  const move = (el, d = 1) => act(async () => {
+    const e = new MouseEvent('pointermove', { bubbles: true })
+    Object.defineProperties(e, { movementX: { value: d }, movementY: { value: 0 } })
+    el.dispatchEvent(e)
+  })
+  const click = (el, detail = 1) => act(async () => el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail })))
+
+  it('unfolds them all when the pointer rests on any, the open one too, until it goes off the strip', async () => {
+    vi.useFakeTimers()
+    try {
+      const { root, strip, t, folded } = await mount()
+      const wait = (ms) => act(async () => { vi.advanceTimersByTime(ms) })
+      const off = () => act(async () => strip.dispatchEvent(new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body })))
+      await move(t[1], 0); await wait(300); expect(folded()).toBe(true)      // a tab slid under a still pointer
+      await move(t[1]); await wait(200); await move(t[2]); expect(folded()).toBe(true)
+      await wait(50); expect(folded()).toBe(false)
+      await off(); await wait(200); expect(folded()).toBe(false)      // it folds as late as it unfolded
+      await move(t[0]); await wait(300); expect(folded()).toBe(false)     // back in time
+      await off(); await wait(250); expect(folded()).toBe(true)
+      await move(t[0]); await off(); await wait(300); expect(folded()).toBe(true)      // gone before it was time
+      await move(t[0]); await wait(250); expect(folded()).toBe(false)
+      await act(() => root.unmount())
+    } finally { vi.useRealTimers() }
+  })
+  it('folds nothing while every name fits', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+      const i = [...(this.parentElement?.children ?? [])].indexOf(this)
+      return { left: i * 100, right: i * 100 + 100, width: 100 }
     })
-    expect(pane.style.getPropertyValue('--rl-tablist')).toBe('240px')
-    expect(JSON.parse(localStorage.getItem('rk.tablist.w'))).toBe(240)
-    await act(async () => { window.dispatchEvent(ev('pointermove', 2000)) })   // let go: no more moving
-    expect(pane.style.getPropertyValue('--rl-tablist')).toBe('240px')
-    await act(async () => grip.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
-    expect(pane.style.getPropertyValue('--rl-tablist')).toBe('180px')
-    await act(async () => pane.querySelector('.rl-pane-all').click())   // closed: the record takes the pane back
-    expect(pane.style.getPropertyValue('--rl-tablist')).toBe('')
+    try {
+      for (const [W, fold] of [[300, false], [299, true]]) {
+        width.mockReturnValue(W)
+        const { root, strip, t, folded } = await mount()
+        expect(folded()).toBe(fold)
+        await move(t[1]); await act(async () => { await new Promise((r) => setTimeout(r, 270)) })
+        expect(folded()).toBe(false)
+        await act(async () => { strip.dispatchEvent(new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body })); await new Promise((r) => setTimeout(r, 270)) })
+        expect(folded()).toBe(fold)
+        await act(() => root.unmount())
+      }
+    } finally { width.mockRestore(); rect.mockRestore() }
+  })
+  it('keeps the open tab in place, or at the end away from the pointer', async () => {
+    // 200px of strip, five tabs: folded 13px and the third 100px; unfolded 100px each.
+    const five = [1, 2, 3, 4, 5].map((i) => ({ id: i, label: `t${i}`, col: LEFT }))
+    for (const [on, x] of [[2, 26], [1, 100], [3, 0], ['list button', 100]]) {
+      const { pane, root, strip, t, folded } = await mount({ inCol: () => five, current: () => five[2] })
+      const el = strip.firstElementChild
+      Object.defineProperty(el, 'clientWidth', { value: 200 })
+      Object.defineProperty(el, 'scrollWidth', { get: () => (folded() ? 200 : 500) })
+      let left = 0
+      Object.defineProperty(el, 'scrollLeft', { get: () => left, set: (v) => { left = Math.max(0, v) } })
+      el.getBoundingClientRect = () => ({ left: 0, width: 200 })
+      t[2].getBoundingClientRect = () => ({ left: (folded() ? 26 : 200) - left, width: 100 })
+      // The place it had is read once the tabs are unfolding: they start from where they were.
+      let first = true
+      const now = t[2].getBoundingClientRect
+      t[2].getBoundingClientRect = () => { if (first && !folded()) { first = false; return { left: 26, width: 100 } } return now() }
+      await move(t[on] || pane.querySelector('.rl-pane-all')); await act(async () => { await new Promise((r) => setTimeout(r, 270)) })
+      await new Promise((r) => setTimeout(r, 300))      // its own frames, once React has drawn it
+      expect(folded()).toBe(false)
+      expect(now().left).toBe(x)
+      await act(() => root.unmount())
+    }
+  })
+  it('a double-click on a folded tab closes nothing; × × in a row still does', async () => {
+    const did = []
+    const { root, t } = await mount({ pick: (c, id) => did.push(id), leave: (id) => did.push(`x ${id}`) })
+    await click(t[1].querySelector('.rl-tabname')); await click(t[2].querySelector('.rl-x'), 2)
+    expect(did).toEqual(['item:2'])
+    await click(t[2].querySelector('.rl-x')); await click(t[2].querySelector('.rl-x'), 2)
+    expect(did).toEqual(['item:2', 'x item:3', 'x item:3'])
+    await act(() => root.unmount())
+  })
+  it('the first button gives each tab a line in the strip, and back', async () => {
+    const { pane, root, strip, t } = await mount()
+    await move(t[1]); await act(async () => { await new Promise((r) => setTimeout(r, 270)) })
+    // Pressed as they fold again: no fold is left on the lines.
+    await act(async () => {
+      strip.dispatchEvent(new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body }))
+      pane.querySelector('.rl-pane-all').click()
+    })
+    await act(async () => { await new Promise((r) => setTimeout(r, 270)) })
+    expect(strip.className).toBe('rl-strip-tabs rl-strip-list')
+    expect(pane.querySelector('.rl-strip-name').textContent).toBeTruthy()
+    await click(pane.querySelector('.rl-pane-all')); expect(strip.className).toContain('rl-strip-fold')
+    expect(pane.querySelector('.rl-strip-name')).toBe(null)
     await act(() => root.unmount())
   })
 })

@@ -6,7 +6,7 @@ export default {
   rm_title: "레퍼런스",
   rm_unit: "편",
   rm_paper: "논문",
-  rm_find_hint: "제목 · 저자 · 저널 · 태그   (⌘F)",
+  rm_find_hint: "제목 · 저자 · 저널 · 태그   (⌥F)",
   rm_need_key_or_title: "cite key나 제목 하나는 있어야 합니다.",
   rm_paste: "붙여넣기",
   rm_type: "종류",

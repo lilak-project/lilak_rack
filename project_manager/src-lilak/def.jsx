@@ -6,7 +6,7 @@
  */
 import './strings.js'
 import { tr } from 'lilak-ui/i18n.jsx'
-import { linkProject, projectFolder, projectOwnTag, showFilteredInCalendar, tagKey, tagWithin } from 'racklist'
+import { LinkButton, linkProject, projectFolder, projectOwnTag, showFilteredInCalendar, tagKey, tagWithin } from 'racklist'
 
 // A project's events: activity's calendar, filtered by it (`+name`, as its filter keeps one).
 const CAL = 'activities'
@@ -41,8 +41,8 @@ export default {
     // service — all of them, or any (match).
     tagged: { tags: 'tags', match: 'match' },
     // A saved project's editor bar: its events on activity's calendar.
-    actions: (f) => (f.id && f.name ? <button type="button" className="rl-btn"
-      onClick={() => showInCalendar(f.name)}>{tr('pm_show_in_calendar')}</button> : null),
+    actions: (f) => (f.id && f.name ? <LinkButton icon="calendar" title={tr('pm_show_in_calendar')}
+      onClick={() => showInCalendar(f.name)} /> : null),
     // In text a project is one word (`+STARK`, as a tag is `#STARK`): its name
     // can hold no space, nor what ends a word there.
     check: (r) => (/[\s#+.,;:!?()[\]{}'"]/.test(r.name || '') ? tr('pm_name_one_word') : ''),
@@ -76,6 +76,9 @@ export default {
       { k: 'start', label: tr('pm_start'), type: 'date', col: 96 },
       { k: 'end', label: tr('pm_end'), type: 'date', col: 96 },
       { k: 'description', label: tr('pm_description'), type: 'longtext' },
+      // what waits in the inbox for this project (its `project`), behind the links button
+      { k: 'inbox', label: 'inbox', type: 'backlinks', search: false,
+        from: { svc: 'inbox', item: 'inbox', field: 'project', label: (r) => r.name || r.title || r.subject || r.id } },
       // The project's folder, under settings.folderRoots — named after it.
       { k: 'folder', label: tr('pm_folder'), type: 'folder', col: 40, get: (r, ctx) => folderOf(r.name, ctx?.folders) },
     ],

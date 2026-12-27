@@ -29,4 +29,4 @@ mount_folders(app, DOC)   # a folder per project, under settings.folderRoots
 
 
 # Must stay last: the catch-all would shadow /api/*.
-mount_spa(app, DIST, name="project_manager")
+mount_spa(app, DIST, name="project_manager", idle=True)

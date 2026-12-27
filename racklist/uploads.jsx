@@ -21,6 +21,7 @@ import { registerType } from './types.jsx'
 import { RackTable, RackRow } from './table.jsx'
 import { useColumnWidths, useViewportWidth } from './hooks.js'
 import './uploads.css'
+import { RackX, Ico } from './iconbutton.jsx'
 
 addStrings({
   ko: {
@@ -83,8 +84,8 @@ function Uploads({ value, onChange, ctx, field }) {
           {isPicture(f) ? <img className="rl-up-thumb" src={uploadUrl(f, false, prefix)} alt="" loading="lazy" /> : <span className="rl-up-kind">{(f.name.split('.').pop() || '').slice(0, 4)}</span>}
           <a className="rl-up-name" href={uploadUrl(f, false, prefix)} target="_blank" rel="noreferrer">{f.name}</a>
           <span className="rl-hint">{size(f.size)}</span>
-          <button type="button" className="rl-x" title={tr('up_remove')}
-            onClick={() => onChange(files.filter((x) => x.id !== f.id))}>×</button>
+          <RackX title={tr('up_remove')}
+            onClick={() => onChange(files.filter((x) => x.id !== f.id))} />
         </div>
       ))}
       <div>
@@ -169,7 +170,7 @@ export function RackFiles({ api, field }) {
                 <span className="rl-files-name">
                   {isPicture(f) && <img className="rl-up-thumb" src={uploadUrl(f)} alt="" loading="lazy" />}
                   <a href={uploadUrl(f)} target="_blank" rel="noreferrer">{f.name}</a>
-                  <a className="rl-hint" href={uploadUrl(f, true)} title={tr('up_download')}>↓</a>
+                  <a className="rl-hint" href={uploadUrl(f, true)} title={tr('up_download')}><Ico name="download-simple" /></a>
                 </span>),
               of: <button type="button" className="rl-lnk" onClick={() => open(rec)}>{labelOf(rec)}</button>,
               size: size(f.size),

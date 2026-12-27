@@ -2,6 +2,7 @@ import './strings.js'
 import { useEffect, useState } from 'react'
 import { tr } from 'lilak-ui/i18n.jsx'
 import { CITIES, kstGap, stdHours } from './zone.js'
+import { RackX, Ico } from './iconbutton.jsx'
 
 /** Which zones the calendar's menu offers, picked on a map: a place under the
  *  pointer says where it is, what time it is there and how far from Seoul; a
@@ -67,10 +68,10 @@ export function ZoneMap({ zones, onChange, onClose }) {
         <div className="rl-zmap-list">
           {zones.map((z, i) => (
             <span key={`${z.zone}|${z.name}`} className="rl-tag">
-              <button type="button" className="rl-x" disabled={!i} title={tr('rk_zone_left')} onClick={() => move(i, -1)}>‹</button>
+              <button type="button" className="rl-x" disabled={!i} title={tr('rk_zone_left')} onClick={() => move(i, -1)}><Ico name="caret-left" /></button>
               {z.name} · {kstGap(z.zone)}
-              <button type="button" className="rl-x" disabled={i === zones.length - 1} title={tr('rk_zone_right')} onClick={() => move(i, 1)}>›</button>
-              <button type="button" className="rl-x" title={tr('rk_zone_out')} onClick={() => onChange(zones.filter((_, j) => j !== i))}>×</button>
+              <button type="button" className="rl-x" disabled={i === zones.length - 1} title={tr('rk_zone_right')} onClick={() => move(i, 1)}><Ico name="caret-right" /></button>
+              <RackX title={tr('rk_zone_out')} onClick={() => onChange(zones.filter((_, j) => j !== i))} />
             </span>
           ))}
           {!zones.length && <span className="rl-hint">{tr('rk_zone_none')}</span>}

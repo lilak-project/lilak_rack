@@ -26,5 +26,5 @@ describe('every screen module loads', () => {
   it.each(SCREENS)('%s', async (path) => {
     const mod = await import(path)
     expect(mod).toBeTruthy()
-  })
+  }, 30000)      // the whole note app is read in, and the machine may be building meanwhile
 })

@@ -462,6 +462,7 @@ export function loadAuthors() {
         kor: `${(a.korFamily || '').trim()}${(a.korGiven || '').trim()}`,
         eng: [a.engFirst, a.engMiddle, a.engLast].filter(Boolean).join(' '),
         nick: String(a.nick || '').trim(),
+        shared: a.kind === 'shared',
         email: String(a.repEmail || '').trim() || (a.emails || [])[0] || '',
         svc: AM, proj,
       }

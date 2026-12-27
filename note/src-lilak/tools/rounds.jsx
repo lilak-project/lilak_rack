@@ -1,6 +1,7 @@
 import '../strings.js'
 import { useState } from 'react'
-import { press } from 'racklist'
+import Select from 'lilak-ui/components/Select.jsx'
+import { press, IconButton, BoxActs, BoxNote, BoxSec } from 'racklist'
 import { tr } from 'lilak-ui/i18n.jsx'
 
 /** review — a round of review on any note, whatever its form (issue #6).
@@ -201,56 +202,52 @@ function Body({ note, edit, go, say, review }) {
     roundDo('revert', { round: rid })
   }
 
-  return (
-    <div className="nt-rr">
-      {/* What is going on, on a line of its own; what to do about it, on the next. */}
-      {round ? (
-        <div className="nt-rr-head">
-          <div className="nt-rr-status"><b>{tr('nt_round_on')}</b>
-            <span className="rl-hint"> · {tr('nt_rr_by', round.by || '?', String(round.at || '').slice(0, 16).replace('T', ' '))}</span></div>
-          {canClose ? <div><button type="button" className="rl-btn" title={tr('nt_rr_close_hint')} {...press(() => roundDo('close'))}>{tr('nt_rr_close')}</button></div> : null}
-        </div>
-      ) : (
-        <div className="nt-rr-head">
-          <div className="nt-rr-status rl-hint">{tr('nt_rr_none')}</div>
-          {canOpen && !note.fields?.readonly
-            ? <div><button type="button" className="rl-btn" title={tr('nt_rr_open_hint')} {...press(() => roundDo('open'))}>{tr('nt_rr_open')}</button></div>
-            : <div className="rl-hint">{tr(note.fields?.readonly ? 'nt_rr_open_locked' : 'nt_rr_open_owner')}</div>}
+  const fixed = note.fields?.readonly
+  const open = shown.filter((r) => r.state === 'open').length
+  return (<>
+    <BoxActs note={open ? tr('nt_rr_n_open', open) : null}>
+      {round
+        ? canClose ? <button type="button" className="rl-btn" title={tr('nt_rr_close_hint')} {...press(() => roundDo('close'))}>{tr('nt_rr_close')}</button> : null
+        : canOpen && !fixed ? <button type="button" className="rl-btn" title={tr('nt_rr_open_hint')} {...press(() => roundDo('open'))}>{tr('nt_rr_open')}</button> : null}
+      <IconButton icon="arrow-down" title={tr('nt_rr_next')} disabled={!open} {...press(next)} />
+      {people.length > 1 ? (
+        <Select className="rl-in" value={who} aria-label={tr('nt_rr_everyone')} onChange={(e) => setWho(e.target.value)}>
+          <option value="">{tr('nt_rr_everyone')}</option>
+          {people.map((p) => <option key={p} value={p}>{p}</option>)}
+        </Select>
+      ) : null}
+    </BoxActs>
+    {/* What is going on, and why nothing can be started. */}
+    <BoxNote>
+      {round ? <><b>{tr('nt_round_on')}</b>{tr('nt_rr_by', round.by || '?', String(round.at || '').slice(0, 16).replace('T', ' '))}</>
+        : <>{tr('nt_rr_none')}
+          {fixed || !canOpen ? <span>{tr(fixed ? 'nt_rr_open_locked' : 'nt_rr_open_owner')}</span> : null}
           {/* A note with no owner: opening makes you its owner (backend review_round). */}
-          {canOpen && !note.fields?.readonly && !review.owner ? <div className="rl-hint nt-rr-will-own">{tr('nt_rr_open_will_own')}</div> : null}
-        </div>
-      )}
+          {canOpen && !fixed && !review.owner ? <span>{tr('nt_rr_open_will_own')}</span> : null}</>}
+    </BoxNote>
 
-      {round ? (
+    {round ? (
+      <BoxSec id="note-rr-new" label={tr('nt_rr_add')}>
         <div className="nt-rr-new">
-          <div className="nt-rr-lab">{tr('nt_rr_comment')}</div>
-          <textarea className="rl-in nt-rr-in" rows={1} value={comment} ref={grow} placeholder={tr('nt_rr_comment_ph')}
+          <textarea className="rl-in nt-rr-in" rows={1} value={comment} ref={grow} placeholder={tr('nt_rr_comment_ph')} aria-label={tr('nt_rr_comment')}
             onChange={(e) => { setComment(e.target.value); grow(e.target) }} />
-          {review.pick !== 'doc' ? (<>
-            <div className="nt-rr-lab">{tr('nt_rr_suggest')}
-              <button type="button" className={`rl-btn${del ? ' on' : ''}`} aria-pressed={del} title={tr('nt_rr_del_hint')}
-                onClick={() => setDel(!del)}>{tr('nt_rr_delete')}</button>
-            </div>
+          {review.pick !== 'doc' ? (
             <textarea className={`rl-in nt-rr-in${del ? ' nt-rr-del' : ''}`} rows={1} value={del ? '' : suggest} ref={grow} disabled={del}
-              placeholder={tr(del ? 'nt_rr_del_ph' : 'nt_rr_suggest_ph')}
+              placeholder={tr(del ? 'nt_rr_del_ph' : 'nt_rr_suggest_ph')} aria-label={tr('nt_rr_suggest')}
               onChange={(e) => { setSuggest(e.target.value); grow(e.target) }} />
-          </>) : null}
+          ) : null}
           <div className="nt-rc-foot">
+            {review.pick !== 'doc' ? (
+              <label className="nt-check" title={tr('nt_rr_del_hint')}><input type="checkbox" checked={del} onChange={() => setDel(!del)} />{tr('nt_rr_delete')}</label>
+            ) : null}
             <button type="button" className="rl-btn" title={tr('nt_rr_add_hint')} {...press(add)}>{tr('nt_rr_add')}</button>
           </div>
         </div>
-      ) : null}
+      </BoxSec>
+    ) : null}
 
-      <div className="nt-rr-tools">
-        <button type="button" className="rl-btn" disabled={!shown.some((r) => r.state === 'open')} {...press(next)}>{tr('nt_rr_next')}</button>
-        {people.length > 1 ? (
-          <span className="nt-rr-people">
-            <button type="button" className={`rl-btn${!who ? ' on' : ''}`} onClick={() => setWho('')}>{tr('nt_rr_everyone')}</button>
-            {people.map((p) => <button key={p} type="button" className={`rl-btn${who === p ? ' on' : ''}`} onClick={() => setWho(who === p ? '' : p)}>{p}</button>)}
-          </span>
-        ) : null}
-      </div>
-
+    <BoxSec id="note-rr" label={tr('nt_rr_list')} n={shown.length}>
+      {!shown.length ? <p className="rl-tempty">{tr('nt_rr_empty')}</p> : null}
       <ol className="nt-rr-list">
         {shown.map((r) => (
           <li key={r.id} className={`nt-rr-item nt-rr-${r.kind || 'comment'} ${r.state}${gone(r) ? ' gone' : ''}`}>
@@ -264,11 +261,11 @@ function Body({ note, edit, go, say, review }) {
               <span className="rl-hint">{tr(`nt_rr_${r.kind || 'comment'}`)} · {r.by}{r.via ? ` · ${r.via}` : ''}</span>
               {r.state !== 'open' ? <span className={`nt-rr-state ${r.state}`}>{tr(`nt_rr_${r.state}`)}</span> : null}
               {can && r.state === 'open' && (r.kind === 'suggest' || r.kind === 'delete') ? (<>
-                <button type="button" className="rl-btn" {...press(() => decide(r, true))}>{tr('nt_rr_accept')}</button>
-                <button type="button" className="rl-btn" {...press(() => decide(r, false))}>{tr('nt_rr_reject')}</button>
+                <IconButton icon="check" title={tr('nt_rr_accept')} {...press(() => decide(r, true))} />
+                <IconButton icon="close" title={tr('nt_rr_reject')} {...press(() => decide(r, false))} />
               </>) : null}
               {can && (r.state === 'accepted' || r.state === 'rejected') && (r.kind === 'suggest' || r.kind === 'delete')
-                ? <button type="button" className="rl-btn" title={tr('nt_rr_undo_hint')} {...press(() => undo(r))}>{tr('nt_rr_undo')}</button> : null}
+                ? <IconButton icon="arrow-counter-clockwise" title={tr('nt_rr_undo_hint')} {...press(() => undo(r))} /> : null}
             </div>
             {(r.replies || []).map((x, k) => (
               <div key={k} className="nt-rr-reply"><span>{x.text}</span>
@@ -283,38 +280,35 @@ function Body({ note, edit, go, say, review }) {
           </li>
         ))}
       </ol>
-      {!shown.length ? <p className="rl-hint">{tr('nt_rr_empty')}</p> : null}
+    </BoxSec>
 
-      {rounds.length ? (
-        <div className="nt-rr-rounds">
-          <b>{tr('nt_rr_rounds')}</b>
-          <ul>
-            {/* The text as it is now: where a preview comes back to. */}
-            <li>
-              <span className="rl-hint">{tr('nt_rr_current')}</span>
-              <span className="nt-rr-round-do">
-                <button type="button" className={`rl-btn${!review.orig ? ' on' : ''}`} {...press(() => review.original(null))}>{tr('nt_rr_orig')}</button>
-              </span>
-            </li>
-            {rounds.map((x) => (
-              <li key={x.id}>
-                <span className="rl-hint">{x.revert_of ? tr('nt_rr_revert_kept', when(x.revert_of)) : tr('nt_rr_round_of', x.by || '?')}
-                  {' · '}{String(x.at || '').slice(0, 16).replace('T', ' ')}{round?.id === x.id ? ` · ${tr('nt_round_on')}` : ''}</span>
-                <span className="nt-rr-round-do">
-                  <button type="button" className={`rl-btn${review.orig === x.id ? ' on' : ''}`} title={tr('nt_rr_orig_hint')}
-                    {...press(() => review.original(review.orig === x.id ? null : x.id))}>{tr('nt_rr_orig')}</button>
-                  {can && !round ? (
-                    <button type="button" className={`rl-btn${sure === x.id ? ' rl-danger' : ''}`} title={tr('nt_rr_revert_hint')}
-                      {...press(() => revert(x.id))}>{tr(sure === x.id ? 'nt_rr_revert_sure' : 'nt_rr_revert')}</button>
-                  ) : null}
-                </span>
+    {rounds.length ? (
+      <BoxSec id="note-rounds" label={tr('nt_rr_rounds')} n={rounds.length} shut>
+        <ul className="rl-tlist">
+          {/* The text as it is now: where a preview comes back to. */}
+          <li className={review.orig ? '' : 'on'}>
+            <span className="rl-tgo">{tr('nt_rr_current')}</span>
+            <IconButton icon="eye" className={review.orig ? '' : 'on'} title={tr('nt_rr_orig_back')} {...press(() => review.original(null))} />
+          </li>
+          {rounds.map((x) => {
+            const said = `${x.revert_of ? tr('nt_rr_revert_kept', when(x.revert_of)) : tr('nt_rr_round_of', x.by || '?')}${round?.id === x.id ? ` · ${tr('nt_round_on')}` : ''}`
+            return (
+              <li key={x.id} className={review.orig === x.id ? 'on' : ''}>
+                <span className="rl-tnum">{String(x.at || '').slice(5, 16).replace('T', ' ')}</span>
+                <span className="rl-tgo" title={said}>{said}</span>
+                <IconButton icon="eye" className={review.orig === x.id ? 'on' : ''} title={tr('nt_rr_orig_hint')}
+                  {...press(() => review.original(review.orig === x.id ? null : x.id))} />
+                {can && !round ? (sure === x.id
+                  ? <button type="button" className="rl-btn rl-danger" title={tr('nt_rr_revert_hint')} {...press(() => revert(x.id))}>{tr('nt_rr_revert_sure')}</button>
+                  : <IconButton icon="arrow-counter-clockwise" title={tr('nt_rr_revert_hint')} {...press(() => revert(x.id))} />
+                ) : null}
               </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </div>
-  )
+            )
+          })}
+        </ul>
+      </BoxSec>
+    ) : null}
+  </>)
 }
 
 export default {

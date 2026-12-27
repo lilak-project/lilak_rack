@@ -1,6 +1,6 @@
 import '../strings.js'
 import { headingNumbers, outsideCode } from '../marks.js'
-import { press } from 'racklist'
+import { press, IconButton, BoxNote, BoxSec } from 'racklist'
 import { tr } from 'lilak-ui/i18n.jsx'
 
 /** 목차 — the note's own headings, as a list that goes there.
@@ -92,54 +92,49 @@ function Body({ note, go, edit }) {
   // A LaTeX document's other table of contents: what it can point AT.
   const { labels, loose, dups } = note.tex ? refMap(note.body) : { labels: [], loose: [], dups: [] }
   return (<>
-    {!rows.length ? <p className="rl-hint nt-empty">{tr("nt_outline_none")}</p> : (
-      <div className="nt-outline">
-        {rows.map((r) => (
-          <button key={`${r.n}`} type="button" className="nt-out" title={tr("nt_pin_go", r.n)}
-            style={{ paddingLeft: `${8 + (r.depth - top) * 14}px` }}
-            {...press(() => go(r.n))}>
-            <span className="nt-out-text">{nos?.has(r.n) ? `${nos.get(r.n)}\u2002` : ''}{r.text}</span>
-            <span className="rl-hint nt-out-n">{r.n}</span>
-          </button>
-        ))}
-      </div>
-    )}
-
-    {/* `\label` and what points at it — the same question as the outline (where
-        is what), so the same list rather than a tab of its own. */}
-    {note.tex ? (<>
-      <div className="nt-mrow nt-outline-head">
-        <span className="rl-hint">{tr("nt_refs_head", labels.length)}</span>
-      </div>
-      {dups.length ? (
-        <div className="nt-texerr">{tr("nt_refs_dup", dups.length)} <b className="rl-mono">{dups.join(', ')}</b></div>
-      ) : null}
-      {loose.length ? (
-        <div className="nt-texerr">
-          {tr("nt_refs_loose", loose.length)}{' '}
-          {loose.map((c) => (
-            <button key={c.name} type="button" className="rl-btn nt-pin-go" title={tr("nt_pin_go", c.n)}
-              {...press(() => go(c.n))}>{c.name}</button>
-          ))}
-        </div>
-      ) : null}
-      {!labels.length ? <p className="rl-hint nt-empty">{tr("nt_refs_none")}</p> : (
-        <ul className="nt-refs">
-          {labels.map((l) => (
-            <li key={`${l.name}:${l.n}`} className={`${l.used ? '' : 'off'}${l.dup ? ' dup' : ''}`}>
-              <button type="button" className="nt-out" title={tr("nt_pin_go", l.n)} {...press(() => go(l.n))}>
-                <span className="nt-out-text rl-mono">{l.name}</span>
-                {l.dup ? <span className="nt-dupmark" title={tr("nt_refs_dup_hint")}>{tr("nt_refs_dup_one")}</span> : null}
-                <span className="rl-hint nt-out-n">{l.used ? tr("nt_refs_used", l.used) : tr("nt_refs_unused")}</span>
-                <span className="rl-hint nt-out-n">{l.n}</span>
-              </button>
-              <button type="button" className="rl-btn" title={tr("nt_refs_put")}
-                {...press(() => edit.put(`\\ref{${l.name}}`))}>{tr("nt_file_put_do")}</button>
+    <BoxSec id="note-heads" label={tr("nt_fmt_head")} n={rows.length}>
+      {!rows.length ? <p className="rl-tempty">{tr("nt_outline_none")}</p> : (
+        <ul className="rl-tlist">
+          {rows.map((r) => (
+            <li key={`${r.n}`} style={{ paddingLeft: `${10 + (r.depth - top) * 14}px` }}>
+              <button type="button" className="rl-tgo" title={tr("nt_pin_go", r.n)} {...press(() => go(r.n))}>
+                {nos?.has(r.n) ? `${nos.get(r.n)}\u2002` : ''}{r.text}</button>
+              <span className="rl-tnum">{r.n}</span>
             </li>
           ))}
         </ul>
       )}
-    </>) : null}
+    </BoxSec>
+
+    {/* `\label` and what points at it — the same question as the outline (where
+        is what), so the same list rather than a tab of its own. */}
+    {note.tex ? (
+      <BoxSec id="note-labels" label="\label" n={labels.length}>
+        {dups.length ? <BoxNote bad>{tr("nt_refs_dup", dups.length)} <b className="rl-mono">{dups.join(', ')}</b></BoxNote> : null}
+        {loose.length ? (
+          <BoxNote bad>
+            {tr("nt_refs_loose", loose.length)}
+            {loose.map((c) => (
+              <button key={c.name} type="button" className="rl-btn" title={tr("nt_pin_go", c.n)}
+                {...press(() => go(c.n))}>{c.name}</button>
+            ))}
+          </BoxNote>
+        ) : null}
+        {!labels.length ? <p className="rl-tempty">{tr("nt_refs_none")}</p> : (
+          <ul className="rl-tlist nt-refs">
+            {labels.map((l) => (
+              <li key={`${l.name}:${l.n}`} className={`${l.used ? '' : 'off'}${l.dup ? ' dup' : ''}`}>
+                <button type="button" className="rl-tgo rl-mono" title={tr("nt_pin_go", l.n)} {...press(() => go(l.n))}>{l.name}</button>
+                {l.dup ? <span className="nt-dupmark" title={tr("nt_refs_dup_hint")}>{tr("nt_refs_dup_one")}</span> : null}
+                <span className="rl-hint">{l.used ? tr("nt_refs_used", l.used) : tr("nt_refs_unused")}</span>
+                <span className="rl-tnum">{l.n}</span>
+                <IconButton icon="plus" title={tr("nt_refs_put")} {...press(() => edit.put(`\\ref{${l.name}}`))} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </BoxSec>
+    ) : null}
   </>)
 }
 

@@ -15,8 +15,20 @@
  */
 
 :root {
-  --rk-row: 26px;          /* one height for every line: head and record alike */
-  --rk-fs: var(--fs-plate, 15px);   /* one size — the kit's nameplate rank */
+  --rk-row: 26px;          /* one height for every record's line */
+  --rk-bar: 32px;          /* one height for every bar, its lines included: the title bar, an editor's tabs and its
+                              buttons, a list's column names, the foot. Change it here; no bar has a number of its own. */
+  --rk-ctl: calc(var(--rk-bar) - 8px);   /* what is pressed or typed in on a bar: button, icon, dropdown, box */
+  /* The text sizes, all of them. A rule names one of these and never a number (tests/fontsize.test.js);
+     em is for what follows a note's own text, pt for paper. */
+  --rk-fs-title: 22px;    /* a screen's one big word */
+  --rk-fs: 15px;          /* titles, names, values, buttons, lists: everything that has no reason not to be */
+  --rk-fs-sub: 13px;      /* what stands beside those: hints, tags in a list, dates of a file */
+  --rk-fs-mark: 11px;     /* a number on a button, a line's number */
+  /* The calendar is drawn to its own sizes: a day holds as much as it can. */
+  --rk-cal-big: 28px; --rk-cal-title: 22px; --rk-cal-num: 13px;
+  --rk-cal-fs: 12px;      /* events, days, the keys at the side */
+  --rk-cal-mark: 11px;    /* hours, holidays */
   --rk-ground: #f4f4f9;   /* NEON's bright ground, so the two read as one site */
   --rk-panel: #ffffff;
   --rk-head: #e2e8f0;
@@ -34,6 +46,13 @@
   --rk-cite-t: #1d4ed8;
   --rk-proj: #0f766e;      /* a project's nameplate (project_manager's colour) */
   --rk-auth: #3d5a80;      /* a person's pill (authors's colour) */
+  --rk-shared: #0f766e;    /* an address that is not one person's */
+  --rk-me: #0c4a6e; --rk-me-bg: #cdf0fd; --rk-me-l: #1f8fbf;   /* my own name, wherever a person is named (me.jsx): words, ground, edge */
+  /* What a colour says, one each (the chosen blue is --rk-cite-t on --rk-cite): */
+  --rk-danger: #b91c1c;    /* wrong, late, deletes */
+  --rk-danger-bg: #fee2e2; /* its ground */
+  --rk-cal-now: #ef4444;   /* the calendar's now and holidays */
+  --rk-name-l: min(l, .48);   /* how light the service's colour is as words (--rl-name) */
   /* The fonts are the kit's (fonts/fonts.css): one definition for the portal
      and every rack service. These names stay so the rules below read as before. */
   --rk-mono: var(--font-mono);
@@ -60,6 +79,11 @@
   --rk-cite-t: #7fb0ff;
   --rk-proj: #3cc7b6;
   --rk-auth: #93b4dd;
+  --rk-shared: #5eead4;
+  --rk-me: #c4edff; --rk-me-bg: #143e50; --rk-me-l: #5bbfe6;
+  --rk-danger: #f87171;
+  --rk-danger-bg: #3b232a;
+  --rk-name-l: max(l, .78);
   --rk-hl: #5a4a10;
   --rk-now: #2b2610;
   /* The kit's parts drawn inside a rack page (its select, its menus). */
@@ -72,6 +96,18 @@
   --dock-text-secondary: #9391a8;
   --dock-text-muted: #6f6d85;
   --dock-text-emphasis: #eceaf6;
+}
+/* The service's colour (--rk-brand, portal.js brandStyle; a tab of another service brings its own, --tone) and
+   its steps. A rule takes one of these and mixes none of its own (tests/colours.test.js):
+   10 a field's ground, 20 what is tinted, 30 that under the pointer, 60 an edge, --rk-b itself a bar or a mark,
+   --rl-name for words. They are worked out again wherever the colour is set. */
+:root, .rl, .rl-tab.rl-opened {
+  --rk-b: var(--tone, var(--rk-brand, #64748b));
+  --rk-b10: color-mix(in srgb, var(--rk-b) 10%, var(--rk-panel));
+  --rk-b20: color-mix(in srgb, var(--rk-b) 20%, var(--rk-panel));
+  --rk-b30: color-mix(in srgb, var(--rk-b) 30%, var(--rk-panel));
+  --rk-b60: color-mix(in srgb, var(--rk-b) 60%, var(--rk-panel));
+  --rl-name: oklch(from var(--rk-b) var(--rk-name-l) c h);
 }
 /* The services' own tints (a chip of another service): their hue on the panel. */
 :root[data-lilak-theme="dark"] [class*="rl-paint-"] { background: color-mix(in srgb, currentColor 18%, var(--rk-panel)); }
@@ -124,8 +160,6 @@ body.rl-page {
   overflow: clip;      /* not a box that scrolls: see .rl-epane */
 }
 
-/* The nameplate keeps the portal's 36px: a denser table does not make the
-   module's own name smaller. */
 /* The nameplate wears the service's OWN colour — the one on the card the user
    pressed to get here — so the screen and the icon are the same thing. The
    portal injects it (__PORTAL_SERVICE__); outside the portal there is no colour
@@ -137,11 +171,16 @@ body.rl-page {
      below; the menu and ↻ sit in the middle of the first row. */
   align-items: flex-end;
   gap: 9px;
-  min-height: 36px;
+  min-height: var(--rk-bar);
   padding: 0 11px 0 6px;
   background: var(--rk-brand, var(--rk-head));
   color: var(--rk-brand-t, var(--rk-dim));
   border-bottom: 1px solid var(--rk-edge);
+}
+/* The browser filling the screen: the bar's colour goes on a little above its buttons, off the screen's very edge. */
+@media (display-mode: fullscreen) {
+  .rl { --rk-full: 10px; }
+  .rl-bar { min-height: calc(var(--rk-bar) + var(--rk-full)); padding-top: var(--rk-full); }
 }
 .rl-bar b { font-weight: 400; color: var(--rk-brand-t, var(--rk-ink)); }
 .rl-bar .rl-n { color: var(--rk-brand-t, var(--rk-dim)); font-family: var(--rk-mono); opacity: .75; }
@@ -191,7 +230,7 @@ body.rl-page {
   background: var(--rk-gut);
   border-right: 1px solid var(--rk-line);
   font-family: var(--rk-mono);
-  font-size: var(--fs-tiny);
+  font-size: var(--rk-fs-mark);
   color: var(--rk-mute);
 }
 
@@ -204,6 +243,8 @@ body.rl-page {
   background: var(--rk-head);
   border-bottom: 1px solid var(--rk-edge);
 }
+/* A list's own head is a bar; a small table's inside an editor is a line like its rows. */
+.rl-head:not(.rl-epane *), .rl-foot { --rk-row: var(--rk-bar); }
 .rl-head .rl-c { color: var(--rk-dim); }
 .rl-head .rl-gut { color: var(--rk-dim); background: var(--rk-gut); }
 
@@ -225,7 +266,6 @@ body.rl-page {
 .rl-foot-who { color: var(--rk-dim); }
 .rl-foot-name { color: var(--rk-ink); }
 /* service command mode on: a plate in ink, as a pressed foot button */
-.rl-foot-cmd { padding: 0 7px; line-height: calc(var(--rk-row) - 10px); font-size: var(--fs-small); background: var(--rk-ink); color: var(--rk-panel); }
 .rl-sp { flex: 1; }
 .rl-msg { padding: 14px 11px; color: var(--rk-mute); }
 
@@ -328,18 +368,12 @@ body.rl-page {
    pushes the page over; the bar stays whole. (In a bare page, a strip at the top.) */
 .rl-mod {
   position: relative;
-  --rl-hatch: repeating-linear-gradient(-45deg, transparent 0 5px, color-mix(in srgb, var(--rk-cite-t) 16%, transparent) 5px 6px);
   /* The left column's own grey: the menu's, and the calendar's head. */
   --rl-side: color-mix(in srgb, var(--rk-edge) 35%, var(--rk-panel));
   /* Under it, the menu rows a tab adds to the ones always there. */
   --rl-extra: color-mix(in srgb, #f3c96b 22%, var(--rk-panel));
 }
 .rl-btn.rl-more { padding: 0 6px; gap: 4px; }
-.rl-more-n {
-  min-width: 14px; height: 14px; padding: 0 3px;
-  border-radius: 7px; background: var(--rk-cite-t); color: var(--rk-panel);
-  font-size: var(--fs-micro); line-height: 14px; letter-spacing: 0; text-align: center;
-}
 .rl-menu {
   display: flex;
   flex-wrap: wrap;
@@ -376,11 +410,9 @@ body.rl-page {
 /* A line between Menu on the bar and the first row. */
 .rl-rail-in { background: var(--rl-side); border-top: 1px solid var(--rk-mute); }
 .rl-rail .rl-menu-row { display: block; flex: none; padding: 0 0 8px; border: 0; background: none; }
-.rl-rail .rl-menu-t { display: block; margin: 0; padding: 6px 10px 3px; font-weight: 400; font-size: var(--fs-tiny); color: var(--rk-dim); }
+.rl-rail .rl-menu-t { display: block; margin: 0; padding: 6px 10px 3px; font-weight: 400; font-size: var(--rk-fs-sub); color: var(--rk-dim); }
 /* The service's own colour to write in — its hue, no lighter than can be read on the menu's grey
    (dark theme: no darker). */
-.rl-rail { --rl-name: oklch(from var(--rk-brand, var(--rk-ink)) min(l, .48) c h); }
-:root[data-lilak-theme="dark"] .rl-rail { --rl-name: oklch(from var(--rk-brand, var(--rk-ink)) max(l, .78) c h); }
 /* A group's title opens it: the whole width, the caret at the right. Bold, in that colour. */
 .rl-rail .rl-menu-head { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 28px;
   border: 0; background: none; font: inherit; font-size: var(--rk-fs); font-weight: 600; color: var(--rl-name); cursor: pointer; text-align: left; }
@@ -446,12 +478,12 @@ body.rl-page {
    wider than the others. */
 .rl-seg .rl-btn { flex: 1 1 0; min-width: 0; justify-content: center; padding-inline: 2px; }
 /* A word too long for a third of a strip: "Summary" is 59px at 15px, 51px here. */
-.rl-seg .rl-btn.rl-seg-long { font-size: var(--fs-body); }
+.rl-seg .rl-btn.rl-seg-long { font-size: var(--rk-fs-sub); }
 .rl-seg .rl-btn + .rl-btn { margin-left: -1px; }
 .rl-seg .rl-btn.on { position: relative; z-index: 1; }
 /* Menu and +new, side by side, each as wide as its words. Open, the two keep at least the column's
    width (less the bar's 6px and the gap), so the tabs start at its edge where there is room. */
-.rl-bar-lead { flex: none; align-self: flex-start; display: flex; gap: 9px; margin-top: 6.5px; min-width: 0; transition: min-width .16s ease; }
+.rl-bar-lead { flex: none; align-self: flex-start; display: flex; gap: 9px; margin-top: calc((var(--rk-bar) - 1px - var(--rk-ctl)) / 2); min-width: 0; transition: min-width .16s ease; }
 .rl-bar-open > .rl-bar-lead { min-width: calc(var(--rl-rail) - 15px); }
 /* Too narrow to give up the room: over the page instead of pushing it. */
 @media (max-width: 900px) {
@@ -460,21 +492,21 @@ body.rl-page {
 /* The search, at the foot's left: its icon, and the field that slides out of it while it is focused
    or holds a word (service.jsx, findField). As tall as the bar lets it (#52): 2px clear each side. */
 .rl-foot-find { display: flex; align-items: center; }
-.rl-foot-ic { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: -4px; padding: 0; border: 0; background: none; color: var(--rk-dim); cursor: pointer; }
+.rl-foot-ic { display: inline-flex; align-items: center; justify-content: center; width: var(--rk-ctl); height: var(--rk-ctl); margin-left: -4px; padding: 0; border: 0; background: none; color: var(--rk-dim); cursor: pointer; }
 .rl-foot-ic:hover, .rl-foot-find:focus-within .rl-foot-ic { color: var(--rk-ink); }
-.rl-foot .rl-find { flex: none; box-sizing: border-box; width: 0; min-width: 0; max-width: none; height: calc(var(--rk-row) - 4px); margin: 0; padding: 0; border-width: 0; opacity: 0;
+:is(.rl-foot, .rl-fl-bar) .rl-find { flex: none; box-sizing: border-box; width: 0; min-width: 0; max-width: none; height: var(--rk-ctl); margin: 0; padding: 0; border-width: 0; opacity: 0;
   transition: width .2s ease, margin .2s ease, padding .2s ease, opacity .2s ease; }
-.rl-foot .rl-find:is(:focus, :not(:placeholder-shown)) { width: min(280px, 45cqw); margin-left: 5px; padding: 0 8px; border-width: 1px; opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .rl-foot .rl-find { transition: none; } }
+:is(.rl-foot, .rl-fl-bar) .rl-find:is(:focus, :not(:placeholder-shown)) { width: min(280px, 45cqw); margin-left: 5px; padding: 0 8px; border-width: 1px; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { :is(.rl-foot, .rl-fl-bar) .rl-find { transition: none; } }
 /* They stay where they are when the menu opens and the bar grows a row, or the
    press that shuts the menu lands on the bar where the button was. */
-.rl-bar-end { order: 1; flex: none; align-self: flex-start; display: flex; align-items: center; gap: 9px; height: 35px; margin-left: auto; }
+.rl-bar-end { order: 1; flex: none; align-self: flex-start; display: flex; align-items: center; gap: 9px; height: calc(var(--rk-bar) - 1px); margin-left: auto; }
 /* One row that scrolls; shown all, what the buttons leave of the first row, and
-   the whole width below. Row one stands on the bar's floor, 10px down, and the
+   the whole width below. Row one stands on the bar's floor, and the
    buttons stay exactly where they were. */
-.rl-bar-all { display: flow-root; padding-top: 10px; }
-.rl-bar-all > .rl-bar-lead { float: left; margin: -3.5px 9px 0 0; }
-.rl-bar-all > .rl-bar-end { float: right; margin-top: -10px; height: calc(10px + var(--rk-row)); }
+.rl-bar-all { --up: calc(var(--rk-bar) - var(--rk-row)); display: flow-root; padding-top: calc(var(--up) + var(--rk-full, 0px)); }
+.rl-bar-all > .rl-bar-lead { float: left; margin: calc((var(--rk-bar) - 1px - var(--rk-ctl)) / 2 - var(--up)) 9px 0 0; }
+.rl-bar-all > .rl-bar-end { float: right; margin-top: calc(-1 * var(--up)); height: var(--rk-bar); }
 /* ↑ ends exactly where row one's tabs end: 1px short, the next tab slipped in beside the
    buttons at the right instead of starting row two at the left (2026-12-08). */
 /* The menu's button, in the bar's own colour — a sheet like the tabs not chosen. */
@@ -492,13 +524,12 @@ body.rl-page {
 .rl-bar .rl-btn.rl-more:disabled:hover { background: color-mix(in srgb, #fff 16%, transparent); }
 .rl-bar .rl-btn.rl-ib { position: relative; width: 28px; padding: 0; justify-content: center; }   /* +new and the filter: an icon, as tall as the menu's button */
 .rl-bar .rl-btn.rl-ib svg { flex: none; }
-.rl-bar .rl-btn.rl-ib > span { position: absolute; right: 3px; bottom: 1px; font: 700 10px/1 var(--rk-mono, monospace); }
+.rl-bar .rl-btn.rl-ib > span { position: absolute; right: 3px; bottom: 1px; font: 700 var(--rk-fs-mark)/1 var(--rk-mono, monospace); }
 .rl-bar .rl-btn.rl-ib:disabled { opacity: .45; }
 .rl-bar .rl-btn.rl-ib:disabled:hover { background: color-mix(in srgb, #fff 16%, transparent); }
-/* With something on in it that holds the list back: the mark of a filtered column. */
+/* With something on in it that holds the list back: the bar's two colours turned round. */
 .rl-bar .rl-btn.rl-more.rl-lit:not(.on), .rl-bar .rl-btn.rl-ib.rl-lit {
-  background: var(--rl-hatch), color-mix(in srgb, var(--rk-cite-t) 14%, var(--rk-panel));
-  border-color: var(--rk-cite-t); color: var(--rk-cite-t);
+  background: var(--rk-brand-t, var(--rk-panel)); border-color: var(--rk-brand-t, var(--rk-panel)); color: var(--rk-brand, var(--rk-ink));
 }
 .rl-more-i { flex: none; }
 .rl-more-c { flex: none; opacity: .8; }
@@ -513,6 +544,14 @@ body.rl-page {
   border-right: 1px solid color-mix(in srgb, #000 18%, transparent);
 }
 .rl-bar .rl-tab:not(.rl-opened) .rl-tabname { color: inherit; }
+/* A pale service colour (portal.js brandStyle gives it a line) shows no edge of its own: the bar, its buttons and tabs
+   are ruled in that line, a tab at its top too and the first at its left; so is the editors' frame, but in the dark,
+   where the pale colour is the one that shows. */
+.rl[style*="--rk-brand-l"] .rl-bar { border-bottom-color: var(--rk-brand-l); }
+.rl[style*="--rk-brand-l"] .rl-bar :is(.rl-btn, .rl-tab) { border-color: var(--rk-brand-l); }
+.rl[style*="--rk-brand-l"] .rl-bar .rl-tabs .rl-tab { box-sizing: border-box; border-top: 1px solid var(--rk-brand-l); }
+.rl[style*="--rk-brand-l"] .rl-bar .rl-tabs .rl-tab:first-child { border-left: 1px solid var(--rk-brand-l); }
+:root:not([data-lilak-theme="dark"]) .rl[style*="--rk-brand-l"] .rl-epane { border-color: var(--rk-brand-l); }
 .rl-bar .rl-tab.on:not(.rl-opened) { background: var(--rk-panel); color: var(--rk-ink); }
 .rl-tab {
   display: flex;
@@ -543,33 +582,36 @@ body.rl-page {
   text-overflow: ellipsis;
 }
 .rl-x {
-  width: 18px;
+  /* Every × is this one (iconbutton.jsx RackX): the editor's close icon, as high as what it stands on. */
+  flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px;
   height: 100%;
   padding: 0;
-  margin-right: 3px;
   border: 0;
   background: none;
   font: inherit;
-  font-size: var(--rk-fs);
-  line-height: 1;
-  color: var(--rk-mute);
+  color: var(--rk-ink);
   cursor: pointer;
 }
-.rl-x:hover { color: #b91c1c; }
-/* A tab's × (title bar and editor strips): a size up from the text beside it, so it is easy to hit. */
-.rl-tab .rl-x { width: 20px; font-size: calc(var(--rk-fs) + 4px); }
+.rl-ico { flex: none; vertical-align: -2px; }      /* an icon in a sign's place (iconbutton.jsx Ico) */
+.rl-x:not(:hover) > svg { opacity: .8; }
+.rl-x:hover:not(:disabled) { color: var(--rk-danger); }
+.rl-x:disabled { opacity: .35; cursor: default; }
+.rl-tab .rl-x { width: 26px; }
 
 /* ── rows you can hit ─────────────────────────────────────────────────────
    Hover says "this line is a thing you can act on"; the selected fill is the
    portal's own selected blue. */
 .rl-tab-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
-/* The head of a column a filter is on: tinted and hatched, in the colour of what is chosen. */
-.rl-lit-head { background: var(--rl-hatch), color-mix(in srgb, var(--rk-cite-t) 8%, transparent); }
+/* The head of a column a filter is on: a line under it and the filter's icon, in the service's colour. */
+.rl-lit-head { position: relative; }
+.rl-lit-head::after { content: ''; position: absolute; inset: auto 0 0; height: 3px; background: var(--rl-name); pointer-events: none; }
+.rl-lit-head .rl-ico { color: var(--rl-name); }
 .rl-hit { cursor: default; }
 .rl-tree { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
 /* As big as the star beside it: 17px to see, the row's height to press. */
 .rl-fold { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; background: none; color: var(--rk-dim); }
-.rl-fold svg { width: 17px; height: 17px; fill: currentColor; }
 button.rl-fold { cursor: pointer; }
 button.rl-fold:hover { color: var(--rk-ink, inherit); }
 .rl-hit:hover { background: var(--rk-hover); }
@@ -631,8 +673,9 @@ button.rl-fold:hover { color: var(--rk-ink, inherit); }
   color: var(--rk-text);
 }
 .rl-hint { color: var(--rk-mute); }
+.rl-rows > .rl-hint { min-width: 0; overflow-wrap: anywhere; }      /* a path in it has no place to break */
 /* The record named for an agent (pathline.jsx): one line, read-only, copied whole. */
-.rl-agentline { flex: 1 1 auto; min-width: 0; font-family: var(--rk-mono, var(--font-mono)); font-size: .85em; color: var(--rk-dim); background: transparent; border: 1px solid var(--rk-edge); padding: 2px 6px; }
+.rl-agentline { flex: 1 1 auto; min-width: 0; font-family: var(--rk-mono, var(--font-mono)); font-size: var(--rk-fs-sub); color: var(--rk-dim); background: transparent; border: 1px solid var(--rk-edge); padding: 2px 6px; }
 
 /* ── a draggable column edge ───────────────────────────────────────────────
    The head cell holds it; it is 7px wide so it can be caught without being
@@ -707,7 +750,6 @@ body.rl-resizing .rl-hit:hover { background: transparent; }
   color: var(--rk-dim);
   white-space: nowrap;
 }
-.rl-chip .rl-x { width: 15px; height: 100%; margin: 0; font-size: var(--fs-small); }
 
 /* ── the listing rule ─────────────────────────────────────────────────────
    The buttons above only fill this in; this is what makes the text. */
@@ -724,7 +766,7 @@ body.rl-resizing .rl-hit:hover { background: transparent; }
   border: 1px dashed var(--rk-edge);
   background: var(--rk-panel);
   font-family: var(--rk-mono);
-  font-size: var(--fs-tiny);
+  font-size: var(--rk-fs-sub);
   color: var(--rk-dim);
   cursor: pointer;
 }
@@ -740,6 +782,20 @@ body.rl-resizing .rl-hit:hover { background: transparent; }
   background: color-mix(in srgb, var(--rk-cite-t) 18%, var(--rk-cite)); border-color: var(--rk-cite-t); color: var(--rk-cite-t);
 }
 .rl-btn:active:not(:disabled) { transform: translateY(1px); }
+/* A button that is one sign (− + ‹ › ↑ ↓) is a key, as the arrow of a dropdown is (lilak-ui Select.css): the
+   service's colour, standing on a dark foot; pressed, the foot goes and the sign comes down with it. The foot
+   is the border, so the box keeps its size. `:not(#_)`: over what each bar says of its own buttons. */
+.rl-key:not(#_) {
+  --key: color-mix(in srgb, var(--rk-brand, var(--lk-main, #64748b)) 80%, #fff);
+  justify-content: center; border: 0 solid rgb(0 0 0 / .24); border-bottom-width: 3px;
+  background: var(--key); box-shadow: inset 0 1px 0 rgb(255 255 255 / .22);
+  color: oklch(from var(--key) clamp(.2, (.74 - l) * 1000, 1) 0 0); font-weight: 700; line-height: 1;
+  transition: border-width .05s, box-shadow .05s, filter .05s;
+}
+.rl-key:not(#_):hover:not(:disabled) { filter: brightness(1.1); }
+.rl-key:not(#_):active:not(:disabled) { transform: none; filter: brightness(.88); border-bottom-width: 0; box-shadow: inset 0 3px 3px rgb(0 0 0 / .3); }
+.rl-key:not(#_):disabled { --key: #94a3b8; opacity: .5; border-bottom-width: 0; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .rl-key:not(#_) { transition: none; } }
 
 /* A tab you opened, against the ones that are always there: tinted in the
    service's own colour (its nameplate's) — or, for a page of another service
@@ -747,27 +803,43 @@ body.rl-resizing .rl-hit:hover { background: transparent; }
    it goes white like any other tab, with a bar of the colour down its left
    edge (not across the top, #39) so the family still reads. */
 .rl-tab.rl-opened {
-  --t: var(--tone, var(--rk-brand, var(--rk-cite-t)));
-  /* A tenth of a dark, unsaturated plate (author manager's navy) just reads as
-     grey, and 40% of a mid one goes muddy and hides the label: a fifth keeps the
-     service's colour and stays light. The label goes darker than the plate. */
-  background: color-mix(in srgb, var(--t) 20%, var(--rk-panel));
-  color: color-mix(in srgb, var(--t) 60%, var(--rk-ink));
+  background: var(--rk-b20);
+  color: var(--rl-name);
 }
 .rl-tab.rl-opened.on {
   background: var(--rk-panel);
   color: var(--rk-ink);
-  box-shadow: inset 3px 0 0 var(--t);
+  box-shadow: inset 3px 0 0 var(--rk-b);
 }
 .rl-tab.rl-opened .rl-x { color: inherit; }
 /* The bin. */
-/* The settings tab: the kit's, then the service's own, one scroll. */
-.rl-settings { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
-.rl-settings > *, .rl-settings > .rl-edit { flex: none; min-height: auto; overflow: visible; }
+/* ── the settings page (settings.jsx): a card per subject, the same in every service ──
+   A band with the card's name and its buttons, then names and values as in an editor. */
+.rl-settings { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 12px; background: var(--rk-ground); font-size: var(--rk-fs); }
+.rl-card { flex: none; box-sizing: border-box; width: 100%; max-width: 960px; border: 1px solid var(--rk-edge); background: var(--rk-panel); }
+.rl-card-band { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; min-height: var(--rk-bar); box-sizing: border-box; padding: 2px 6px 2px 10px; background: var(--rk-b20); border-bottom: 1px solid var(--rk-edge); color: var(--rk-ink); }
+.rl-card-band > b { font-weight: 600; }
+.rl-card-band > .rl-hint { color: var(--rk-dim); font-size: var(--rk-fs-sub); }
+.rl-card-band .rl-btn { box-sizing: border-box; height: var(--rk-ctl); }
+.rl-card-band .rl-btn.rl-to { border-color: transparent; background: none; }
+.rl-card-band .rl-btn.rl-to:hover:not(:disabled) { background: var(--rk-head); }
+.rl-card-band .rl-btn.rl-to.rl-save { background: var(--rk-cite); color: var(--rk-cite-t); }
+.rl-card > .rl-rec { grid-template-columns: 170px minmax(0, 1fr); }
+.rl-card > .rl-rec > .rl-fl { background: var(--rk-b10); overflow-wrap: anywhere; }
+.rl-card-free .rl-hint { font-size: var(--rk-fs-sub); }
+.rl-card .rl-fv > .rl-hint, .rl-card .rl-rows > .rl-hint { flex-basis: 100%; font-size: var(--rk-fs-sub); }
+.rl-card-free { padding: 7px 12px; }
+.rl-rec + .rl-card-free { border-top: 1px solid var(--rk-line); }
+.rl-card .rl-in.rl-wide { flex: 1 1 100%; max-width: 560px; }
+.rl-switch { display: inline-flex; }
+.rl-switch .rl-btn { height: var(--rk-ctl); min-width: 40px; box-sizing: border-box; justify-content: center; }
+.rl-switch .rl-btn + .rl-btn { margin-left: -1px; }
+.rl-switch .rl-btn.on { position: relative; z-index: 1; }
+@media (max-width: 640px) { .rl-settings { padding: 6px; gap: 8px; } .rl-card > .rl-rec { grid-template-columns: 104px minmax(0, 1fr); } }
 
 /* Deleting is the one thing here that cannot be undone. */
-.rl-btn.rl-danger { border-color: #b91c1c; color: #b91c1c; }
-.rl-btn.rl-danger:hover:not(:disabled) { background: color-mix(in srgb, #b91c1c 14%, var(--rk-panel)); border-color: #b91c1c; color: #b91c1c; }
+.rl-btn.rl-danger { border-color: var(--rk-danger); color: var(--rk-danger); }
+.rl-btn.rl-danger:hover:not(:disabled) { background: var(--rk-danger-bg); border-color: var(--rk-danger); color: var(--rk-danger); }
 
 /* The column label is the sort button; the arrow says which way it went. */
 .rl-head > .rl-c:has(.rl-sort) { padding: 0; }
@@ -787,7 +859,7 @@ body.rl-resizing .rl-hit:hover { background: transparent; }
 .rl-colhead { display: inline-flex; flex: none; padding-right: 6px; }
 .rl-sort:hover { background: var(--rk-hover); }
 .rl-sort:hover { color: var(--rk-ink); }
-.rl-arrow { font-style: normal; font-size: var(--fs-micro); color: var(--rk-cite-t); }
+.rl-arrow { font-style: normal; font-size: var(--rk-fs-mark); color: var(--rk-cite-t); }
 
 /* A line between the labels — only in the head. The rows stay clean (a table
    of people is not a grid of cells), but the head is where a column begins and
@@ -800,7 +872,7 @@ body.rl-resizing .rl-hit:hover { background: transparent; }
 .rl-head:has(.rl-facet) { background: var(--rk-tab); }
 /* What clears it, in the head's first cell: the whole cell is the button. */
 .rl-fclear { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; background: none; color: var(--rk-ink); cursor: pointer; }
-.rl-fclear:hover { background: var(--rk-hover); color: #dc2626; }
+.rl-fclear:hover { background: var(--rk-hover); color: var(--rk-danger); }
 /* The values of the column chosen slide in over the list and push it down; a long lot scrolls in itself,
    so the list they are filtering stays in sight. The list is only looked at meanwhile (`inert`). */
 .rl-fpick { position: sticky; left: 0; display: grid; grid-template-rows: 1fr; border-bottom: 2px solid var(--rk-cite-t); background: var(--rk-tab); animation: rl-fpush .18s ease; }
@@ -814,7 +886,7 @@ body.rl-resizing .rl-hit:hover { background: transparent; }
 /* Over a column of dates: from – to, and the ranges picked (filter.jsx RangeRow). */
 .rl-frange { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--rk-line); background: var(--rk-gut); }
 .rl-frange .rl-in { width: 140px; }
-.rl-frange .rl-tag { height: 22px; gap: 4px; padding: 0 2px 0 6px; font-size: var(--fs-small); }
+.rl-frange .rl-tag { height: 22px; gap: 4px; padding: 0 2px 0 6px; font-size: var(--rk-fs-sub); }
 .rl-frange .rl-tag button { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .rl-frange .rl-tag.rl-gone { text-decoration: line-through; opacity: .7; }
 
@@ -828,22 +900,22 @@ body.rl-resizing .rl-hit:hover { background: transparent; }
 }
 .rl-outhead:hover { background: var(--rk-hover); color: var(--rk-ink); }
 .rl-outhead.on { color: var(--rk-ink); }
-.rl-caret { font-style: normal; font-size: var(--fs-micro); color: var(--rk-mute); }
+.rl-caret { font-style: normal; font-size: var(--rk-fs-mark); color: var(--rk-mute); }
 
 /* A field that holds SEVERAL entries: one line each, and a way to add another. */
 .rl-rows { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; min-width: 0; max-width: 100%; }
 .rl-rrow { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-.rl-rrow .rl-x { width: 18px; height: 22px; color: var(--rk-mute); }
-.rl-rrow .rl-x:hover { color: #b91c1c; }
+.rl-rrow > .rl-x { width: 24px; height: 24px; }
 .rl-tag {
   display: inline-flex; align-items: center; height: 17px; padding: 0 7px;
   border: 1px solid var(--rk-cite-t); background: var(--rk-cite);
-  font-size: var(--fs-tiny); color: var(--rk-cite-t);
+  font-size: var(--rk-fs-sub); color: var(--rk-cite-t);
 }
 .rl-rows .lk-select.rl-in { padding: 0 4px; }
 /* In a record's form a name it wears is as tall as a text box, in its type,
    and as wide as the name. */
-.rl-rec .rl-tag { height: 26px; padding: 0 2px 0 8px; gap: 6px; font-size: var(--rk-fs); }
+.rl-rec .rl-tag > .rl-lnk { text-align: left; }
+.rl-rec .rl-tag { height: auto; min-height: 26px; padding: 0 2px 0 8px; gap: 6px; font-size: var(--rk-fs); }
 .rl-chips { flex: 1; min-width: 0; align-items: stretch; }
 /* A project — `+name` in text — is a nameplate beside the tags: the same
    height, no fill but a band along its foot, a screw at each end. (A job's
@@ -852,13 +924,11 @@ body.rl-resizing .rl-hit:hover { background: transparent; }
   --bd: 3px; --sc: 3px;
   display: inline-flex; align-items: center; gap: 5px; height: 17px; padding: 0 4px 2px;
   border: 1px solid var(--rk-proj); color: var(--rk-proj);
-  font: inherit; font-weight: 700; font-size: var(--fs-tiny); white-space: nowrap; cursor: default;
+  font: inherit; font-weight: 700; font-size: var(--rk-fs-sub); white-space: nowrap; cursor: default;
   background: linear-gradient(var(--rk-proj), var(--rk-proj)) bottom / 100% var(--bd) no-repeat;
 }
 .rl-proj::before, .rl-proj::after { content: ''; width: var(--sc); height: var(--sc); border-radius: 50%; background: var(--rk-proj); flex: none; }
-button.rl-proj { cursor: pointer; }
 .rl-projs { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
-.rl-rec .rl-proj { --bd: 4px; --sc: 4px; height: 26px; gap: 7px; padding: 0 6px 3px; font-size: var(--rk-fs); }
 
 /* A flow — `>name`, records that follow on one from another (chain.js) — is
    a tag that points on: orange, its right end an arrowhead. Neither a tag's
@@ -867,7 +937,7 @@ button.rl-proj { cursor: pointer; }
   --flow: #c2410c; --flow-bg: #ffedd5;
   display: inline-flex; align-items: center; height: 17px; padding: 0 12px 0 6px;
   background: var(--flow-bg); color: var(--flow); border: 0;
-  font: inherit; font-weight: 600; font-size: var(--fs-tiny); white-space: nowrap;
+  font: inherit; font-weight: 600; font-size: var(--rk-fs-sub); white-space: nowrap;
   clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 0 100%);
 }
 .rl-tag.rl-flow { border: 0; padding-right: 14px; }
@@ -882,7 +952,7 @@ button.rl-proj { cursor: pointer; }
   display: inline-flex; align-items: center; height: 17px; padding: 0 6px 0 22px;
   position: relative;
   border: 1px solid var(--rk-auth); border-radius: 0; color: var(--rk-auth);
-  font: inherit; font-size: var(--fs-tiny); white-space: nowrap; cursor: default;
+  font: inherit; font-size: var(--rk-fs-sub); white-space: nowrap; cursor: default;
   background: color-mix(in srgb, var(--rk-auth) 9%, var(--rk-panel));
 }
 .rl-auth::before {
@@ -894,9 +964,11 @@ button.rl-proj { cursor: pointer; }
 }
 button.rl-auth { cursor: pointer; }
 .rl-rec .rl-auth { height: 26px; padding: 0 9px 0 24px; font-size: var(--rk-fs); }
+/* not one person (authors' kind 'shared'): its own colour and an @ */
+.rl-auth.rl-shared { --face: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M232,128c0,.51,0,1,0,1.52-.34,14.26-5.63,30.48-28,30.48-23.14,0-28-17.4-28-32V88a8,8,0,0,0-8.53-8A8.17,8.17,0,0,0,160,88.27v4a48,48,0,1,0,6.73,64.05,40.19,40.19,0,0,0,3.38,5C175.48,168,185.71,176,204,176a54.81,54.81,0,0,0,9.22-.75,4,4,0,0,1,4.09,6A104.05,104.05,0,0,1,125.91,232C71.13,230.9,26.2,186.86,24.08,132.11A104,104,0,1,1,232,128ZM96,128a32,32,0,1,0,32-32A32,32,0,0,0,96,128Z'/%3E%3C/svg%3E"); border-color: var(--rk-shared); color: var(--rk-shared); background: color-mix(in srgb, var(--rk-shared) 10%, var(--rk-panel)); }
 
 /* A warning in a form: said where the thing it is about is. */
-.rl-warn { color: #b91c1c; }
+.rl-warn { color: var(--rk-danger); }
 
 /* Two panes side by side: the lists, and the editor with its own tabs. Each
    keeps its own scroll, so reading one does not move the other. */
@@ -926,6 +998,12 @@ button.rl-auth { cursor: pointer; }
    already scrolls — named here too so the rule cannot depend on which wrapper
    a service happened to use. */
 .rl-epane > .rl-tab-body { flex: 1; min-height: 0; overflow-y: auto; }
+/* An editor that is its actions and then its record: the record alone scrolls, so the scroll bar starts
+   under the actions, not beside the bin. (:where — .rl-settings, one scroll for all, still wins.) */
+.rl-edit:where(:has(> .rl-acts + .rl-rec:last-child)),
+.rl-epane > .rl-tab-body:where(:has(> .rl-acts + .rl-rec:last-child)) { display: flex; flex-direction: column; overflow: hidden; }
+:is(.rl-edit, .rl-epane > .rl-tab-body) > .rl-acts:has(+ .rl-rec:last-child) { flex: none; }
+:is(.rl-edit, .rl-epane > .rl-tab-body) > .rl-acts + .rl-rec:last-child { flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; }
 /* Same rule for the strip itself: it stays put while the record moves. */
 .rl-epane > .rl-tabs { position: sticky; top: 0; z-index: 3; }
 /* A row that is open in the editor, while the selection blue means something
@@ -939,16 +1017,6 @@ button.rl-auth { cursor: pointer; }
 .rl-btn.rl-tabonly:disabled { border-color: var(--rk-line); background: none; color: var(--rk-mute); }
 
 /* The group picker is a button that happens to open its own list. */
-/* A select: drawn by the system it is rounded whatever its radius, so we draw it, arrow and all. */
-.rl-btn.rl-pick { appearance: none; -webkit-appearance: none; padding-right: 18px; }
-.rl-pick .lk-select-caret { display: none; }
-.rl-btn.rl-pick, .rl-btn.rl-pick:hover:not(:disabled) {
-  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position: right 9px center, right 5px center;
-  background-size: 4px 4px;
-  background-repeat: no-repeat;
-}
-
 /* A number or a name that is also the way to the thing it names. */
 .rl-lnk {
   border: 0;
@@ -963,6 +1031,27 @@ button.rl-auth { cursor: pointer; }
 }
 .rl-lnk:hover { color: var(--rk-ink); }
 
+/* A record of another service, named by this one (types.jsx LinkChip): that service's icon and colour. */
+.rl-link {
+  --c: var(--rk-cite-t);
+  display: inline-flex; align-items: center; box-sizing: border-box; height: var(--rk-row); min-width: 0; max-width: 100%;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, var(--rk-edge)); background: color-mix(in srgb, var(--c) 10%, var(--rk-panel));
+}
+.rl-link:hover { background: color-mix(in srgb, var(--c) 20%, var(--rk-panel)); }
+.rl-link > button:first-child {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 8px;
+  border: 0; background: none; color: var(--rk-ink); font: inherit; font-size: var(--rk-fs); cursor: pointer;
+}
+.rl-link > button:first-child:not(:last-child) { padding-right: 2px; }
+.rl-link > button:first-child > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-link > button:first-child > svg { flex: none; color: color-mix(in srgb, var(--c) 75%, var(--rk-ink)); }
+
+/* My own name (me.jsx): a sky blue chip, whatever it is drawn as — a word in a list too. */
+.rl-me, .rl-lnk.rl-me, .rl-in.rl-me, .rl-tag.rl-me, .rl-auth.rl-me, .rl-link.rl-me, .rl-link.rl-me:hover,
+.rl-btn.rl-to.on.rl-me, .rl-btn.rl-to.on.rl-me:hover:not(:disabled) { border-color: var(--rk-me-l); background: var(--rk-me-bg); color: var(--rk-me); }
+:where(span.rl-me), .rl-lnk.rl-me { padding: 0 5px; border: 1px solid var(--rk-me-l); }      /* :where — what is a chip already (note's, mail's) keeps its own box */
+.rl-link.rl-me > button:first-child, .rl-tag.rl-me > button { color: inherit; }
+
 /* The editor's actions, at the TOP of the pane and stuck there. The record is
    as long as it is; the things you do to it are always in the same place,
    right under the tab that says which record it is. */
@@ -974,12 +1063,71 @@ button.rl-auth { cursor: pointer; }
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  padding: 7px 10px;
+  box-sizing: border-box;
+  min-height: var(--rk-bar);      /* more only when its buttons take a second row */
+  --rk-ctl: calc(var(--rk-bar) - 6px);      /* an editor's own bar: its boxes take most of it */
+  padding: 1px 10px;
   border-bottom: 1px solid var(--rk-edge);
   background: var(--rk-gut);
 }
+/* One height for all that stands on a bar, a dropdown or a box as well. */
+.rl-bar .rl-btn, .rl-acts :is(.rl-btn, input.rl-in, .rl-in.lk-select, select.rl-in) { box-sizing: border-box; height: var(--rk-ctl); }
 /* The bar's right end (actions.jsx): tool, close or cancel, delete — wraps as one, right-aligned. */
+/* The way to another service (actions.jsx LinkButton): its icon, a + at the corner while a press makes the
+   thing there. A square as high as all else on the bar. */
+.rl-btn.rl-to { position: relative; width: var(--rk-ctl); height: var(--rk-ctl); padding: 0; justify-content: center; color: var(--rk-ink); }
+.rl-acts .rl-key { width: calc(var(--rk-ctl) - 2px); padding: 0; }
+/* A dropdown's arrow is the same key there: as wide, and as tall, over the box's own line. */
+.rl-acts .lk-select > .lk-select-caret { inset: -1px -1px -1px auto; width: calc(var(--rk-ctl) - 2px); }
+.rl-acts .lk-select > span:first-child { margin-right: calc(var(--rk-ctl) - 3px); }
+.rl-btn.rl-to:not(.on, .rl-pending, :hover) > svg { opacity: .8; }     /* as the title bar's icons */
+.rl-btn.rl-to:disabled { color: var(--rk-mute); }
+.rl-btn.rl-to.rl-danger { color: var(--rk-danger); }
+.rl-to + .rl-to { margin-left: -2px; }
+.rl-to + .rl-to.rl-danger { margin-left: 6px; }        /* delete stands apart */
+.rl-to > i { position: absolute; top: 0; right: 2px; font: 700 var(--rk-fs-mark)/1 var(--rk-sans); }
 .rl-acts-end { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; margin-left: auto; }
+/* On the bar they are cells, as the buttons of the strip above are: as wide, the whole bar high, a line
+   between them, no box. An icon that belongs to a word's button (.rl-go) keeps its box beside it. */
+.rl-acts .rl-btn.rl-to:not(.rl-go) {
+  width: 27px; height: calc(var(--rk-bar) - 1px); margin-block: -1px;      /* 26 apart, as the strip's: two share a line */
+  border-width: 0 1px; border-color: var(--rl-tl-line);
+}
+:where(.rl-acts) .rl-to:where(:not(.rl-go, .rl-pending)) { background: none; }     /* a button's own colour stays */
+.rl-acts .rl-to:where(:not(.rl-go, .rl-pending)):hover:not(:disabled) { background: var(--rk-head); }
+.rl-acts .rl-to.rl-save:not(:disabled) { background: var(--rk-cite); color: var(--rk-cite-t); }      /* there is something to save */
+.rl-acts .rl-to:active:not(:disabled) { transform: none; }
+.rl-acts .rl-to + .rl-to:not(.rl-go) { margin-left: -7px; }       /* the gap, and one line for two */
+/* The links button (links.jsx): its icon and how many, as wide as they are; and what it opens, a dropdown's list. */
+.rl-acts .rl-btn.rl-links:not(.rl-go) { width: auto; min-width: 27px; padding: 0 6px; gap: 3px; }
+.rl-links > span { font-size: var(--rk-fs-sub); }
+.rl-acts .rl-to.rl-linked:not(:disabled) { background: color-mix(in srgb, var(--rk-proj) 20%, var(--rk-panel)); color: var(--rk-proj); }      /* linked with something */
+.rl-acts .rl-to.rl-linked:is(:hover, .on):not(:disabled) { background: color-mix(in srgb, var(--rk-proj) 32%, var(--rk-panel)); }
+/* the list takes the ground it opens from (Select.jsx, inline); an editor bar in the service's colour is no ground for ink */
+.rl-links-list { font-size: var(--rk-fs); background: var(--rk-panel) !important; color: var(--rk-ink) !important; }
+.rl-links-list > button, .rl-links-own > button:first-child {
+  --c: var(--rk-ink); flex: none; display: flex; align-items: center; gap: 8px; height: var(--rk-bar); padding: 0 10px;
+  border: 0; background: none; color: var(--rk-ink); font: inherit; text-align: left; cursor: pointer;
+}
+:is(.rl-links-list, .rl-links-own) > button:not(.rl-x):is(:hover, :focus-visible, .at):not(:disabled) { background: color-mix(in srgb, var(--c) 18%, var(--rk-panel)); outline: none; }
+:is(.rl-links-list, .rl-links-own) > button:not(.rl-x) > svg { flex: none; color: color-mix(in srgb, var(--c) 75%, var(--rk-ink)); }
+:is(.rl-links-list, .rl-links-own) > button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+:is(.rl-links-list, .rl-links-own) > button > small { flex: none; margin-left: auto; padding-left: 12px; font-size: var(--rk-fs-sub); color: var(--rk-dim); opacity: 1; }
+.rl-links-list > .rl-links-make { color: var(--rk-dim); }
+.rl-links-list > :is(.rl-warn, .rl-links-said) { padding: 6px 10px; }
+/* Its parts: a heading over the recommended and over the added, what was added with its ×, the button to add. */
+.rl-links-head { flex: none; padding: 3px 10px; background: var(--rk-head); color: var(--rk-dim); font-size: var(--rk-fs-sub); }
+.rl-links-own { flex: none; display: flex; align-items: center; padding-right: 4px; }
+.rl-links-own > button:first-child { flex: 1; min-width: 0; }
+.rl-links-list > .rl-links-add { border-top: 1px solid var(--rk-line); color: var(--rk-proj); }
+.rl-links-back { flex: none; display: flex; padding: 4px; border: 0; background: none; color: inherit; cursor: pointer; }
+.rl-links-ask { padding: 6px 0; }
+.rl-links-list > button > svg:last-child:not(:first-child) { margin-left: auto; }
+/* The last one ends where the strip's does; a word there (Really delete) keeps the bar's margin. */
+.rl-acts-end:has(> .rl-to:last-child) { margin-right: -10px; }
+.rl-acts-end > .rl-btn.rl-to:not(.rl-go):last-child { width: 26px; border-right-width: 0; }      /* the pane's edge is its line */
+/* The bar's first too: its cell starts at the pane's edge, whose line is its left one (np-acts: a wrapper with no box). */
+.rl-acts > :is(.rl-to:not(.rl-go):first-child, .np-acts:first-child > .rl-to:not(.rl-go):first-child) { width: 26px; margin-left: -10px; border-left-width: 0; }
 
 /* Rows whose first cell is a name of its own width — a tag, a group — do not
    line up by themselves: every row starts where its own chip ends. Here the
@@ -1030,17 +1178,36 @@ button.rl-auth { cursor: pointer; }
 .rl-pdfacts { display: flex; align-items: center; gap: 6px; }
 .rl-pdfbar .rl-mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rl-pdfview { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--rk-ground); }
-/* A folder's files: one line each, the name first and long. */
-.rl-files { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 0; }
+/* A folder's files, a small table (browse.jsx BrowseList): name, kind where there is one, size, date. */
+.rl-files { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; }
+.rl-browse-list { container: rl-files / inline-size; }
 .rl-file {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center;
-  width: 100%; padding: 4px 11px; border: 0; background: none; text-align: left;
-  font: inherit; color: var(--rk-text); cursor: pointer;
+  display: grid; grid-template-columns: minmax(0, 1fr) 76px 142px; align-items: center;
+  box-sizing: border-box; width: 100%; height: var(--rk-row); padding: 0; text-align: left;
+  border: 0; border-bottom: 1px solid var(--rk-line); background: none; font: inherit; color: var(--rk-text); cursor: pointer;
 }
-.rl-file > * { white-space: nowrap; }
-.rl-file > :first-child { overflow: hidden; text-overflow: ellipsis; }
-.rl-file > .rl-dim { text-align: right; }
-.rl-file:hover { background: var(--rk-hover); }
+.rl-files-kind > .rl-file { grid-template-columns: minmax(0, 1fr) 92px 76px 142px; }
+.rl-file > * { padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-file > :first-child { padding-left: 11px; }
+.rl-file > :first-child > svg { margin-right: 3px; vertical-align: -2px; }
+.rl-file > :not(:first-child) { font-size: var(--rk-fs-sub); color: var(--rk-dim); }
+.rl-file > :nth-last-child(-n+2) { text-align: right; justify-content: flex-end; font-variant-numeric: tabular-nums; }
+button.rl-file:hover { background: var(--rk-hover); }
+button.rl-file:focus-visible { outline: 1px dashed var(--rk-b); outline-offset: -1px; }
+.rl-file.on { background: var(--rk-b20); box-shadow: inset 3px 0 0 var(--rk-b); }
+.rl-file-head { position: sticky; top: 0; z-index: 1; background: var(--rk-head); border-color: var(--rk-edge); cursor: default; }
+.rl-file-head > .rl-sort { font-size: var(--rk-fs-sub); color: var(--rk-dim); }
+.rl-file-head > .rl-sort + .rl-sort { border-left: 1px solid var(--rk-edge); }
+/* Little room: the date goes first, then the size. */
+@container rl-files (max-width: 520px) {
+  .rl-file { grid-template-columns: minmax(0, 1fr) 76px; }
+  .rl-files-kind > .rl-file { grid-template-columns: minmax(0, 1fr) 84px 76px; }
+  .rl-file > :last-child { display: none; }
+}
+@container rl-files (max-width: 340px) {
+  .rl-files-kind > .rl-file { grid-template-columns: minmax(0, 1fr) 76px; }
+  .rl-files-kind > .rl-file > :nth-last-child(2) { display: none; }
+}
 /* A field you can drop a file on. */
 .rl-rows.rl-over { outline: 2px dashed var(--rk-cite-t); outline-offset: 2px; }
 /* A path is a fact you take with you: press it and it is on the clipboard. */
@@ -1058,8 +1225,9 @@ button.rl-auth { cursor: pointer; }
 .rl-split {
   position: relative;
   flex: 0 0 5px;
-  /* Takes no width: the line you see is the pane's own border. */
-  margin: 0 -3px 0 -2px;
+  /* Takes no width: the line you see is the pane's own border. Not beside the editor's tabs and
+     its buttons: the first of each stands at the edge and is pressed there. */
+  margin: calc(var(--rk-bar) * 2) -3px 0 -2px;
   /* Over the list's side arrow (.rl-edge), which would take the grip's left half. */
   z-index: 5;
   background: none center / 3px 100% no-repeat;
@@ -1101,32 +1269,51 @@ button.rl-auth { cursor: pointer; }
 /* ── an editor column's strip ─────────────────────────────────────────────
    Its tabs, then the two things you may do with the column itself: send the
    record across, or take the list's width. */
-.rl-strip { flex: 0 0 auto; display: flex; align-items: stretch; background: var(--rk-gut); border-bottom: 1px solid var(--rk-edge); }
-/* The tab list open: the strip keeps its buttons, its tabs are only in the list. */
-.rl-strip-tabs-off .rl-tabs { visibility: hidden; }
+/* The colour of the list's column names, which it goes on from: apart from the editor's bar below it. */
+.rl-strip { flex: 0 0 auto; display: flex; align-items: stretch; background: var(--rk-head); border-bottom: 1px solid var(--rk-edge); }
+.rl-strip .rl-btn.rl-pane-btn:not(.on, :hover) { background: none; color: var(--rk-ink); }
+.rl-strip .rl-btn.rl-pane-btn:not(.on):hover:not(:disabled) { background: var(--rk-panel); }
 .rl-strip-tabs { flex: 1; min-width: 0; }
-.rl-strip-tabs .rl-tabs { background: none; border-bottom: 0; flex-wrap: nowrap; max-height: none; overflow: auto hidden; }
-/* The column's tabs as a list, one a line, down the left of the pane under the strip
-   (which keeps its buttons, not its tabs); what the pane shows moves over by its width. */
-.rl-epane { position: relative; --rl-tablist: 180px; }
-/* Its lines darker than the strip's edge: on tinted rows that one did not show,
-   and the strip's tab and the list's first row read as one. */
-.rl-tablist, .rl-box-tablist { --rl-tl-line: color-mix(in srgb, var(--rk-dim) 55%, var(--rk-panel)); }
-.rl-epane:has(> .rl-tablist) > :not(.rl-strip):not(.rl-tablist) { margin-left: var(--rl-tablist); }
-.rl-tablist {
-  position: absolute; z-index: 2; left: 0; top: var(--rk-row); bottom: 0; width: var(--rl-tablist);
-  overflow: hidden auto; background: var(--rk-gut); border-right: 1px solid var(--rk-edge);
-  border-top: 1px solid var(--rl-tl-line);
+/* A bar with the pane's line above it and its own below; as a list, its tabs are lines. */
+.rl-where, .rl-strip-tabs:not(.rl-strip-list) { --rk-row: calc(var(--rk-bar) - 2px); }
+.rl-strip-tabs .rl-tabs { counter-reset: tab; background: none; border-bottom: 0; flex-wrap: nowrap; max-height: none; overflow: auto hidden; position: relative; }
+.rl-strip-tabs .rl-tabs::after { content: ''; position: absolute; top: 0; left: 0; width: var(--rl-room, 0px); height: 1px; pointer-events: none; }
+.rl-strip-tabs .rl-tab {
+  counter-increment: tab; position: relative; overflow: clip; box-sizing: border-box;
+  display: grid; grid-template-columns: minmax(12px, 1fr) 23px; min-width: 13px;
+  transition: grid-template-columns .14s ease-out, min-width .14s ease-out;
 }
-.rl-tablist .rl-tabs, .rl-box-tablist .rl-tabs { flex-direction: column; flex-wrap: nowrap; align-items: stretch; max-height: none; overflow: visible; border: 0; background: none; }
-.rl-tablist .rl-tab, .rl-box-tablist .rl-tab { width: 100%; max-width: none; border-right: 0; border-bottom: 1px solid var(--rl-tl-line); }
-.rl-tablist .rl-tabname, .rl-box-tablist .rl-tabname { flex: 1; min-width: 0; max-width: none; text-align: left; overflow: hidden; text-overflow: ellipsis; }
-/* Its right edge is dragged (#46): the list and the record share the pane, the record
-   moving over by the list's width — never covered. Double-click goes back to 180px. */
-.rl-tablist { overflow: hidden; display: flex; flex-direction: column; }
-.rl-tablist > .rl-tabs { flex: 1; min-height: 0; overflow: hidden auto; }
-.rl-tablist-grip { position: absolute; top: 0; right: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 3; }
-.rl-tablist-grip:hover, body.rl-resizing .rl-tablist-grip { background: var(--rk-cite-t); opacity: .35; }
+.rl-strip .rl-tab, .rl-strip .rl-btn.rl-pane-btn, .rl-strip .rl-btn.rl-pane-btn:hover:not(:disabled) { border-color: var(--rl-tl-line); }
+.rl-strip-tabs .rl-tab > * { min-width: 0; transition: opacity .14s; }
+.rl-strip-tabs .rl-tab::before {
+  content: counter(tab); position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; opacity: 0;
+  font: 600 var(--rk-fs-mark)/1 var(--rk-mono); letter-spacing: -.5px;
+}
+/* Folded, until the pointer rests on one (panes.jsx): only the tab open has its name and ×, giving way where
+   there is no room; the others are 13px, half a strip button, with their number. The name's column goes
+   0fr ↔ 1fr, which moves to the name's own width. */
+.rl-strip-fold .rl-tab.on { flex-shrink: 1; min-width: 60px; }
+.rl-strip-fold .rl-tab:not(.on) { grid-template-columns: minmax(12px, 0fr) 0px; }
+.rl-strip-fold .rl-tab:not(.on) > * { opacity: 0; }
+.rl-strip-fold .rl-tab:not(.on)::before { opacity: 1; }
+.rl-strip-fold .rl-tab:not(.on):has(:focus-visible) { outline: 2px solid var(--rk-cite-t); outline-offset: -2px; }
+.rl-strip-still .rl-tab, .rl-strip-still .rl-tab > * { transition: none !important; }
+/* A line for each tab, below the row of buttons, the strip's whole width: it grows down and the record with it. */
+.rl-strip:has(> .rl-strip-list) { flex-wrap: wrap; }
+.rl-strip-name { flex: 1; min-width: 0; align-self: center; padding: 0 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--rk-fs); color: var(--rk-ink); }
+.rl-strip-tabs.rl-strip-list { order: 2; flex: 0 0 100%; border-top: 1px solid var(--rk-edge); }
+.rl-strip-list .rl-tabs { flex-direction: column; max-height: 40vh; overflow: hidden auto; }
+.rl-strip-list .rl-tab { border-right: 0; }
+.rl-strip-list .rl-tab + .rl-tab { border-top: 1px solid var(--rl-tl-line); }
+.rl-strip-list .rl-tabname { max-width: none; padding-left: 6px; text-align: left; }
+.rl-strip-list .rl-tabname > .rl-ico { margin-right: 15px; opacity: .7; }   /* under the list's button, the names under the word beside it */
+@media (prefers-reduced-motion: reduce) { .rl-strip-tabs .rl-tab, .rl-strip-tabs .rl-tab > * { transition: none; } }
+.rl-epane { position: relative; }
+/* The lines between tabs and between an editor's icon buttons: darker than an edge, which on tinted tabs did not show. */
+.rl-box-tablist, .rl-strip, .rl-acts { --rl-tl-line: color-mix(in srgb, var(--rk-dim) 55%, var(--rk-panel)); }
+.rl-box-tablist .rl-tabs { flex-direction: column; flex-wrap: nowrap; align-items: stretch; max-height: none; overflow: visible; border: 0; background: none; }
+.rl-box-tablist .rl-tab { width: 100%; max-width: none; border-right: 0; border-bottom: 1px solid var(--rl-tl-line); }
+.rl-box-tablist .rl-tabname { flex: 1; min-width: 0; max-width: none; text-align: left; overflow: hidden; text-overflow: ellipsis; }
 .rl-btn.rl-pane-btn {
   flex: 0 0 auto;
   display: grid;
@@ -1139,7 +1326,7 @@ button.rl-auth { cursor: pointer; }
   background: var(--rk-gut);
   color: var(--rk-dim);
 }
-/* First of the buttons, as big as the rest, how many tabs the column holds
+/* At the strip's left end, as big as the rest, how many tabs the column holds
    laid over its corner: the number on the title bar's eye, in the strip's colours. */
 .rl-btn.rl-pane-btn.rl-pane-all { position: relative; }
 /* Nothing to spread: faint, number and all. On what is inside, so the button's edge stays in the strip's line. */
@@ -1148,8 +1335,10 @@ button.rl-auth { cursor: pointer; }
 .rl-btn.rl-pane-btn:hover:not(:disabled) { background: var(--rk-head); border-color: var(--rk-edge); color: var(--rk-ink); }
 /* ◧ ▣ ◨ — where the record is: the one it is in, filled. */
 .rl-where { display: flex; flex: 0 0 auto; order: 1; }
+.rl-where-all { order: 0; }            /* every tab a line: before them, its line on their side */
+.rl-where-all > .rl-btn.rl-pane-btn { border-width: 0 1px 0 0; border-style: solid; }      /* the button itself has only a left line */
 .rl-btn.rl-pane-btn.on { background: color-mix(in srgb, var(--rk-ink) 14%, var(--rk-gut)); color: var(--rk-ink); }
-/* All the tabs shown: filled, pointer on it or not, so it can't pass for the ◧ ▣ ◨ beside it. */
+/* All the tabs shown: filled, pointer on it or not, so it can't pass for the ◧ ▣ ◨. */
 .rl-btn.rl-pane-btn.rl-pane-all.on, .rl-btn.rl-pane-btn.rl-pane-all.on:hover:not(:disabled) { background: var(--rk-ink); color: var(--rk-panel); }
 
 /* A name written down with nobody behind it: plain, not a chip that links. */
@@ -1159,7 +1348,7 @@ button.rl-auth { cursor: pointer; }
    line where today falls between what has begun and what has not. */
 .rl-hit.rl-now:not(.on) { background: var(--rk-now, #fff8c5); }
 .rl-hit.rl-now:not(.on):hover { background: color-mix(in srgb, var(--rk-now, #fff8c5) 80%, #e6a700); }
-.rl-row.rl-nowline { border-top: 2px solid #e5484d; }
+.rl-row.rl-nowline { border-top: 2px solid var(--rk-cal-now); }
 
 /* A photo field (type: 'image'): a thumbnail, and the picture at its own size
    over everything until it is pressed again. */
@@ -1195,7 +1384,7 @@ button.rl-auth { cursor: pointer; }
 
 /* The title bar's ↻: this service again, the portal left as it is. */
 .rl-reload {
-  margin-left: 6px; padding: 0 4px; border: 0; background: none; cursor: pointer;
+  margin-left: 6px; height: var(--rk-ctl); padding: 0 4px; border: 0; background: none; cursor: pointer;
   color: inherit; font: inherit; font-size: var(--rk-fs); line-height: 1; opacity: .7;
 }
 .rl-reload:hover, .rl-reload.on { opacity: 1; }
@@ -1206,18 +1395,21 @@ button.rl-auth { cursor: pointer; }
 /* Beside it, the editors' buttons: all out of sight (with how many on the eye), all closed. */
 .rl-bar-ic {
   flex: none; align-self: center; position: relative; display: grid; place-items: center;
-  width: 22px; height: 22px; padding: 0; border: 0; background: none; cursor: pointer;
+  width: var(--rk-ctl); height: var(--rk-ctl); padding: 0; border: 0; background: none; cursor: pointer;
   color: inherit; opacity: .7;
 }
 .rl-bar-ic:hover, .rl-bar-ic.on { opacity: 1; }
 .rl-bar-ic:disabled { opacity: .35; cursor: default; }
+/* The tab closed last, open again: how many there are stands beside it, always. */
+.rl-bar-back { display: flex; align-items: center; width: auto; gap: 2px; }
+.rl-bar-back > span { font: 600 var(--rk-fs-sub)/1 var(--rk-mono); }
 /* All the tabs shown: a filled sheet in the bar's own ink, like the tab that is open. */
 .rl-bar-count.on { border-radius: 3px; background: var(--rk-brand-t, var(--rk-ink)); color: var(--rk-brand, var(--rk-panel)); }
 /* How many tabs: not shown until the pointer is on the button; then the number alone, in
    its middle, in place of the icon (the title bar's tabs, an editor column's tab list). */
 .rl-bar-ic-n {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: none;
-  font-family: var(--rk-mono); font-size: var(--fs-body); font-weight: 600; line-height: 1; pointer-events: none;
+  font-family: var(--rk-mono); font-size: var(--rk-fs-sub); font-weight: 600; line-height: 1; pointer-events: none;
 }
 :hover > .rl-bar-ic-n, :focus-visible > .rl-bar-ic-n { display: block; }
 :is(:hover, :focus-visible):has(> .rl-bar-ic-n) > svg { visibility: hidden; }
@@ -1253,29 +1445,29 @@ button.rl-auth { cursor: pointer; }
 /* Tags to show only: the ones chosen (× takes one off), and a box to pick another. */
 .rl-cal-head > .rl-cal-tags { order: 5; display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 .rl-cal-tags .rl-cal-key.on { border-color: var(--rk-ink); color: var(--rk-ink); justify-content: space-between; }
-.rl-cal-tags .rl-cal-key b { font-weight: 400; color: var(--rk-dim); }
-.rl-cal-tag-in { min-width: 0; font: inherit; font-size: 11.5px; padding: 3px 6px; border: 1px solid var(--rk-edge); border-radius: 0;
+.rl-cal-tags .rl-cal-key svg { flex: none; }
+.rl-cal-tag-in { min-width: 0; font: inherit; font-size: var(--rk-cal-fs); padding: 3px 6px; border: 1px solid var(--rk-edge); border-radius: 0;
   background: var(--rk-panel); color: var(--rk-ink); box-shadow: inset 0 1px 2px rgba(15, 23, 42, .08); }
 .rl-cal-tag-in::placeholder { color: var(--rk-mute); }
 .rl-cal-tag-in:focus { outline: none; border-color: var(--rk-ink); }
 /* The section's name: small and set apart by a line, so it reads as a heading, not as the box under it. */
 .rl-cal-tags > .rl-hint { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--rk-edge);
-  font-size: 11px; font-weight: 600; letter-spacing: .02em; color: var(--rk-dim); }
+  font-size: var(--rk-cal-mark); font-weight: 600; letter-spacing: .02em; color: var(--rk-dim); }
 .rl-cal-head .rl-cal-key-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rl-cal-title { margin: 0; font-size: var(--fs-title); font-weight: 700; color: var(--rk-ink); letter-spacing: -.01em; }
+.rl-cal-title { margin: 0; font-size: var(--rk-cal-title); font-weight: 700; color: var(--rk-ink); letter-spacing: -.01em; }
 /* The year on a line of its own, whatever the month's length. */
-.rl-cal-title span { display: block; font-size: var(--fs-small); font-weight: 400; color: var(--rk-dim); letter-spacing: 0; }
+.rl-cal-title span { display: block; font-size: var(--rk-cal-fs); font-weight: 400; color: var(--rk-dim); letter-spacing: 0; }
 .rl-cal-legend { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .rl-cal-key {
   display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border: 1px solid var(--rk-line);
-  border-radius: 0; background: none; font: inherit; font-size: 11.5px; color: var(--rk-text); cursor: pointer;
+  border-radius: 0; background: none; font: inherit; font-size: var(--rk-cal-fs); color: var(--rk-text); cursor: pointer;
 }
 .rl-cal-key i { width: 9px; height: 9px; border-radius: 0; }
 .rl-cal-key.off { opacity: .4; text-decoration: line-through; }
 .rl-cal-found, .rl-cal-nav { display: inline-flex; align-items: center; gap: 4px; }
 /* A thin margin left of the days: where the lines from a handed-in day run down. */
 .rl-cal-days { display: grid; grid-template-columns: repeat(var(--cols, 7), 1fr); border-bottom: 1px solid var(--rk-edge); padding-left: 12px; }
-.rl-cal-days span { text-align: right; padding: 0 8px 4px; font-size: var(--fs-small); color: var(--rk-dim); }
+.rl-cal-days span { text-align: right; padding: 0 8px 4px; font-size: var(--rk-cal-fs); color: var(--rk-dim); }
 /* The weeks: one stack, scrolled a week at a time. */
 /* overflow-anchor off: weeks added above are compensated by the calendar
    itself (the same in every browser), not a second time by Chrome. */
@@ -1319,7 +1511,7 @@ button.rl-auth { cursor: pointer; }
 /* clip, not hidden: a hidden band would be the box the hours' numbers stick in, and they would scroll away. */
 .rl-tl-in > div { position: relative; flex: none; overflow: clip; border-bottom: 1px solid var(--rk-edge); }
 .rl-tl-days > span { position: absolute; top: 0; bottom: 0; box-sizing: border-box; padding: 4px 6px 0; border-left: 1px solid var(--rk-line);
-  font-size: var(--fs-small); color: var(--rk-text); white-space: nowrap; }
+  font-size: var(--rk-cal-fs); color: var(--rk-text); white-space: nowrap; }
 .rl-tl-days > span small { color: var(--rk-dim); }
 .rl-tl-days > span.rest { color: var(--rk-dim); }
 .rl-tl-days > span.first { font-weight: 700; border-left-color: var(--rk-ink); }
@@ -1337,16 +1529,16 @@ button.rl-auth { cursor: pointer; }
 .rl-tl-gut { position: sticky; left: 0; z-index: 4; box-sizing: border-box; width: 44px; height: 100%;
   background: var(--rk-panel); border-right: 1px solid var(--rk-line); }
 .rl-tl-gut > span { position: absolute; left: 0; right: 5px; text-align: right; translate: 0 -50%;
-  font: var(--fs-tiny) var(--rk-mono); color: var(--rk-dim); }
+  font: var(--rk-cal-mark) var(--rk-mono); color: var(--rk-dim); }
 .rl-tl.ready .rl-tl-gut > span { transition: top .25s ease, opacity .25s; }
 .rl-tl-gut > span.top { translate: 0 1px; }
 /* What the band under the clock is ("All day"), where the hours stand above it. */
-.rl-tl-gut > b { display: block; padding: 4px 5px 0 2px; text-align: right; font: var(--fs-tiny, 10.5px)/1.2 var(--rk-mono); font-weight: 400; color: var(--rk-dim); }
+.rl-tl-gut > b { display: block; padding: 4px 5px 0 2px; text-align: right; font: var(--rk-cal-mark)/1.2 var(--rk-mono); font-weight: 400; color: var(--rk-dim); }
 .rl-tl-gut > span.off { opacity: 0; }
 /* Lit by a press: the day's column and the hour's row, each a wash — darker where the two lie over each other. */
-.rl-tl-lit { position: absolute; background: color-mix(in srgb, var(--rk-cite-t, #2563eb) 13%, transparent); pointer-events: none; }
+.rl-tl-lit { position: absolute; background: color-mix(in srgb, var(--rk-cite-t) 13%, transparent); pointer-events: none; }
 .rl-tl-block, .rl-tl-bar, .rl-tl-item {
-  box-sizing: border-box; overflow: hidden; cursor: default; font-size: var(--fs-small); line-height: 1.25; color: var(--rk-ink);
+  box-sizing: border-box; overflow: hidden; cursor: default; font-size: var(--rk-cal-fs); line-height: 1.25; color: var(--rk-ink);
   background: color-mix(in srgb, var(--c) 22%, var(--rk-panel)); border-left: 3px solid var(--c);
 }
 /* A thin frame in its own colour round every block and bar: talks back to back are told apart by it. */
@@ -1373,8 +1565,8 @@ button.rl-auth { cursor: pointer; }
 .rl-tl-grip.top { top: 0; bottom: auto; }
 /* What time it is, across today. */
 /* What time it is: a line across all the days, under the blocks; the time itself in the hours' column. */
-.rl-tl-now { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid #ef4444; pointer-events: none; }
-.rl-tl-gut > span.now { right: 2px; z-index: 1; padding: 0 2px; background: #ef4444; color: #fff; font-weight: 700; border-radius: 2px; transition: none; }
+.rl-tl-now { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid var(--rk-cal-now); pointer-events: none; }
+.rl-tl-gut > span.now { right: 2px; z-index: 1; padding: 0 2px; background: var(--rk-cal-now); color: #fff; font-weight: 700; border-radius: 2px; transition: none; }
 /* While the bands slide to their size (timeline.jsx `settling`): plain gray boxes, no names — they come back when it has settled. */
 .rl-tl.ready :is(.rl-tl-block, .rl-tl-item, .rl-tl-name) { transition-property: top, height, color; transition-duration: .25s, .25s, .15s; }
 .rl-tl.settling :is(.rl-tl-block, .rl-tl-item) { color: transparent; background: var(--rk-head); border-color: var(--rk-line); box-shadow: none; outline: 0; }
@@ -1383,13 +1575,13 @@ button.rl-auth { cursor: pointer; }
 .rl-tl.settling .rl-tl-bar::after { border-color: var(--rk-line); }
 /* Over by now: faint. On now: a frame. */
 .rl-tl-block.past, .rl-tl-bar.past { opacity: .45; }
-.rl-tl-block.now { outline: 2px solid #ef4444; outline-offset: -1px; z-index: 1; }
+.rl-tl-block.now { outline: 2px solid var(--rk-cal-now); outline-offset: -1px; z-index: 1; }
 .rl-tl.moving { cursor: grabbing; user-select: none; }
 .rl-tl-block.held, .rl-tl-bar.held { z-index: 3; transition: none; opacity: .85; box-shadow: 0 2px 10px rgba(15, 23, 42, .25); }
 .rl-tl-block.hatch, .rl-tl-bar.hatch { text-decoration: line-through; }
-.rl-tl-block.on, .rl-tl-bar.on { outline: 2px solid var(--rk-cite-t); outline-offset: -2px; }
+.rl-tl-block.on, .rl-tl-bar.on { outline: 2px solid var(--rk-ink); outline-offset: -2px; }
 .rl-tl-block.editing, .rl-tl-bar.editing { outline: 2px solid var(--rk-ink); outline-offset: -2px; }
-.rl-tl-more { position: absolute; height: 20px; line-height: 20px; box-sizing: border-box; padding-left: 5px; font-size: var(--fs-tiny); color: var(--rk-dim); }
+.rl-tl-more { position: absolute; height: 20px; line-height: 20px; box-sizing: border-box; padding-left: 5px; font-size: var(--rk-cal-mark); color: var(--rk-dim); }
 /* Under a day's bars: its items in a column of their own, all of them — the band grows to hold the fullest day on screen. */
 .rl-tl-cell { position: absolute; box-sizing: border-box; padding: 2px;
   display: flex; flex-direction: column; gap: 2px; }
@@ -1401,9 +1593,9 @@ button.rl-auth { cursor: pointer; }
 /* Days picked by a click or a drag: a light wash, and each day's number
    painted blue the way today's is ink — the number is never under a bar, so it
    shows however full the day is. Today and an asked-for day keep their own. */
-.rl-cal-cell.sweep { background: color-mix(in srgb, var(--rk-cite-t, #2563eb) 10%, var(--rk-panel)); }
-.rl-cal-cell.sweep .rl-cal-num:not(.today):not(.shown) { background: var(--rk-cite-t, #2563eb); color: var(--rk-panel); }
-.rl-cal-num { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 11px; background: var(--rk-line); font-size: var(--fs-body); color: var(--rk-ink); }
+.rl-cal-cell.sweep { background: color-mix(in srgb, var(--rk-cite-t) 10%, var(--rk-panel)); }
+.rl-cal-cell.sweep .rl-cal-num:not(.today):not(.shown) { background: var(--rk-cite-t); color: var(--rk-panel); }
+.rl-cal-num { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 11px; background: var(--rk-line); font-size: var(--rk-cal-num); color: var(--rk-ink); }
 /* A month starts: its 1st in bold, and the line above its first days dark —
    drawn over the week line above, so it is no thicker than the others. */
 .rl-cal-num.first { font-weight: 700; }
@@ -1415,12 +1607,12 @@ button.rl-auth { cursor: pointer; }
    and the small one in the corner gone (on the 1st it is the month that is large). */
 .rl-cal-cell.big .rl-cal-num { visibility: hidden; }
 .rl-cal-num.big { place-self: center;   /* the middle of the two lanes, under the number's row: a holiday's name is on that row */
-  font-size: var(--fs-display); line-height: 1.15; padding: 1px 12px; border-radius: 999px; white-space: nowrap; }
+  font-size: var(--rk-cal-big); line-height: 1.15; padding: 1px 12px; border-radius: 999px; white-space: nowrap; }
 /* Large, so lighter: the slate of secondary text, and not bold (but the 1st's month). */
 .rl-cal-num.big { font-weight: 400; }
 .rl-cal-num.big.first { font-weight: 700; }
 .rl-cal-num.big:not(.today):not(.shown) { color: var(--rk-dim); }
-.rl-cal-num.big.sweep:not(.today):not(.shown) { background: var(--rk-cite-t, #2563eb); color: var(--rk-panel); }
+.rl-cal-num.big.sweep:not(.today):not(.shown) { background: var(--rk-cite-t); color: var(--rk-panel); }
 .rl-cal-events {
   position: relative; z-index: 2; display: grid; grid-template-columns: repeat(var(--cols, 7), minmax(0, 1fr)); row-gap: 2px;   /* minmax: a name running on never widens a day */
   padding: 28px 0 6px; pointer-events: none;
@@ -1448,7 +1640,7 @@ button.rl-auth { cursor: pointer; }
 .rl-cal-ask > .rl-hint { padding: 4px 12px 6px; border-bottom: 1px solid var(--rk-line); white-space: nowrap; }
 .rl-cal-ask button { border: 0; background: none; font: inherit; font-size: var(--rk-fs); text-align: left; padding: 6px 12px; cursor: pointer; color: var(--rk-ink); }
 .rl-cal-ask button:hover { background: var(--rk-gut); }
-.rl-cal-ask .rl-danger-t { color: #b91c1c; }
+.rl-cal-ask .rl-danger-t { color: var(--rk-danger); }
 /* The repeat field: the day buttons of a week. */
 .rl-repeat { display: flex; flex-direction: column; gap: 6px; flex: 1; }
 .rl-btn.rl-day { min-width: 28px; padding: 0 6px; }
@@ -1483,10 +1675,9 @@ button.rl-auth { cursor: pointer; }
   position: fixed; z-index: 6;
   box-shadow: 0 2px 12px rgba(15, 23, 42, .18);
 }
-.rl-cal-bar.on { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c) 80%, #000); }
-/* The one an editor is showing: a dark edge over its own — a layer of its own, not an outline,
-   which a browser may paint under the bar's insides. */
-.rl-cal-bar.editing::before { content: ''; position: absolute; inset: 0; z-index: 1; border: 2px solid var(--rk-ink); pointer-events: none; }
+/* Picked, or the one an editor is showing: a dark edge over its own — a layer of its own, not an
+   outline or an inset shadow, which are painted under the bar's insides (a picked bar showed nothing). */
+.rl-cal-bar.on::before, .rl-cal-bar.editing::before { content: ''; position: absolute; inset: 0; z-index: 1; border: 2px solid var(--rk-ink); pointer-events: none; }
 .rl-cal-fill { position: absolute; inset: 0; display: flex; }
 .rl-cal-fill i { flex: 1; }
 .lv1 { background: var(--rk-head); }
@@ -1514,7 +1705,7 @@ button.rl-auth { cursor: pointer; }
 .rl-cal-bar.runs::after { border-right: 0; }
 .rl-cal-bar.paper .lv2, .rl-cal-bar.paper .lv3 { background-color: var(--rk-gut); }
 .rl-cal-label {
-  position: relative; display: block; padding: 0 7px; font-size: var(--fs-small); line-height: 20px;
+  position: relative; display: block; padding: 0 7px; font-size: var(--rk-cal-fs); line-height: 20px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 /* The records have not come yet (`loading`): the days are there, their numbers pulsing as the table's waiting rows do. */
@@ -1522,19 +1713,19 @@ button.rl-auth { cursor: pointer; }
 /* Its time of day, before the name: small and faint, no brackets. */
 /* A public holiday (calendar.holidays): the day's number red, its name on the number's line — text only,
    so the line stays the place a press lights the day. */
-.rl-cal-num.hol:not(.today), .rl-cal-num.big.hol:not(.today) { color: #ef4444; }
+.rl-cal-num.hol:not(.today), .rl-cal-num.big.hol:not(.today) { color: var(--rk-cal-now); }
 .rl-cal-cell:has(> .rl-cal-hol) { display: flex; justify-content: flex-end; align-items: baseline; gap: 4px; }
 .rl-cal-hol { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: var(--fs-micro); color: #ef4444; pointer-events: none; }
+  font-size: var(--rk-cal-mark); color: var(--rk-cal-now); pointer-events: none; }
 .rl-cal-cell > .rl-cal-num { flex: none; }
 .rl-cal-cell.big:has(> .rl-cal-hol) > .rl-cal-num { display: none; }   /* the name alone, at the edge */
 /* A day off of one's own (calendar.dayoff), where no public holiday is: orange. */
 .rl-cal-num.hol.own:not(.today), .rl-cal-num.big.hol.own:not(.today), .rl-cal-hol.own,
 .rl-tl-days > span.hol.own:not(.today), .rl-tl-days > span.hol.own small { color: #f97316; }
-.rl-cal-key i.rl-cal-key-hol { background: #ef4444; border-radius: 50%; }
-.rl-tl-days > span.hol:not(.today), .rl-tl-days > span.hol small { color: #ef4444; }
+.rl-cal-key i.rl-cal-key-hol { background: var(--rk-cal-now); border-radius: 50%; }
+.rl-tl-days > span.hol:not(.today), .rl-tl-days > span.hol small { color: var(--rk-cal-now); }
 .rl-tl-days > span.hol { overflow: hidden; text-overflow: ellipsis; }
-.rl-cal-at { margin-right: 4px; font-size: var(--fs-micro); font-variant-numeric: tabular-nums; opacity: .7; }
+.rl-cal-at { margin-right: 4px; font-size: var(--rk-cal-mark); font-variant-numeric: tabular-nums; opacity: .7; }
 /* A bar that grew into the lanes below: its name wraps, as many lines as fit. */
 .rl-cal-bar.tall .rl-cal-label {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines);
@@ -1547,20 +1738,20 @@ button.rl-auth { cursor: pointer; }
 .rl-cal-ghost {
   position: fixed; left: 0; top: 0; z-index: 50; pointer-events: none; white-space: pre;
   padding: 3px 8px; border: 1px solid var(--rk-ink); background: var(--rk-panel); color: var(--rk-ink);
-  font-size: var(--fs-small); box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
+  font-size: var(--rk-cal-fs); box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
 }
 body.rl-copying, body.rl-copying * { cursor: copy !important; }
 body.rl-moving, body.rl-moving * { cursor: grabbing !important; }
 /* …the copy itself, drawn where it would land, and the days it would take lit. */
 .rl-cal-bar.copy { opacity: 0.8; outline: 1.5px dashed var(--c); outline-offset: -1.5px; pointer-events: none; }
-.rl-cal-cell.drop { background: color-mix(in srgb, var(--rk-cite-t, #2563eb) 12%, transparent); }
+.rl-cal-cell.drop { background: color-mix(in srgb, var(--rk-cite-t) 12%, transparent); }
 /* What the editor says, by the pointer. */
 .rl-cal-peek {
   position: fixed; z-index: 60; width: 320px; max-height: 70vh; overflow: hidden; padding: 8px 10px;
   background: var(--rk-panel, var(--rk-panel)); border: 1px solid var(--rk-edge); border-radius: 6px;
-  box-shadow: 0 6px 24px rgba(15, 23, 42, .18); font-size: var(--fs-small); pointer-events: none;
+  box-shadow: 0 6px 24px rgba(15, 23, 42, .18); font-size: var(--rk-cal-fs); pointer-events: none;
 }
-.rl-cal-peek b { display: block; margin-bottom: 4px; color: var(--rk-ink); font-size: 12.5px; }
+.rl-cal-peek b { display: block; margin-bottom: 4px; color: var(--rk-ink); font-size: var(--rk-cal-fs); }
 .rl-cal-peek div { display: grid; grid-template-columns: 74px 1fr; gap: 6px; line-height: 19px; }
 .rl-cal-peek span { color: var(--rk-dim); }
 .rl-cal-peek em { font-style: normal; color: var(--rk-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1568,12 +1759,11 @@ body.rl-moving, body.rl-moving * { cursor: grabbing !important; }
 /* The favourite star, first in a row: faint until it is one. */
 .rl-fav { display: flex; align-items: center; justify-content: center; border: 0; background: none; padding: 0; width: 100%; height: 100%; cursor: pointer; color: var(--rk-edge); }
 .rl-c:has(> .rl-fav) { padding: 0; }
-.rl-fav svg { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; }
-.rl-fav.on svg { fill: currentColor; }
+.rl-fav svg { flex: none; }
 .rl-row:hover .rl-fav { color: var(--rk-mute); }
 .rl-fav.on, .rl-row:hover .rl-fav.on { color: #e6a700; }
 /* In an editor's head, among its buttons: a button's size, and seen before it is pressed. */
-.rl-acts .rl-fav { flex: none; width: 26px; height: 22px; color: var(--rk-dim); }
+.rl-acts .rl-fav { flex: none; width: 26px; height: var(--rk-ctl); color: var(--rk-dim); }
 .rl-acts .rl-fav.on { color: #e6a700; }
 /* Which MCP connection reaches this project (mcproute.jsx): the line, its copy, the others folded. */
 .rl-mcp { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
@@ -1581,16 +1771,9 @@ body.rl-moving, body.rl-moving * { cursor: grabbing !important; }
 .rl-mcp-line .rl-agentline { flex: 1; min-width: 0; }
 /* Copy beside an address: narrow — the word, a little room each side, and a
    tick when it has copied (the sentence is its title), so it never changes width. */
-.rl-btn.rl-swap.rl-copy { width: 3.4em; flex: none; padding: 0 2px; }
 .rl-mcp-line { flex: 1; }
-.rl-mcp-more { color: var(--rk-mute); font-size: var(--fs-small); }
+.rl-mcp-more { color: var(--rk-mute); font-size: var(--rk-fs-sub); }
 .rl-mcp-more summary { cursor: pointer; }
-/* The default toolbox's tab: one line a thing, its button and what it does. */
-.rl-box-basic { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
-.rl-box-line { display: flex; align-items: center; gap: 8px; }
-.rl-box-line .rl-fav { flex: none; width: 26px; height: 22px; color: var(--rk-dim); }
-.rl-box-line .rl-fav.on { color: #e6a700; }
-
 /* ?solo: one item's editor alone, filling the pane another service frames it
    in — no .rl padding, so it sits exactly as it does in its own list's pane. */
 .rl-solo { height: 100vh; padding: 0; background: var(--rk-panel); }
@@ -1627,39 +1810,64 @@ body.rl-moving, body.rl-moving * { cursor: grabbing !important; }
 .rl-zmap-svg { width: 100%; height: auto; background: var(--rk-gut); border: 1px solid var(--rk-line); }
 .rl-zmap-land { fill: #d6dbe2; stroke: #b8c0cb; stroke-width: .4; }
 .rl-zmap-area { fill: transparent; stroke: rgba(71, 85, 105, .25); stroke-width: .3; }
-.rl-zmap-area.odd { fill: rgba(37, 99, 235, .05); }
-.rl-zmap-area.lit { fill: rgba(37, 99, 235, .3); stroke: #2563eb; stroke-width: .6; }
+.rl-zmap-area.odd { fill: color-mix(in srgb, var(--rk-cite-t) 5%, transparent); }
+.rl-zmap-area.lit { fill: color-mix(in srgb, var(--rk-cite-t) 30%, transparent); stroke: var(--rk-cite-t); stroke-width: .6; }
 .rl-zmap-city { cursor: pointer; }
 .rl-zmap-city circle { fill: var(--rk-dim); stroke: var(--rk-panel); stroke-width: 1; }
 .rl-zmap-city .rl-zmap-hit { fill: transparent; stroke: none; }
-.rl-zmap-city.lit circle:not(.rl-zmap-hit) { fill: #2563eb; }
-.rl-zmap-city.on circle:not(.rl-zmap-hit) { fill: #dc2626; }
+.rl-zmap-city.lit circle:not(.rl-zmap-hit) { fill: var(--rk-cite-t); }
+.rl-zmap-city.on circle:not(.rl-zmap-hit) { fill: var(--rk-cal-now); }
 .rl-zmap-city text { font-size: 9px; text-anchor: middle; fill: var(--rk-ink); paint-order: stroke; stroke: var(--rk-panel); stroke-width: 2.5px; pointer-events: none; }
 .rl-zmap-list { display: flex; flex-wrap: wrap; gap: 4px; }
 .rl-zmap-list .rl-x:disabled { opacity: .3; cursor: default; }
 
-/* Service command mode (cmdkeys.js): the row Enter would open. */
+/* The ⌥ keys (altkeys.jsx): the row ⌥Enter would open. */
 /* Rack tokens only: --dock-border-focus is not defined in a rack page, and one unknown
    var() drops the whole shadow (the mark was invisible). */
-.rl-row.rl-cmd-at { box-shadow: inset 4px 0 0 var(--rk-ink), inset 0 0 0 1px var(--rk-edge); }
+.rl-row[data-at] { box-shadow: inset 4px 0 0 var(--rk-ink), inset 0 0 0 1px var(--rk-edge); }
 /* a picked row keeps its colour under the mark; only an unpicked one is lit */
-.rl-row.rl-cmd-at:not(.on) { background: var(--rk-hover); }
+.rl-row[data-at]:not(.on) { background: var(--rk-hover); }
+/* Where a key has just taken you: a frame round the list or the editor, fading. */
+.rl-epane:focus { outline: none; }
+.rl-pane:not(.rl-epane)[data-zone] { position: relative; }
+.rl-pane[data-zone]::after { content: ''; position: absolute; inset: 0; z-index: 8; pointer-events: none; border: 2px solid var(--rl-name); animation: rl-zone .9s ease-in forwards; }
+@keyframes rl-zone { to { opacity: 0; } }
+/* The list of keys (⌥/). */
+.rl-keys { width: min(760px, 94vw); max-height: 86vh; padding: 0; border: 1px solid var(--rk-edge); background: var(--rk-panel); color: var(--rk-ink); font-size: var(--rk-fs); }
+.rl-keys::backdrop { background: rgb(15 23 42 / .35); }
+.rl-keys header { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--rk-line); background: var(--rk-gut); }
+.rl-keys header span { flex: 1; color: var(--rk-dim); }
+.rl-keys section { padding: 8px 12px 10px; }
+.rl-keys section + section { border-top: 1px solid var(--rk-line); }
+.rl-keys h3 { margin: 0 0 4px; font-size: inherit; }
+.rl-keys dl { margin: 0; columns: 2; column-gap: 24px; }
+.rl-keys dl > div { display: flex; align-items: baseline; gap: 10px; min-height: 24px; break-inside: avoid; }
+.rl-keys dt { flex: 0 0 76px; }
+.rl-keys dd { flex: 1; margin: 0; }
+.rl-keys dd span { margin-left: 8px; color: var(--rk-dim); }
+.rl-keys kbd { padding: 1px 6px; border: 1px solid var(--rk-edge); background: var(--rk-gut); font: 600 var(--rk-fs-sub)/1.4 var(--rk-mono, monospace); white-space: pre; }
+@media (max-width: 560px) { .rl-keys dl { columns: 1; } }
 
 /* ── 도구함: a record's tools beside its editor (toolbox.jsx) ── */
 /* The toolbox hangs off the side of the editor and is drawn OVER the pane
    next door — fixed, because the pane clips (`.rl-epane { overflow: hidden }`)
    and this reaches outside it. Nothing is resized to make room for it: it
-   covers, it does not push. As wide as its tab strip and no wider. */
+   covers, it does not push. */
 .rl-toolbox {
   position: fixed; z-index: 20;
-  /* ONE width, set by the button in its bar (toolbox.jsx) and nothing else. */
+  /* As wide as its tabs need, or wider by the button in its bar (toolbox.jsx). */
   display: flex; flex-direction: column;
   /* OPAQUE: it is drawn over the list and over the pane next door, and
      `--rk-bg` is the page's own ground, which is not a colour here. */
   background: var(--rk-panel);
   border: 1px solid var(--rk-dim);
   box-shadow: 0 2px 12px rgba(15, 23, 42, .18);
+  /* One size of text in it, the editor's: what it holds is read beside the editor's own words. */
+  --rk-fs-sub: var(--rk-fs);
 }
+/* Made wider or narrower by its button: it slides (and is where it should be at once when opened). */
+.rl-toolbox.moves { transition: width .18s ease-out, left .18s ease-out; }
+@media (prefers-reduced-motion: reduce) { .rl-toolbox.moves { transition: none; } }
 /* The kit's tab strip, in one column: it does not wrap onto a second row (the
    column is narrow and the editor beside it would jump), it scrolls. */
 .rl-toolbox-tabs { flex-wrap: nowrap; max-height: none; overflow-x: auto; }
@@ -1668,19 +1876,20 @@ body.rl-moving, body.rl-moving * { cursor: grabbing !important; }
    as one row across. */
 .rl-toolbox-bar {
   flex: 0 0 auto;
-  display: flex; align-items: center; gap: 5px;
-  height: var(--rk-row); padding: 0 4px 0 9px;
+  display: flex; align-items: center; gap: 5px; box-sizing: border-box;
+  height: var(--rk-bar); padding: 0 4px 0 9px;
   background: var(--rk-head); border-bottom: 1px solid var(--rk-edge);
   color: var(--rk-dim);
 }
 .rl-toolbox-name { font-size: var(--rk-fs); white-space: nowrap; }
 .rl-toolbox-btn {
-  height: calc(var(--rk-row) - 4px); min-width: 26px; padding: 0 7px;
+  height: var(--rk-ctl); min-width: 26px; padding: 0 7px;
   justify-content: center; border-color: transparent; background: none;
 }
 /* The width button is pressed often and aimed at while reading something
    else: a long box to hit. */
 .rl-toolbox-span { min-width: 46px; }
+.rl-toolbox-bar > .rl-x { width: 28px; }
 .rl-toolbox-btn:hover:not(:disabled) { border-color: var(--rk-ink); background: var(--rk-panel); }
 .rl-toolbox-tabs::-webkit-scrollbar { height: 0; }
 .rl-toolbox-tabs .rl-tab.on { font-weight: 600; background: var(--rk-panel); }
@@ -1690,16 +1899,58 @@ body.rl-moving, body.rl-moving * { cursor: grabbing !important; }
 
 .rl-toolbox-body {
   flex: 1; min-height: 0; overflow: auto;
-  background: var(--rk-panel); font-size: var(--fs-small);
+  background: var(--rk-panel); font-size: var(--rk-fs-sub);
   display: flex; flex-direction: column;
 }
-.rl-dot { margin-left: 4px; font-style: normal; font-size: 0.7em; color: #b91c1c; vertical-align: middle; }
-:root[data-lilak-theme="dark"] .rl-dot { color: var(--rk-danger, #f87171); }
+/* ── a toolbox's parts (boxparts.jsx): the same in every tab of every service ──
+   Buttons in a row, then bands that fold; under a band names and values (.rl-rec),
+   or a list (.rl-tlist). A row is --rk-trow tall. The band and the names' column are
+   tinted, the band more. */
+.rl-toolbox-body { --rk-trow: 32px; font-size: var(--rk-fs); }
+.rl-tacts { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 34px; box-sizing: border-box; padding: 3px 8px 3px 6px; border-bottom: 1px solid var(--rk-line); }
+.rl-tacts + .rl-tacts { margin-top: -4px; }
+.rl-tacts:has(+ .rl-tacts) { border-bottom-color: transparent; }
+.rl-tacts .rl-fav { flex: none; width: 26px; height: 26px; color: var(--rk-ink); }
+.rl-tacts .rl-fav:not(.on) svg { opacity: .8; }
+.rl-tacts .rl-fav.on { color: #e6a700; }
+.rl-tacts > .rl-in { height: 24px; }
+.rl-tgap { flex: none; width: 1px; height: 16px; margin: 0 5px; background: var(--rk-edge); }
+.rl-tnote { margin-left: auto; padding-left: 8px; color: var(--rk-mute); font-size: var(--rk-fs-sub); }
+/* a tool is its icon, no box round it; one that is on is blue, as a picked row */
+.rl-toolbox .rl-toolbox-body .rl-btn.rl-to { width: 26px; height: 26px; margin: 0; border-color: transparent; background: none; }
+.rl-toolbox .rl-toolbox-body .rl-btn.rl-to:hover:not(:disabled) { background: var(--rk-head); }
+.rl-toolbox .rl-toolbox-body .rl-btn.rl-to.on { background: var(--rk-cite); color: var(--rk-ink); }
+.rl-tsay { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 5px 10px; border-bottom: 1px solid var(--rk-line); color: var(--rk-dim); font-size: var(--rk-fs-sub); overflow-wrap: anywhere; }
+.rl-tsay.bad { color: var(--rk-danger); background: var(--rk-danger-bg); }
+.rl-tsec { flex: none; border-bottom: 1px solid var(--rk-line); }
+.rl-tband { display: flex; align-items: center; min-height: 28px; padding-right: 8px; background: var(--rk-b20); color: var(--rk-ink); }
+.rl-tband > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 0 0 8px; border: 0; background: none; font: inherit; font-size: var(--rk-fs); font-weight: 600; color: inherit; text-align: left; cursor: pointer; }
+.rl-tband small { font-size: inherit; font-weight: 400; color: var(--rk-dim); }
+.rl-tband .rl-btn:not(.rl-to) { height: 22px; padding: 0 7px; font-size: var(--rk-fs-sub); }
+.rl-toolbox-body .rl-rec { grid-template-columns: 100px minmax(0, 1fr); }
+.rl-toolbox-body .rl-fl { min-height: var(--rk-trow); box-sizing: border-box; padding: 3px 4px 3px 10px; background: var(--rk-b10); overflow-wrap: break-word; }
+.rl-toolbox-body .rl-fv { min-height: var(--rk-trow); box-sizing: border-box; padding: 3px 8px; gap: 4px 6px; }
+.rl-toolbox-body .rl-fv > .rl-in { height: 24px; }
+.rl-toolbox-body .rl-agentline { height: 24px; box-sizing: border-box; padding: 0; border: 0; text-overflow: ellipsis; }
+.rl-toolbox-body .rl-mcp { gap: 0; }
+.rl-tlist { margin: 0; padding: 0; list-style: none; }
+.rl-tlist > li { display: flex; align-items: center; gap: 6px; min-height: 30px; box-sizing: border-box; padding: 1px 8px 1px 10px; border-top: 1px solid var(--rk-line); }
+.rl-tlist > li:first-child { border-top: 0; }
+.rl-tlist > li:hover { background: var(--rk-b10); }
+.rl-tlist > li.on { background: var(--rk-cite); }
+.rl-tlist > li.on .rl-tgo { font-weight: 600; color: var(--rk-ink); }
+/* where a row's words lead: the rest of the row, one line */
+.rl-tgo { flex: 1; min-width: 0; align-self: stretch; display: block; padding: 4px 0; border: 0; background: none; font: inherit; color: var(--rk-text); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-tgo:disabled { cursor: default; }
+.rl-tgo:hover:not(:disabled) { color: var(--rk-ink); }
+.rl-tnum { flex: none; min-width: 2ch; font-family: var(--rk-mono); font-size: var(--rk-fs-sub); color: var(--rk-mute); text-align: right; font-variant-numeric: tabular-nums; }
+.rl-tempty { margin: 0; padding: 7px 10px; color: var(--rk-mute); }
+.rl-dot { margin-left: 4px; font-style: normal; font-size: var(--rk-fs-mark); color: var(--rk-danger); vertical-align: middle; }
 
 /* ── the browsing tab (browse.jsx): a folder's lines, shortcuts on the left ───────────────────── */
 .rl-browse-body { flex: 1; min-height: 0; display: flex; }
 .rl-browse-side { flex: 0 0 168px; overflow-y: auto; border-right: 1px solid var(--rk-line); padding: 6px 0; display: flex; flex-direction: column; }
-.rl-browse-h { padding: 6px 11px 2px; font-size: var(--fs-tiny, 11px); letter-spacing: .04em; text-transform: uppercase; color: var(--rk-mute); }
+.rl-browse-h { padding: 6px 11px 2px; font-size: var(--rk-fs-sub); letter-spacing: .04em; text-transform: uppercase; color: var(--rk-mute); }
 .rl-browse-mark { display: flex; align-items: center; min-width: 0; }
 .rl-browse-mark, .rl-browse-mark > button:first-child { gap: 6px; padding: 3px 11px; border: 0; background: none; font: inherit; color: var(--rk-text); cursor: pointer; text-align: left; }
 .rl-browse-mark > button:first-child { display: flex; align-items: center; flex: 1; min-width: 0; padding: 0; }
@@ -1709,7 +1960,6 @@ body.rl-moving, body.rl-moving * { cursor: grabbing !important; }
 .rl-browse-x { border: 0; background: none; color: var(--rk-mute); cursor: pointer; padding: 0 2px; visibility: hidden; }
 .rl-browse-mark:hover .rl-browse-x { visibility: visible; }
 .rl-browse .rl-files { flex: 1; }
-.rl-browse .rl-file > :first-child { display: flex; align-items: center; gap: 6px; }
 .rl-browse-dir { color: var(--rk-ink); }
 .rl-browse-still { cursor: copy; }
 .rl-browse-foot { flex: 0 0 auto; margin: 0; padding: 6px 11px; border-top: 1px solid var(--rk-line); }
@@ -1719,25 +1969,53 @@ body.rl-moving, body.rl-moving * { cursor: grabbing !important; }
 .rl-browse-root .rl-mono { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rl-browse-root .rl-in { flex: 1; min-width: 0; }
 .rl-browse-root.wait, .rl-browse-root.waiting { color: var(--rk-mute); }
-.rl-browse-root.blocked { color: #b91c1c; }
-.rl-msg.rl-bad { color: #b91c1c; margin: 4px 11px; }
+.rl-browse-root.blocked { color: var(--rk-danger); }
+.rl-msg.rl-bad { color: var(--rk-danger); margin: 4px 11px; }
 .rl-browse-root { flex-wrap: wrap; }
 .rl-browse-said { flex-basis: 100%; margin: 0 0 2px 22px !important; }
 /* The browsing tab's kinds, each its colour: allowed folders teal, saved places amber, folders blue, files grey;
    the times small. */
-.rl-browse { --rb-root: #0d9488; --rb-place: #d97706; --rb-dir: #2563eb; }
+.rl-browse { --rb-root: #0d9488; --rb-place: #d97706; }
 .rl-browse-mark.root svg { color: var(--rb-root); }
 .rl-browse-mark.place svg { color: var(--rb-place); }
 .rl-browse-mark.root.on { box-shadow: inset 3px 0 0 var(--rb-root); }
 .rl-browse-mark.place.on { box-shadow: inset 3px 0 0 var(--rb-place); }
-.rl-browse-dir svg { color: var(--rb-dir); }
-.rl-browse-dir > :first-child { color: color-mix(in srgb, var(--rb-dir) 55%, var(--rk-ink)); }
+.rl-browse-dir svg, .rl-fl-dir svg { color: var(--rl-name); }
+.rl-browse-dir > :first-child { color: var(--rl-name); }
 .rl-browse-f svg { color: var(--rk-mute); }
-.rl-browse .rl-file > .rl-mono:last-child { font-size: var(--fs-tiny, 11px); }
-.rl-browse .rl-file > .rl-dim { font-size: var(--fs-small, 12px); }
 .rl-browse-root.wait svg, .rl-browse-root.waiting svg { color: #d97706; }
 .rl-browse-root:not(.wait):not(.waiting):not(.blocked) > svg { color: var(--rb-root); }
-.rl-msg.rl-browse-note { color: var(--rb-dir, #2563eb); margin: 4px 11px; }
+.rl-msg.rl-browse-note { color: var(--rl-name); margin: 4px 11px; }
+/* A folder of files (filelist.jsx): one bar, the tree and the list, and the file shown under them, or beside. */
+.rl-fl-box { container: rl-fl / inline-size; }
+.rl-acts.rl-fl-bar { flex: none; flex-wrap: nowrap; }
+.rl-fl-bar > .rl-path { flex: 1; min-width: 0; text-align: left; }
+.rl-fl-where { flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; }
+.rl-fl-where > * { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 3px; border: 0; background: none; font: inherit; color: var(--rk-text); white-space: nowrap; }
+.rl-fl-where > button { cursor: pointer; }
+.rl-fl-where > button:hover { color: var(--rl-name); }
+.rl-fl-where > :last-child { flex-shrink: 0; max-width: 100%; box-sizing: border-box; color: var(--rk-ink); }
+.rl-fl-where svg { flex: none; }
+.rl-fl-where > * > span, .rl-fl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-fl-name { flex: 1; min-width: 0; color: var(--rk-ink); }
+.rl-fl-split { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.rl-fl-split > .rl-browse-body { min-width: 0; }
+.rl-fl-split:has(> .rl-fl-view) > .rl-browse-body { flex: 0 0 38%; }
+.rl-fl-view { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--rk-edge); }
+.rl-fl-img { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: var(--rk-ground); }
+.rl-fl-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.rl-fl-tree { padding: 0; }
+.rl-fl-tree > .rl-browse-mark { flex: none; height: var(--rk-row); box-sizing: border-box; gap: 0; padding: 0 6px; }
+.rl-fl-tree > .rl-browse-mark.on { background: var(--rk-b20); box-shadow: inset 3px 0 0 var(--rk-b); }
+.rl-fl-tree > .rl-browse-mark > .rl-fl-fold { flex: none; display: flex; justify-content: center; width: 18px; padding: 0; border: 0; background: none; color: var(--rk-dim); cursor: pointer; }
+.rl-fl-tree > .rl-browse-mark > .rl-fl-dir { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.rl-fl-tree .rl-fl-dir > svg { flex: none; }
+@container rl-fl (min-width: 1000px) {
+  .rl-fl-split { flex-direction: row; }
+  .rl-fl-split:has(> .rl-fl-view) > .rl-browse-body { flex-basis: 45%; }
+  .rl-fl-view { border-top: 0; border-left: 1px solid var(--rk-edge); }
+}
+@container rl-fl (max-width: 520px) { .rl-fl-tree { display: none; } }
 
 /* The table before its rows are in (RackSkeleton): its head and columns, and grey
    bars that come in one row after another and then breathe until the list arrives. */

@@ -14,13 +14,14 @@ import {
   korName, engName, anyName, citeLast, citeShort, currentAffs, affilText, repEmail,
   coreOf, coreIn, spanOf, byPaperOrder, foldClass, GROUP_TYPES,
 } from './people.js'
-import { ListOut } from './widgets.jsx'
+import { ListOut, MeButton } from './widgets.jsx'
 import { tr } from 'lilak-ui/i18n.jsx'
 import { linkProject } from 'racklist/portal.js'
 
 // On a group's tab, that group's core is the one that counts — it is the only
 // core that means anything there.
 const groupOf = (tab) => (tab?.of === 'groups' ? tab.key : '')
+const self = (a) => ({ id: a.id })       // whose name a cell is: this record's own person
 const coreHere = (a, tab) => (groupOf(tab) ? coreIn(a, groupOf(tab)) : coreOf(a))
 
 /** A class pointed at by id from an entry in each author: renaming it is one
@@ -56,6 +57,7 @@ export default {
     order: { k: 'core', dir: 1 },
     tie: (tab) => byPaperOrder((a) => coreHere(a, tab)),
     tabbed: true,
+    buttons: (a, _set, ctx) => (a.createdAt && a.kind !== 'shared' ? <MeButton key={a.id} a={a} say={ctx.say} /> : null),
     // The name with its spaces taken out is searched too: a transliterated name
     // is written 히로시 와타나베 and typed 히로시와타나베 as often as not.
     // (The names of their affiliations and groups are searched by the kit,
@@ -71,7 +73,7 @@ export default {
       const rep = emails.includes(String(a.repEmail || '').trim()) ? String(a.repEmail).trim() : (emails[0] || '')
       return { ...a, repEmail: rep, links: (a.links || []).map((x) => String(x).trim()).filter(Boolean) }
     },
-    columns: ['affil', 'kor', 'name', 'nm', 'last', 'email', 'pos', 'reg', 'upd', 'core'],
+    columns: ['affil', 'kor', 'nick', 'kindc', 'name', 'nm', 'last', 'email', 'pos', 'reg', 'upd', 'core'],
     fields: [
       // A name is spelled in ONE place: the table's columns are worked out from
       // these parts rather than stored, so they cannot drift.
@@ -80,7 +82,9 @@ export default {
       { k: 'engFirst', label: 'first', type: 'text', group: 'English', width: 130 },
       { k: 'engMiddle', label: 'middle', type: 'text', group: 'English', width: 110 },
       { k: 'engLast', label: 'last', type: 'text', group: 'English', width: 140 },
-      { k: 'nick', label: tr("am_nick"), type: 'text', width: 200 },
+      { k: 'nick', label: tr("am_nick"), type: 'text', person: self, width: 200, col: { w: 90, min: 50 } },
+      // Not every record is somebody: a team, a list, an office's address (atomx). Empty = a person.
+      { k: 'kind', label: tr('am_kind'), type: 'select', options: [['', tr('am_kind_person')], ['shared', tr('am_kind_shared')]] },
       { k: 'abvName', label: tr("am_abv_name"), type: 'text', width: 160, placeholder: 'J. W. Lee',
         hint: tr("am_abv_hint") },
       { k: 'emails', label: 'email', type: 'emails' },
@@ -102,9 +106,10 @@ export default {
 
       // The table.
       { k: 'affil', label: 'affiliation', get: (a, ctx) => affilText(a, ctx.doc), col: { w: 96, min: 40 }, tone: 'dim' },
-      { k: 'kor', label: tr("am_kor_name_col"), get: korName, col: { w: 86, min: 50 } },
-      { k: 'name', label: 'name', get: (a) => engName(a) || a.nick || '', col: { w: 196, min: 90 }, tone: 'ink' },
-      { k: 'nm', label: 'abv-name', get: citeShort, col: { w: 112, min: 60, drop: 1040 }, tone: 'dim' },
+      { k: 'kor', label: tr("am_kor_name_col"), get: korName, person: self, col: { w: 86, min: 50 } },
+      { k: 'kindc', label: tr('am_kind'), get: (a) => tr(a.kind === 'shared' ? 'am_kind_shared' : 'am_kind_person'), col: { w: 56, min: 40, drop: 1180 }, tone: 'dim' },
+      { k: 'name', label: 'name', get: (a) => engName(a) || a.nick || '', person: self, col: { w: 196, min: 90 }, tone: 'ink' },
+      { k: 'nm', label: 'abv-name', get: citeShort, person: self, col: { w: 112, min: 60, drop: 1040 }, tone: 'dim' },
       { k: 'last', label: 'last name', get: citeLast, col: { w: 92, min: 50, drop: 1100 }, tone: 'dim' },
       { k: 'email', label: 'email', get: repEmail, col: { w: 214, min: 90 } },
       { k: 'pos', label: 'position', get: (a) => currentAffs(a).map((x) => x.position).filter(Boolean).join(', '),

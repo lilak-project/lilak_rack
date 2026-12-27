@@ -23,7 +23,7 @@ export default {
   as_unhide: "Unhide",
   as_asset: "asset",
   as_unit: " assets",
-  as_find_hint: "Asset no. · name · location · memo   (⌘F)",
+  as_find_hint: "Asset no. · name · location · memo   (⌥F)",
   as_need_number: "An asset number is required.",
   as_number_taken: "That number already exists.",
   as_photo_sticker: "Asset sticker",
@@ -117,6 +117,7 @@ export default {
   as_numbers_counts: (a0, a1, a2) => `${a0} numbers · here ${a1} · not here ${a2}`,
   as_not_here: (a0) => `Not here: ${a0}`,
   // A manager's settings, hidden assets, an asset's lists (settings.jsx, main.jsx).
+  as_set_others: "What others may do",
   as_set_move: "Allow moving",
   as_set_move_hint: "Off: someone who is not a manager cannot apply a location; they ask for approval and wait for a manager",
   as_set_create: "Allow new assets",
@@ -153,5 +154,6 @@ export default {
   as_scan_register: "+ Register",
   as_scan_drop: "Remove",
   as_scan_clear: "Clear",
+  as_scan_clear_sure: (n) => `Clear all ${n}?`,
   as_scan_list_name: (a0) => `Scan ${a0}`,
 }

@@ -1,7 +1,7 @@
 import './strings.js'
 import { asSorts, byKeys } from './sort.js'
 import { useEffect, useMemo, useState } from 'react'
-import { typeOf, refTarget, remoteDoc, refLabelOf, backlinksOf } from './types.jsx'
+import { typeOf, refTarget, remoteDoc, onForgotten, refLabelOf, backlinksOf } from './types.jsx'
 import { linkProject, portalUser } from './portal.js'
 import { tagKey, tagWithin } from './tags.js'
 import { tr } from 'lilak-ui/i18n.jsx'
@@ -210,7 +210,8 @@ const favFirst = (def, list) => [...list.filter((r) => isFav(def, r)), ...list.f
 
 /** `item.columnSets`: [{ id, label, columns: [field keys] }] — sets of columns the
  *  menu switches between (a conference's 등록·결제 / 비자·숙소 / 행사). The first is
- *  the default; with none, `item.columns` or every field that asked for a column. */
+ *  the default; with none, `item.columns` or every field that asked for a column.
+ *  `item.numbered: false`: no # column. */
 export const columnSetOf = (def, id) => (def.item.columnSets || []).find((c) => c.id === id) || def.item.columnSets?.[0] || null
 
 export function itemColumns(def, setId) {
@@ -218,7 +219,7 @@ export function itemColumns(def, setId) {
   return [
     { k: 'chk', w: 26, min: 26, fix: true },
     { k: 'fav', w: 26, min: 26, fix: true },
-    { k: 'num', w: 40, min: 30, fix: true, label: '#' },
+    ...(def.item.numbered === false ? [] : [{ k: 'num', w: 40, min: 30, fix: true, label: '#' }]),
     ...(keys
       ? keys.map((k) => def.item.fields.find((f) => f.k === k)).filter(Boolean)
       : def.item.fields.filter((f) => f.col)).map(colOf),
@@ -487,12 +488,13 @@ export function useRemoteDocs(def) {
   const [docs, setDocs] = useState({})
   useEffect(() => {
     let alive = true
-    for (const t of targets) {
-      remoteDoc(t.svc, t.proj).then((d) => {
-        if (alive && d) setDocs((m) => ({ ...m, [`${t.svc}/${t.proj}`]: d }))
-      })
-    }
-    return () => { alive = false }
+    const read = (t) => remoteDoc(t.svc, t.proj).then((d) => {
+      if (alive && d) setDocs((m) => ({ ...m, [`${t.svc}/${t.proj}`]: d }))
+    })
+    targets.forEach(read)
+    // Something was made there from here (forgetRemote): read it again.
+    const off = onForgotten((svc, proj) => targets.filter((t) => t.svc === svc && t.proj === proj).forEach(read))
+    return () => { alive = false; off() }
   }, [targets])
   return docs
 }

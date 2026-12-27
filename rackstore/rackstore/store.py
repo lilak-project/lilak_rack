@@ -100,7 +100,7 @@ class Document:
         # (GET /api/trash, POST /api/trash/restore) — whatever keep_days says.
         self.trash_days = trash_days
         self.bin = Bin(self.dir, trash_days)
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()        # read() takes it itself, inside a caller's `with lock` too
         self._cache = None
         self._stamp = None
 
@@ -199,23 +199,25 @@ class Document:
         return doc
 
     def read(self) -> dict:
-        """Current document, creating (or splitting) it on first use. Call under
-        `lock`. Cached until anything in the folder changes."""
-        if not (self.dir / "_local.json").exists():
-            if self.path.exists():
-                self._split()
-            else:
-                self.dir.mkdir(parents=True, exist_ok=True)
-                atomic_write(self.dir / "_local.json", self._dump({"version": 1, "rv": {}}))
-        if self.links and not self._upgrading:
-            self._names_to_ids()
-        stamp = self._stamp_now()
-        if self._cache is None or stamp != self._stamp:
-            doc = self._assemble()
-            if not self._upgrading and self._adopt(doc):
-                stamp = self._stamp_now()
-            self._cache, self._stamp = doc, stamp
-        return json.loads(json.dumps(self._cache))   # a copy the caller may change
+        """Current document, creating (or splitting) it on first use. Cached until anything in the
+        folder changes. Under `lock`, its own or the caller's: a read writes too (_adopt), and one
+        beside a save saw its files half way. Hold the lock over a read and the write it leads to."""
+        with self.lock:
+            if not (self.dir / "_local.json").exists():
+                if self.path.exists():
+                    self._split()
+                else:
+                    self.dir.mkdir(parents=True, exist_ok=True)
+                    atomic_write(self.dir / "_local.json", self._dump({"version": 1, "rv": {}}))
+            if self.links and not self._upgrading:
+                self._names_to_ids()
+            stamp = self._stamp_now()
+            if self._cache is None or stamp != self._stamp:
+                doc = self._assemble()
+                if not self._upgrading and self._adopt(doc):
+                    stamp = self._stamp_now()
+                self._cache, self._stamp = doc, stamp
+            return json.loads(json.dumps(self._cache))   # a copy the caller may change
 
     def _adopt(self, doc: dict) -> bool:
         """Records that changed on disk without a save here — a sync brought
@@ -1236,9 +1238,18 @@ class _Immutable(StaticFiles):
         return r
 
 
-def mount_spa(app: FastAPI, dist: Path, name: str = "service") -> None:
+def mount_spa(app: FastAPI, dist: Path, name: str = "service", idle=None) -> None:
     """Serve the built app. Must be mounted LAST: its catch-all would shadow
-    every /api route registered after it."""
+    every /api route registered after it.
+
+    `idle`: given by a service that loses nothing when stopped between two requests — the portal may
+    stop it when nobody used it for long (service_manager app/idle.py), and the next request starts
+    it. A function answers for now. One with a clock, a queue or a process of its own leaves it out."""
+    if idle is not None:
+        @app.get("/api/idle")
+        def _idle() -> dict:
+            return {"idle": bool(idle() if callable(idle) else idle)}
+
     dist = Path(dist)
     assets = dist / "assets"
     if assets.is_dir():

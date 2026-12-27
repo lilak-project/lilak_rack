@@ -7,6 +7,7 @@ import { insertNewlineContinueMarkup } from '@codemirror/lang-markdown'
 import { authorsFor, choicesFor, citesFor, isImage, jobsFor, projectsFor, projText } from './marks.js'
 import { halfWidth } from './livemd.js'
 import { nextCell } from './tabled.js'
+import { icoHtml } from './icohtml.js'
 
 /** In code — a fence, an indented block, a `chip`: there what is typed is what
  *  is meant, and none of the rules below turn it into something else
@@ -235,17 +236,17 @@ class Calendar extends WidgetType {
     const label = document.createElement('b')
     const grid = document.createElement('div')
     grid.className = 'nt-cal-grid'
-    const step = (text, by) => {
+    const step = (icon, by) => {
       const b = document.createElement('button')
       b.type = 'button'
       b.className = 'nt-cal-step'
-      b.textContent = text
+      b.innerHTML = icoHtml(icon)
       // The grid keeps the keys: a press on an arrow must not take the focus.
       b.addEventListener('mousedown', (e) => e.preventDefault())
       b.addEventListener('click', () => go(moveDay(cur, 0, by)))
       return b
     }
-    head.append(step('‹', -1), label, step('›', 1))
+    head.append(step('caret-left', -1), label, step('caret-right', 1))
     box.append(head, grid)
 
     const mark = () => { for (const [day, el] of cells) el.classList.toggle('on', day === cur) }

@@ -18,7 +18,6 @@ import './choices.jsx'
 import './TaskMarks.jsx'
 import { openTasks, marksWithout } from './tasks.js'
 import { tr } from 'lilak-ui/i18n.jsx'
-import { NoteEdit } from 'racklist'
 import { me } from './role.js'
 
 export const PEOPLE = { svc: 'authors', item: 'authors',
@@ -31,7 +30,6 @@ const opts = (keys, prefix) => keys.map((k) => [k, tr(`${prefix}_${k}`)])
 const personOf = (r) => (Array.isArray(r?.person) ? r.person[0] : r?.person)
 
 const taskNoteTitle = (r) => (r.name ? `[Task] ${r.name}` : '')
-const NOTE_FIELD = { k: 'noteLink', type: 'note', title: taskNoteTitle }
 // A task's kind, and the fields that kind needs (coloured in its editor):
 //   loc          what the secretariat sends or issues — notices, invitation letters, receipts,
 //                certificates, requests to speakers and chairs: whom it goes to and when it is sent
@@ -88,9 +86,6 @@ export default {
       onDelete: (rec, doc) => ({ marks: marksWithout(doc, rec.id) }),
       // the fields a task of this kind needs: their titles coloured (as an activity's kind does)
       applies: (r) => TASK_KINDS[r.type] || null,
-      // the note's shortcut on the bar, as an activity's (노트 만들기 / 노트 열기)
-      actions: (r, setR, ctx) => (r.id ? <NoteEdit bare field={NOTE_FIELD} value={r.noteLink} rec={r}
-        ctx={{ ...ctx, field: NOTE_FIELD }} onChange={(v) => setR((st) => ({ ...st, noteLink: v }))} /> : null),
       fields: [
         { k: 'name', label: tr('cf_t_name'), type: 'text', required: true, col: { w: 180, min: 80 } },
         { k: 'type', label: tr('cf_t_kind'), type: 'select', selectWidth: 140, options: opts(Object.keys(TASK_KINDS), 'cf_kind'), col: { w: 104, min: 60 } },
@@ -112,7 +107,7 @@ export default {
         { k: 'afterStatus', label: tr('cf_t_after_status'), type: 'text', placeholder: 'need, asked' },
         { k: 'orRequested', label: tr('cf_t_or_requested'), type: 'check', hint: tr('cf_t_or_requested_hint') },
         { k: 'note', label: tr('cf_note'), type: 'longtext' },
-        // a note of its own in note (the way an activity has one): made or opened from the bar too
+        // a note of its own in note (the way an activity has one), in the row of links
         { k: 'noteLink', label: tr('cf_t_note'), type: 'note', clone: false, title: taskNoteTitle },
       ] },
     // participant × task: one record a pair (tasks.js); no tab of its own — shown on the

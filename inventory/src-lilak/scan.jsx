@@ -1,8 +1,9 @@
 import './strings.js'
 import { useEffect, useRef, useState } from 'react'
 import { tr } from 'lilak-ui/i18n.jsx'
-import { RackActions, RackField, isManager, load, newId, portalUser, save } from 'racklist'
+import { RackActions, RackField, isManager, load, newId, portalUser, save, IconButton } from 'racklist'
 import { canAdd } from './settings.jsx'
+import { RackX } from 'racklist/iconbutton.jsx'
 
 /**
  * What a sticker's QR (or barcode) says → its 자산번호. A code may hold the
@@ -100,6 +101,7 @@ export function ScanPane({ api, etab }) {
   }
 
   const [typed, setTyped] = useState('')
+  const [sure, setSure] = useState(false)
   const found = got.filter((n) => have.has(n))
   const mayAdd = canAdd(doc)
   async function makeList() {
@@ -121,7 +123,9 @@ export function ScanPane({ api, etab }) {
           <button type="button" className="rl-btn rl-go" disabled={busy || !found.length} onClick={makeList}>{tr("as_make_list_n", found.length)}</button>
           <button type="button" className="rl-btn" disabled={!found.length}
             onClick={() => { api.setPicked(new Set(found)); api.setNote(tr("as_ticked_n", found.length)) }}>{tr("as_tick_n", found.length)}</button>
-          <button type="button" className="rl-btn" disabled={!got.length} onClick={() => keep([])}>{tr("as_scan_clear")}</button>
+          {/* It empties what was read, so the press is asked again. */}
+          {sure && got.length ? <button type="button" className="rl-btn rl-danger" onMouseLeave={() => setSure(false)} onClick={() => { setSure(false); keep([]) }}>{tr("as_scan_clear_sure", got.length)}</button>
+            : <IconButton icon="eraser" title={tr("as_scan_clear")} disabled={!got.length} onClick={() => setSure(true)} />}
         </>} />
       <div className="rl-rec">
         <RackField label={tr("as_scan_camera")}>
@@ -158,7 +162,7 @@ export function ScanPane({ api, etab }) {
                   {!a && mayAdd && !assets.some((x) => x.assetId === n) && (
                     <button type="button" className="rl-btn" onClick={() => api.openItem(null, null, { assetId: n })}>{tr("as_scan_register")}</button>
                   )}
-                  <button type="button" className="rl-x" title={tr("as_scan_drop")} onClick={() => keep(got.filter((x) => x !== n))}>×</button>
+                  <RackX title={tr("as_scan_drop")} onClick={() => keep(got.filter((x) => x !== n))} />
                 </div>
               )
             })}

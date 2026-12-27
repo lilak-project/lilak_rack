@@ -15,7 +15,7 @@ from fastapi import FastAPI
 from rackstore.store import Document, mount_folders, mount_spa
 
 from dayoff import mount_holidays
-from gcal import mount_gcal
+from gcal import mount_gcal, timed
 
 DATA = Path(os.environ.get("ACADEMIC_ACTIVITIES_DATA_DIR", "./data"))
 PROJECT = os.environ.get("PORTAL_PROJECT", "")
@@ -31,4 +31,4 @@ mount_gcal(app, DOC, DATA)   # Google Calendar: connect, preview, read-only over
 mount_holidays(app)   # a country's public holidays, for the calendar's red days (dayoff.py)
 
 # Must stay last: the catch-all would shadow /api/*.
-mount_spa(app, DIST, name="activities")
+mount_spa(app, DIST, name="activities", idle=lambda: not timed(DATA))

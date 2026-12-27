@@ -105,12 +105,15 @@ export function useSelection(rows) {
  *  page's shortcut. ⌘ stays the page's. */
 export const ctrlTaken = (e) => e.ctrlKey && !e.metaKey && !!e.target?.closest?.('[data-ctrl-keys]')
 
-/** ⌘F / Ctrl+F belongs to the table's own search, not the browser's — the
- *  browser would only find the rows already painted anyway. */
+/** ⌥ (Alt) with the key at `code` — by its place: on a Mac ⌥N types a letter of its own. Not
+ *  Ctrl+Alt, which is how a European keyboard's AltGr arrives. */
+export const altKey = (e, code, shift = false) => e.code === code && e.altKey && !e.metaKey && !e.ctrlKey && !!e.shiftKey === shift
+
+/** ⌥F: the table's own search. ⌘F / Ctrl+F is left to the browser's find. */
 export function useFindKey(ref) {
   useEffect(() => {
     const on = (e) => {
-      if ((e.metaKey || e.ctrlKey) && (e.key === 'f' || e.key === 'F') && !ctrlTaken(e)) {
+      if (altKey(e, 'KeyF')) {
         e.preventDefault()
         ref.current?.focus()
         ref.current?.select()
@@ -121,7 +124,7 @@ export function useFindKey(ref) {
   }, [ref])
 }
 
-/** ⌘Enter / Ctrl+Enter toggles every row now on screen. It is the one thing a
+/** ⌥A, or ⌘Enter / Ctrl+Enter, toggles every row now on screen. It is the one thing a
  *  keyboard is wanted for here — search, then take all of it — and the modifier
  *  is what keeps a stray Enter from selecting a hundred rows. It fires wherever
  *  the focus is, including inside the search field you just typed in. */
@@ -130,7 +133,7 @@ export function useToggleKey(toggleAll) {
   fn.current = toggleAll
   useEffect(() => {
     const on = (e) => {
-      if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || ctrlTaken(e)) return
+      if (!altKey(e, 'KeyA') && (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || ctrlTaken(e))) return
       e.preventDefault()
       fn.current?.()
     }
@@ -247,18 +250,19 @@ export function usePaneSplit(key, initial = 50, { edge = 'left', min = 20, max =
   }
 }
 
-/** The three keys a rack-list service answers, wherever you are in it.
+/** The three keys a rack-list service answers, wherever you are in it. (Those that move
+ *  about it are in altkeys.jsx, which also lists them all: ⌥/.)
  *
- *   ⌘S / Ctrl+S   save the record you are in
- *   ⌥W / Alt+W    close its tab — only with the focus in an editor tab
+ *   ⌥S, ⌘S / Ctrl+S   save the record you are in
+ *   ⌥W, ⌥X        close its tab — only with the focus in an editor tab
  *                 (`.rl-epane`). It was ⌘X, which in a note's editor is
  *                 "cut this line" (#43); then ⌘W, which a browser tab keeps
  *                 for itself and closes the whole portal with. ⌥W is the same
  *                 key on every system, read by its place (`e.code`: on a Mac
  *                 ⌥W types '∑', which is kept out) and not vim's Ctrl+W.
- *   ⌘N / Ctrl+N   a new one of whatever this tab is about — and plain `n`
- *                 outside a field, because the browser keeps ⌘N for its own
- *                 new window and never hands it to a page
+ *   ⌥N            a new one of whatever this tab is about — and plain `n`
+ *                 outside a field. ⌘N / Ctrl+N too, but only in an app window:
+ *                 a browser tab keeps it for its own new window
  *
  * Pass only the ones that make sense where you call it: the app knows how to
  * open and close, the editor knows how to save.
@@ -280,8 +284,10 @@ export function useRackKeys({ onNew, onSave, onClose } = {}) {
         n()
         return
       }
-      // ⌥W: close the editor tab the focus is in.
-      if (e.code === 'KeyW' && e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+      const alt = altKey(e, 'KeyN') ? n : altKey(e, 'KeyS') ? s : null
+      if (alt) { e.preventDefault(); e.stopPropagation(); alt(); return }
+      // ⌥W, ⌥X: close the editor tab the focus is in.
+      if (altKey(e, 'KeyW') || altKey(e, 'KeyX')) {
         if (!c || !el?.closest?.('.rl-epane')) return
         e.preventDefault()
         e.stopPropagation()

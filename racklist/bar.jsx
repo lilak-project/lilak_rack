@@ -1,12 +1,9 @@
 import './strings.js'
 import { useEffect } from 'react'
-import { IC } from './panes.jsx'
+import { IC, IC_BIG } from './iconsize.js'
 import KitIcon from 'lilak-ui/icons.jsx'
-
-// The title bar's two tab buttons: a little larger than its other icons (IC), still in their 22px box.
-const TAB_IC = 20
 import { tr } from 'lilak-ui/i18n.jsx'
-import { ctrlTaken } from './hooks.js'
+import { altKey, ctrlTaken } from './hooks.js'
 
 /**
  * The title bar of a rack service, in the service's own colour (brandStyle on
@@ -22,7 +19,7 @@ import { ctrlTaken } from './hooks.js'
  * The tabs keep to one row and scroll; shown all, they take the whole width from
  * the second row on, as an editor column's do.
  *
- * ↻ and ⌘R / Ctrl+R reload this service only — inside the portal, the panel,
+ * ↻ and ⌥R (⌘R / Ctrl+R) reload this service only — inside the portal, the panel,
  * not the portal around it (after a sync, a new build). ⇧⌘R is left to the
  * browser: everything, the hard way.
  */
@@ -38,13 +35,13 @@ export function RackBar({ box, spread, menu = null, open = false, tabs = null, t
         {tabs && tabCount > 0 && (
           <button type="button" className={`rl-bar-ic rl-bar-count${all ? ' on' : ''}`} disabled={!all && !over}
             aria-expanded={all} title={tr(all ? "rk_tabs_one_row" : "rk_tabs_all")} onClick={() => setAll((a) => !a)}>
-            <KitIcon name="tabs-tall" size={TAB_IC} />
+            <KitIcon name="tabs-tall" size={IC_BIG} />
             <span className="rl-bar-ic-n">{tabCount}</span>
           </button>
         )}
         {tabs && onCloseTabs && (
           <button type="button" className="rl-bar-ic" disabled={!canCloseTabs} title={tr("rk_close_tabs_hint")} onClick={onCloseTabs}>
-            <KitIcon name="tabs-x" size={TAB_IC} />
+            <KitIcon name="tabs-x" size={IC_BIG} />
           </button>
         )}
         {beforeReload}
@@ -62,13 +59,13 @@ export function RackBar({ box, spread, menu = null, open = false, tabs = null, t
 export function BarIcon({ icon, title, n = 0, lit = false, disabled = false, onClick }) {
   return (
     <button type="button" className={`rl-btn rl-new rl-ib${lit ? ' rl-lit' : ''}`} title={title} aria-label={title} disabled={disabled} onClick={onClick}>
-      <KitIcon name={icon} size={16} />{n > 0 && <span>{n}</span>}
+      <KitIcon name={icon} size={IC} />{n > 0 && <span>{n}</span>}
     </button>
   )
 }
 
 /** The search at the foot's left: an icon, and a field that slides out of it while it is in use —
- *  focused (the icon, ⌘F by useFindKey(inputRef), the portal's /) or holding a word. Shut it is only
+ *  focused (the icon, ⌥F by useFindKey(inputRef), the portal's /) or holding a word. Shut it is only
  *  0 wide (rack.css), so whatever focuses it opens it; a foot's search without this icon can't be seen. */
 export function FootFind({ inputRef, value, onChange, hint }) {
   return (
@@ -85,7 +82,7 @@ export function FootFind({ inputRef, value, onChange, hint }) {
   )
 }
 
-/** ⌘R / Ctrl+R reloads this page only (⇧ left to the browser). `page`: this is
+/** ⌥R, or ⌘R / Ctrl+R, reloads this page only (⇧ left to the browser). `page`: this is
  *  a rack list's page (its title bar). A solo editor framed in one (?solo=, an
  *  activity's note) reloads that page instead — without this the key fell
  *  through to the browser, which reloads the whole portal. */
@@ -93,7 +90,7 @@ export function useReloadKey(page = false) {
   useEffect(() => {
     if (page) window.__rackPage = true
     const on = (e) => {
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'r' && !ctrlTaken(e)) {
+      if (altKey(e, 'KeyR') || ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'r' && !ctrlTaken(e))) {
         e.preventDefault()
         let w = window
         try { if (!page && window.parent !== window && window.parent.__rackPage) w = window.parent } catch { /* another origin */ }

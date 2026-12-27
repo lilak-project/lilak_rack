@@ -1,5 +1,6 @@
 import './strings.js'
 import { useEffect, useMemo, useState } from 'react'
+import { Combo } from 'lilak-ui/components/Select.jsx'
 import { RackActions } from './actions.jsx'
 import { RackField, RackTextRows } from './fields.jsx'
 import { useRackKeys } from './hooks.js'
@@ -52,18 +53,15 @@ export function RackEditClass({
   // ⌘S saves and stays; closing is ⌥W's job.
   useRackKeys({ onSave: save })
 
-  const listId = `rl-cls-${noun}`
   return (
     <div className="rl-edit">
-      <RackActions key={name} saveLabel={merging ? tr("rk_merge") : 'save'}
+      <RackActions key={name} saveLabel={merging ? tr("rk_merge") : undefined}
         onSave={save} saveDisabled={nothing} onCancel={onCancel}
         onRevert={() => { setTo(name); setAbsorb([]) }}
         onDelete={onDelete} deleteWarn={deleteWarn} />
       <div className="rl-rec">
         <RackField label={noun}>
-          <input className="rl-in" style={{ width: 260 }} list={listId} value={to || ''}
-            onChange={(e) => setTo(e.target.value)} />
-          <datalist id={listId}>{exists.map((t) => <option key={t} value={t} />)}</datalist>
+          <Combo className="rl-in" style={{ width: 260 }} value={to || ''} options={exists} onChange={setTo} />
           {named !== name && exists.includes(named)
             && <span className="rl-hint">{tr("rk_exists_will_merge", noun)}</span>}
         </RackField>

@@ -25,7 +25,7 @@ async function edit(values, click) {
   await act(async () => root.render(<RackBulkEditor def={def} doc={doc} ids={values.slice(0, 2).map((_, i) => `${i}`)} onSave={(p) => { out = p.columns; return true }} />))
   const val = box.querySelector('.val').textContent
   await act(async () => click(box))
-  await act(async () => [...box.querySelectorAll('button')].find((b) => !b.disabled && /save|저장/i.test(b.textContent)).click())
+  await act(async () => [...box.querySelectorAll('button')].find((b) => !b.disabled && /^(save|저장)$/i.test(b.title)).click())
   await act(async () => root.unmount())
   return [val, out.map((r) => r.on)]
 }
@@ -34,4 +34,13 @@ it('adds to each, takes off each, and leaves the one not picked', async () => {
   expect(await edit([['a'], '', ['a']], () => put(''))).toEqual(['["a"]', ['', '', ['a']]])
   expect(await edit([['a'], '', ['a']], () => put([]))).toEqual(['["a"]', [[], ['b'], ['a']]])
   expect(await edit([['a'], ['b'], ''], () => put(['b']))).toEqual(['[]', ['', ['b'], '']])
+})
+
+it('opens every one of them, each in its own tab', async () => {
+  const doc = { columns: [0, 1, 2].map((i) => ({ id: `${i}`, name: `c${i}`, on: [] })) }, opened = []
+  const box = document.body.appendChild(document.createElement('div')), root = createRoot(box)
+  await act(async () => root.render(<RackBulkEditor def={def} doc={doc} ids={['0', '2']} ctx={{ openItem: (id) => opened.push(id) }} onSave={() => true} />))
+  await act(async () => [...box.querySelectorAll('button')].find((b) => /open all|모두 열기/i.test(b.textContent)).click())
+  await act(async () => root.unmount())
+  expect(opened).toEqual(['0', '2'])
 })

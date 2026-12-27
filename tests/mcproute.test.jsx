@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
+vi.mock('lilak-ui/icons.jsx', () => ({ default: () => null }))      // they bring the kit's own React copy
 import { McpRoute, routeLine } from '../racklist/mcproute.jsx'
 
 // The line a person hands an agent: which MCP connection reaches this project.

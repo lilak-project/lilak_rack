@@ -51,7 +51,9 @@ from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from lilak_portal_auth import signed_in
 
 import approve as ap
+import gcalheld
 
+from rackstore.lang import mount_lang
 from rackstore.store import Document, mount_spa
 
 DATA = Path(os.environ.get("INBOX_DATA_DIR", "./data"))
@@ -69,6 +71,7 @@ async def _who(request: Request) -> None:
 
 
 app = FastAPI(title="inbox", dependencies=[Depends(_who)])
+mount_lang(app)                    # gcalheld's words, in the page's language
 DOC.mount(app, project=PROJECT)
 
 
@@ -185,9 +188,16 @@ if os.environ.get("INBOX_TIMER", "1") != "0":
 
 
 @app.get("/api/badge")
-def badge(_: dict = Depends(signed_in)) -> dict:
-    """The number on this service's icon: the candidates still to be decided."""
-    return {"count": sum(1 for c in DOC.read().get("inbox") or [] if c.get("status", "waiting") == "waiting")}
+def badge(me: dict = Depends(signed_in)) -> dict:
+    """The number on this service's icon: the candidates still to be decided, and a manager's waiting Google syncs."""
+    return {"count": sum(1 for c in DOC.read().get("inbox") or [] if c.get("status", "waiting") == "waiting")
+            + len(gcalheld.waiting(ap.AUTH.get(), me))}
+
+
+@app.get("/api/gcal-held")
+def gcal_held(me: dict = Depends(signed_in)) -> list:
+    """The Google syncs waiting for a manager's yes, as cards opened (gcalheld.py), for this service's own page."""
+    return [{**gcalheld.card(h), "sections": gcalheld.sections(h)} for h in gcalheld.waiting(ap.AUTH.get(), me)]
 
 
 def _mail(cid: str) -> str:
@@ -214,12 +224,13 @@ def inbox_mail(cid: str, _: dict = Depends(signed_in)) -> dict:
 
 
 @app.get("/api/pending")
-def pending(_: dict = Depends(signed_in)) -> dict:
+def pending(me: dict = Depends(signed_in)) -> dict:
     """The candidates still to be decided, oldest decision first as the list keeps them, as cards."""
     inbox = DOC.read().get("inbox") or []
     open_ = [c for c in inbox if c.get("status", "waiting") in ("waiting", "held")]   # held ones too: still undecided
-    return {"count": sum(1 for c in open_ if c.get("status", "waiting") == "waiting"),
-            "held": sum(1 for c in open_ if c.get("status") == "held"), "items": [ap.card(c) for c in open_]}
+    syncs = [gcalheld.card(h) for h in gcalheld.waiting(ap.AUTH.get(), me)]
+    return {"count": sum(1 for c in open_ if c.get("status", "waiting") == "waiting") + len(syncs),
+            "held": sum(1 for c in open_ if c.get("status") == "held"), "items": [*syncs, *(ap.card(c) for c in open_)]}
 
 
 @app.get("/api/decided")
@@ -231,8 +242,13 @@ def decided(limit: int = 50, _: dict = Depends(signed_in)) -> dict:
 
 
 @app.get("/api/inbox/{cid}")
-def inbox_detail(cid: str, request: Request, _: dict = Depends(signed_in)) -> dict:
+def inbox_detail(cid: str, request: Request, me: dict = Depends(signed_in)) -> dict:
     """One candidate opened: its card, and what it makes (an update: before and after), the remark, the mail."""
+    if gcalheld.ID.fullmatch(cid):
+        h = gcalheld.find(cid, ap.AUTH.get(), me)
+        if not h:
+            raise HTTPException(404, "그 후보가 없습니다.")
+        return {**gcalheld.card(h), "sections": gcalheld.sections(h)}
     c = _one(cid)
     return {**ap.card(c), "sections": ap.detail(c, request.headers.get("authorization", ""), _mail(cid))}
 
@@ -241,7 +257,7 @@ DECISION = {"check": "checked", "discard": "discarded", "restore": "waiting"}
 # What a resubmit leaves as it was besides KEPT: what kind of candidate it is and the mail it came from.
 AS_SENT = {"target", "mode", "match", "from", "date", "subject", "threadId", "attachments"}
 # What a sender may not set on its own candidate, at proposing or resubmitting.
-KEPT = {"id", "status", "sender", "comments", "round", "createdAt", "updatedAt", "decidedAt", "made", "picked", "feedback"}
+KEPT = {"id", "status", "sender", "comments", "round", "createdAt", "updatedAt", "decidedAt", "made", "picked", "more", "feedback"}
 
 
 def _now() -> str:
@@ -370,8 +386,16 @@ _MAKING: set = set()      # candidates being made right now (one backend per pro
 @app.post("/api/inbox/{cid}/decide")
 def decide(cid: str, request: Request, body: dict = Body(...), me: dict = Depends(signed_in)) -> dict:
     """approve / update / trash (make it where it goes), check, discard or restore — what the card's
-    actions offered. `pick` (a tags candidate): the indices of the items to do, the rest left out."""
+    actions offered. `pick` (a tags candidate): the indices of the items to do, the rest left out; `more`:
+    {index: tags typed beside that item}, put on with those proposed and kept on the record (approve.tagged)."""
     act = str(body.get("action") or "")
+    if gcalheld.ID.fullmatch(cid):         # not a record of this inbox: a Google sync that waits in activities
+        if act != "approve":
+            raise HTTPException(409, "이 후보에 지금 할 수 없는 일입니다.")
+        try:
+            return gcalheld.apply(cid, ap.AUTH.get(), me)
+        except ap.Refused as e:
+            raise HTTPException(409 if getattr(e, "code", 0) == 409 else 502, str(e)) from None
     c = _one(cid)
     if act == "hold":
         if "hold" not in ap.actions(c):
@@ -387,6 +411,7 @@ def decide(cid: str, request: Request, body: dict = Body(...), me: dict = Depend
     making = act in ("approve", "update", "trash", "retitle", "done")
     pick = body.get("pick")
     pick = {int(i) for i in pick if isinstance(i, int) or str(i).isdigit()} if isinstance(pick, list) else None
+    more = ap.more_tags(c, body.get("more"), pick) if c.get("target") == "tags" else {}
     if making:
         # Made outside the document's lock (a service call may take seconds), so the candidate
         # is claimed first: a second yes while the first is still making it is refused, and one
@@ -402,8 +427,8 @@ def decide(cid: str, request: Request, body: dict = Body(...), me: dict = Depend
                     change = {"status": "checked", "decidedAt": now,
                               "made": ap.retitle(c, request.headers.get("authorization", ""), body.get("title"))}
                 else:
-                    change = {"status": "approved", "decidedAt": now, "made": ap.approve(c, request.headers.get("authorization", ""), pick),
-                              **({"picked": sorted(pick)} if pick is not None else {})}
+                    change = {"status": "approved", "decidedAt": now, "made": ap.approve(c, request.headers.get("authorization", ""), pick, more),
+                              **({"picked": sorted(pick)} if pick is not None else {}), **({"more": more} if more else {})}
             except ap.AlreadyDone:            # a todo_done ticked already: closed, nothing changed
                 change = {"status": "checked", "decidedAt": now}
             except ap.Refused as e:

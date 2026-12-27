@@ -1,7 +1,7 @@
 import './strings.js'
 import { useEffect, useState } from 'react'
 import { tr } from 'lilak-ui/i18n.jsx'
-import { authHeaders, linkProject, PORTAL_BASE, useProjects } from 'racklist'
+import { authHeaders, linkProject, PORTAL_BASE, useProjects, IconButton } from 'racklist'
 
 /**
  * The inbox's moving parts (def.jsx declares its fields): what approving
@@ -24,7 +24,7 @@ const show = (v) => (v && typeof v === 'object' ? String(v.id || '') : String(v 
 const ref = (v) => (show(v).trim() ? { id: show(v).trim() } : null)
 // an update may also touch the trip/talk side of an existing activity
 const UPDATABLE = [...ACTIVITY, 'tripKind', 'tripStart', 'tripEnd', 'role', 'title', 'host', 'talkDate', 'talkTime']
-const SVC = { activity: 'activities', note: 'note', job: 'jobboard', note_delete: 'note' }
+const SVC = { activity: 'activities', note: 'note', job: 'jobboard', note_delete: 'note', purchase: 'paperwork' }
 // A tags candidate's items with something to add (backend/approve.py tag_items).
 const tagItems = (r) => (r.items || []).filter((it) => it?.service && it?.id && (it.add || []).length)
 // As the backend keeps it (_order): what is still to be decided, then the newest mail.
@@ -34,7 +34,7 @@ const inboxOrder = (a, b) => decided(a) - decided(b) || (when(a) < when(b) ? 1 :
 const now = () => new Date().toISOString()
 const words = (v) => String(v || '').split(/\s+/).map((t) => t.replace(/^#/, '')).filter(Boolean)
 
-const call = (path, opts = {}) => fetch(path, { ...opts,
+export const call = (path, opts = {}) => fetch(path, { ...opts,
   headers: { ...authHeaders(), ...(opts.body ? { 'Content-Type': 'application/json' } : {}) } })
   .then(async (r) => {
     const j = await r.json().catch(() => ({}))
@@ -93,6 +93,10 @@ export function makes(r, projects) {
   return { title: String(r.title || '').trim(),
     text: `${all}\n\n${String(r.body || '').trim()}\n${from ? `\n출처: ${from}\n` : ''}` }
 }
+// What a purchase candidate fills, by name (backend/approve.py PURCHASE; it fills only what is empty then).
+const BUY = { goods: '품목', site: '구매 사이트', vendor: '구매 업체', price: '가격', currency: '통화', qty: '개수', shipping: '배송비', extra: '기타 비용', bought: '구매일', lead: '리드타임(일)',
+  received: '받음', receivedOn: '받은 날', inspected: '검수', inspectedOn: '검수일', memo: '메모' }
+const buyRows = (r) => Object.entries(BUY).filter(([k]) => r.fill?.[k] || r.fill?.[k] === 0).map(([k, name]) => `${name}: ${r.fill[k] === true ? '✓' : r.fill[k]}`)
 const isDelete = (r) => r.target === 'note_delete' || r.target === 'record_delete' || r.target === 'file_delete'
 // A sent mail did a todo (the mail task's todo_done): ticks one line of an existing note, makes nothing.
 const isTodoDone = (r) => r.mode === 'todo_done'
@@ -101,6 +105,7 @@ const missing = (r, out) => (isTodoDone(r) ? (r.match?.id && String(r.todo || ''
   : r.target === 'record_delete' ? (r.svc && r.key && r.recordId ? '' : tr('ib_need_record'))
   : r.target === 'file_delete' ? ((r.files || []).length ? '' : tr('ib_need_files'))
   : r.target === 'tags' ? (tagItems(r).length ? '' : tr('ib_need_tags'))
+  : r.target === 'purchase' ? (r.match?.id && buyRows(r).length ? '' : tr('ib_need_change'))
   : r.target === 'job'
   ? (!out.job.recipe || !out.job.project || !jobParams(r) ? tr('ib_need_job') : '')
   : r.mode === 'update'
@@ -109,9 +114,31 @@ const missing = (r, out) => (isTodoDone(r) ? (r.match?.id && String(r.todo || ''
   ? (!out.record.name || !/^\d{4}-\d{2}-\d{2}$/.test(out.record.start) ? tr('ib_need_activity') : '')
   : (!out.title ? tr('ib_need_note') : ''))
 
+/** A tags candidate: each item with the tags proposed, and beside them a box for more. What is typed goes with the
+ *  approval (decide's `more`, by the item's place in `items`), not onto the candidate. */
+function TagsField({ r, value, onChange }) {
+  const more = value || {}
+  // The place among the items the backend counts (approve.py tag_items): those with a service and an id.
+  const all = (r.items || []).filter((it) => it?.service && it?.id)
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%', minWidth: 0 }}>
+      {all.map((it, i) => (
+        <div key={i} style={{ display: 'flex', flexWrap: 'wrap', gap: '3px 8px', alignItems: 'center', overflowWrap: 'anywhere' }}>
+          <span>{it.title || it.id}</span>
+          <span className="rl-dim">{it.service}/{it.project || ''}</span>
+          {(it.add || []).map((a) => <span key={a} className="rl-tag">#{String(a).replace(/^#/, '')}</span>)}
+          <input className="rl-in" value={more[i] || ''} onChange={(e) => onChange({ ...more, [i]: e.target.value })}
+            placeholder={tr('ib_tag_more')} aria-label={`${tr('ib_tag_more')}: ${it.title || it.id}`} style={{ flex: '1 1 110px', maxWidth: 260, minWidth: 0 }} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** The editor's read-only field: exactly what approving will make. */
-export function MakesField({ rec: r }) {
+export function MakesField({ rec: r, value, onChange }) {
   const projects = useProjects()
+  if (r.target === 'purchase' && !missing(r, {})) return <div className="rl-mono" style={{ whiteSpace: 'pre-wrap' }}>{[tr('ib_buy_fill'), ...buyRows(r)].join('\n')}</div>
   if (r.mode === 'update' && r.match?.id) return <UpdateField r={r} />
   if (isTodoDone(r)) {
     const bad = missing(r, {})
@@ -121,14 +148,13 @@ export function MakesField({ rec: r }) {
   if (isDelete(r) || r.target === 'tags') {
     const bad = missing(r, {})
     if (bad) return <span className="rl-warn">{bad}</span>
+    if (r.target === 'tags') return <TagsField r={r} value={value} onChange={onChange} />
     return (
       <div className="rl-mono" style={{ whiteSpace: 'pre-wrap' }}>{r.target === 'note_delete'
         ? `${tr('ib_trash')}: ${r.title || r.noteId}\n${String(r.excerpt || '').trim() || '—'}`
         : r.target === 'record_delete'
         ? `${tr('ib_trash')}: ${r.svc}/${r.destProj || ''} · ${r.key}\n${JSON.stringify(r.snapshot || {}, null, 1)}`
-        : r.target === 'file_delete'
-        ? `${tr('ib_file_bin')}: ${r.destProj || ''} · ${r.noteId || 'files/'}\n${(r.files || []).map((f) => `${f.name}  (${f.bytes} B)`).join('\n')}`
-        : tagItems(r).map((it) => `${it.title || it.id}  (${it.service}/${it.project || ''})  ${it.add.map((a) => `#${String(a).replace(/^#/, '')}`).join(' ')}`).join('\n')}</div>
+        : `${tr('ib_file_bin')}: ${r.destProj || ''} · ${r.noteId || 'files/'}\n${(r.files || []).map((f) => `${f.name}  (${f.bytes} B)`).join('\n')}`}</div>
     )
   }
   const out = makes(r, projects)
@@ -217,12 +243,12 @@ const save = (ctx, r, change, said) => ctx.commit({
 /** A decision, made by the backend (approve / update make the record where the
  *  candidate goes, as the person deciding). An editor's unsaved edits are saved
  *  first, so what is approved is what is on screen. What changed comes back. */
-async function decide(r, ctx, action, said) {
+async function decide({ makes: more, ...r }, ctx, action, said) {       // makes: tags typed beside a tags candidate's items
   const had = (ctx.doc?.inbox || []).find((x) => x.id === r.id)
   const edited = had && Object.keys(r).some((k) => k !== 'mailView' && JSON.stringify(r[k]) !== JSON.stringify(had[k]))
   if (edited && !(await save(ctx, r, {}, null))) throw new Error(tr('ib_not_saved'))
   const c = await call(`${PORTAL_BASE}/api/inbox/${encodeURIComponent(r.id)}/decide`,
-    { method: 'POST', body: JSON.stringify({ action }) })
+    { method: 'POST', body: JSON.stringify({ action, ...(more && r.target === 'tags' ? { more } : {}) }) })
   await ctx.reload?.()
   ctx.say?.(said)
   return { status: c.status, made: c.made || null, decidedAt: c.status === 'waiting' ? '' : now() }
@@ -230,7 +256,7 @@ async function decide(r, ctx, action, said) {
 
 const openMade = async (r, ctx) => ctx.openRecord?.({
   ...(r.made || { svc: SVC[r.target], proj: projOf(r), id: r.match?.id }),
-  label: r.target === 'note' ? r.title : r.name })
+  label: r.target === 'note' || r.target === 'purchase' ? r.title : r.name })
 
 /** In the menu: every candidate still to be decided, each in an editor
  *  (the first in front, as the list has them), so they can be gone through
@@ -274,11 +300,11 @@ export function InboxActions({ r, ctx, after, row, close }) {
   const out = isTodoDone(r) ? {} : makes(r, [])          // the project's tags change what is made, never whether it can be
   const bad = missing(r, out)
   const open = (r.made?.id || r.match?.id)
-    ? <button type="button" className="rl-btn" onClick={(e) => { stop(e); openMade(r, ctx) }}>{tr('ib_open')}</button> : null
+    ? <IconButton icon="arrow-square-out" title={tr('ib_open')} onClick={(e) => { stop(e); openMade(r, ctx) }} /> : null
   if (r.status === 'approved' || r.status === 'checked') return open
   if (r.status === 'discarded') {
     return (
-      <button type="button" className="rl-btn" onClick={run(() => decide(r, ctx, 'restore', tr('ib_restored')))}>{tr('ib_restore')}</button>
+      <IconButton icon="arrow-counter-clockwise" title={tr('ib_restore')} onClick={run(() => decide(r, ctx, 'restore', tr('ib_restored')))} />
     )
   }
   return (
@@ -290,7 +316,7 @@ export function InboxActions({ r, ctx, after, row, close }) {
             onClick={run(() => decide(r, ctx, 'done', tr('ib_approved', r.title || '')), true)}>{tr('ib_done')}</button>
         : <button type="button" className="rl-btn rl-go" disabled={!!bad} title={bad || undefined}
             onClick={run(() => decide(r, ctx, isDelete(r) ? 'trash' : r.mode === 'update' ? 'update' : 'approve',
-              tr('ib_approved', (r.target === 'note' || isDelete(r) ? r.title : r.name) || '')), true)}>
+              tr('ib_approved', (r.target === 'note' || r.target === 'purchase' || isDelete(r) ? r.title : r.name) || '')), true)}>
             {tr(isDelete(r) ? 'ib_trash' : r.mode === 'update' ? 'ib_update' : 'ib_approve')}</button>}
       {r.mode !== 'checked' && <button type="button" className="rl-btn rl-danger" onClick={run(() => decide(r, ctx, 'discard', tr('ib_discarded')), true)}>{tr('ib_discard')}</button>}
       {r.match?.id && !row && open}

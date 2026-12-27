@@ -13,10 +13,13 @@ Google, and nothing here is changed, by this module.
   GET  /api/gcal/calendars   the account's calendars
   GET  /api/gcal/overlay     the overlay calendars' events, for the calendar tab
   GET  /api/gcal/preview     the activities and the two calendars, matched up
+  GET  /api/gcal/held        the sides whose plan waits for a person (the inbox shows these)
+  POST /api/gcal/apply       do a side's plan; with `sig` (from /held), only if it is still that plan
 
 Everything but the overlay is a manager's. The client secret and the tokens
-live in <data>/gcal/, outside the repo, readable by the owner only.
+live in PORTAL_PROJECT_LINKS/gcal/ (<data>/gcal/ without the portal), outside the repo, readable by the owner only.
 """
+import hashlib
 import json
 import os
 import re
@@ -61,6 +64,13 @@ def _save(p: Path, v) -> None:
     tmp.write_text(json.dumps(v, ensure_ascii=False, indent=1), encoding="utf-8")
     os.chmod(tmp, 0o600)
     os.replace(tmp, p)
+
+
+def plan_sig(p: dict) -> str:
+    """A plan's fingerprint: which records and events it touches and how — so a yes given to one plan
+    is not taken for another with the same numbers (five other events to delete)."""
+    lines = sorted([o["op"], o.get("key") or o.get("eid") or "", o.get("name") or ""] for o in p["ops"])
+    return hashlib.sha1(json.dumps(lines, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
 def _manager(me: dict = Depends(identity)) -> dict:
@@ -114,13 +124,35 @@ def likeness(a: str, b: str) -> float:
 # 기타 calendar, the rest to 행사.
 # A talk inside a larger event (`parent` — a conference's, a PAC's, forty of
 # them in three days) goes to neither: only the event itself is in Google.
+# Nor does what one is not going to (참여 형태 `absence`): marked so, its Google event is taken away.
 ETC = ("기타", "휴일")
-SIDES = {"etc": lambda r: r.get("kind") in ETC and not r.get("parent"),
-         "main": lambda r: r.get("kind") not in ETC and not r.get("parent")}
+_kept = lambda r: not r.get("parent") and r.get("role") != "absence"
+SIDES = {"etc": lambda r: r.get("kind") in ETC and _kept(r),
+         "main": lambda r: r.get("kind") not in ETC and _kept(r)}
+
+
+def _home(data: Path) -> Path:
+    """Where the Google connection is kept: beside the content, not in it (a content folder may be moved
+    or another opened; the token stays on this server). The portal says where; one kept in the data by
+    an older version is moved there once, but never out of a folder a person chose to open."""
+    links, old = os.environ.get("PORTAL_PROJECT_LINKS"), Path(data) / "gcal"
+    if not links:
+        return old
+    new = Path(links) / "gcal"
+    if old.is_dir() and not new.exists() and not os.environ.get("PORTAL_CONTENT_ROOT"):
+        new.parent.mkdir(parents=True, exist_ok=True)
+        old.rename(new)
+    return new
+
+
+def timed(data: Path) -> bool:
+    """Does this project sync by itself (every so often, or on an edit)? Then it is not to be stopped."""
+    c = _load(_home(data) / "config.json", {})
+    return bool(int(c.get("auto") or 0) or c.get("onEdit"))
 
 
 def mount_gcal(app: FastAPI, doc, data: Path, items: str = "activities") -> None:
-    root = data / "gcal"
+    root = _home(data)
     cfg_p, tok_p = root / "config.json", root / "token.json"
     states: dict = {}                              # state → when issued (the callback's CSRF check)
     cache: dict = {}                               # overlay events, briefly
@@ -276,7 +308,7 @@ def mount_gcal(app: FastAPI, doc, data: Path, items: str = "activities") -> None
             if c.get("rule"):
                 x["rule"] = c["rule"]
             ops.append(x)
-        return {"side": p["side"], "counts": p["counts"], "ops": ops}
+        return {"side": p["side"], "counts": p["counts"], "sig": plan_sig(p), "ops": ops}
 
     @app.post("/api/gcal/plan")
     def plan(body: dict = Body(...), _: dict = Depends(_manager)) -> dict:
@@ -291,6 +323,11 @@ def mount_gcal(app: FastAPI, doc, data: Path, items: str = "activities") -> None
         with busy:
             s = syncer(str(body.get("side") or ""))
             p = s.plan()
+            # Approved somewhere else (the inbox card) from what the plan was then: not a different one.
+            # `sig` is the check; `counts` alone (the numbers) is the weaker one, kept for a caller that sends only it.
+            if (body.get("sig") and body["sig"] != plan_sig(p)) or \
+                    (isinstance(body.get("counts"), dict) and body["counts"] != p["counts"]):
+                raise HTTPException(409, "계획이 그 사이에 바뀌었습니다 — 다시 보고 적용하세요.")
             out = s.apply(p, kind_new="기타" if s.side == "etc" else "행사",
                           who=f'gcal:{me.get("username") or me.get("email") or ""}')
             _note(s.side, held=None, error=None)
@@ -312,6 +349,18 @@ def mount_gcal(app: FastAPI, doc, data: Path, items: str = "activities") -> None
             return f"새로 오가는 것이 {new}건 — 직접 확인하고 적용하세요"
         return ""
 
+    @app.get("/api/gcal/held")
+    def held(_: dict = Depends(_manager)) -> list:
+        """The sides waiting for a person: [{side, why, counts, sig, ops: [{op, name, when}], since}].
+        Read from what the timer left, no call to Google; POST apply {side, sig} does that plan, or
+        answers 409 when the plan is no longer that one."""
+        out = []
+        for side in SIDES:
+            h = _load(root / f"state-{side}.json", {}).get("held")
+            if h:
+                out.append({"side": side, **h})
+        return out
+
     UP = ("create_google", "update_google", "delete_google", "relink", "unlink")
 
     def auto_once(side: str, upload: bool = False) -> None:
@@ -321,7 +370,7 @@ def mount_gcal(app: FastAPI, doc, data: Path, items: str = "activities") -> None
         try:
             with busy:
                 s = syncer(side)
-                p = s.plan()
+                p = whole = s.plan()
                 if upload:
                     ops = [o for o in p["ops"] if o["op"] in UP]
                     counts = {}
@@ -330,7 +379,12 @@ def mount_gcal(app: FastAPI, doc, data: Path, items: str = "activities") -> None
                     p = {**p, "ops": ops, "counts": counts}
                 why = risky(p["counts"])
                 if why:
-                    note["held"] = {"why": why, "counts": p["counts"]}
+                    # What waits is said as the WHOLE plan, also when only the upload was too much: a yes
+                    # (apply) does the whole plan, so that is what a person is shown and what `sig` is of.
+                    was = _load(root / f"state-{side}.json", {}).get("held") or {}
+                    note["held"] = {"why": risky(whole["counts"]) or why, "counts": whole["counts"], "sig": plan_sig(whole),
+                                    "ops": [{k: o[k] for k in ("op", "name", "when") if o.get(k)} for o in brief(whole)["ops"]],
+                                    "since": was.get("since") or datetime.now(KST).isoformat(timespec="seconds")}
                 elif p["ops"]:
                     s.apply(p, kind_new="기타" if side == "etc" else "행사", who="gcal:auto")
         except Exception as e:      # an expired token, Google down: say so, try again next round

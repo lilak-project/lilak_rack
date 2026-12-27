@@ -56,4 +56,4 @@ def my_role(me: dict = Depends(signed_in)) -> dict:
 
 
 # Must stay last: the catch-all would shadow /api/*.
-mount_spa(app, DIST, name="conference")
+mount_spa(app, DIST, name="conference", idle=True)

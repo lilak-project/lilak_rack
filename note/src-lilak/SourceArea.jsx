@@ -376,7 +376,7 @@ export default function RawArea({ value, onChange, live = false, tex = false, re
     // this line, so the gutter is there to measure.
     told.gutter = v.dom.querySelector('.cm-gutters')?.offsetWidth || 0
     if (told.gutter) { sized.current?.(told.gutter); host.current?.style.setProperty('--nt-gutw', `${told.gutter}px`) }
-    // The pane's ⌘F (racklist panefind.jsx) finds in the whole document — the
+    // The pane's ⌥F (racklist panefind.jsx) finds in the whole document — the
     // DOM holds only the lines on screen. Offsets in the text, so a wrapped
     // line is still the file's line.
     let found = []

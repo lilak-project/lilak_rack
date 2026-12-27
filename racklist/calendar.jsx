@@ -1,4 +1,4 @@
-import Select from 'lilak-ui/components/Select.jsx'
+import Select, { Combo } from 'lilak-ui/components/Select.jsx'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import './strings.js'
 import { tr, currentLang } from 'lilak-ui/i18n.jsx'
@@ -10,7 +10,11 @@ import { load, save, projectKey } from './portal.js'
 import { occurrences, DAYS, dow } from './rrule.js'
 import { zoneChoices, countryOf } from './zone.js'
 import { ZoneMap } from './zonemap.jsx'
+import { meClass } from './me.jsx'
+import KitIcon from 'lilak-ui/icons.jsx'
+import { IC } from './iconsize.js'
 import { RackTimeline, levelOf, missOf } from './timeline.jsx'
+import { Ico } from './iconbutton.jsx'
 
 // No zone name has a colon: the dropdown's line that opens the map.
 const EDIT_ZONES = 'edit:zones'
@@ -186,6 +190,7 @@ export const arrange = (placed, total, count, fits, fills, measured = true) => {
 }
 /** 'YYYY-MM' as the month's short name: Sep, 9월. */
 const monthName = (ym) => tr('rk_month_short', Number(ym.slice(5, 7)))
+const copyHeld = (e) => e.altKey || e.metaKey || e.ctrlKey      // held with a drag: a copy is carried
 const shiftMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}` }
 const GRAY = '#8a94a6'
 // Further than this many weeks, going to a day is a jump, not a scroll through them all.
@@ -813,6 +818,7 @@ export function RackCalendar({ def, doc, loading, items, query, ctx, picked, edi
 
   // ── dragging: an end of a bar, days being lit, or a copy ───────────────
   const drag = useRef(null)
+  const ended = useRef(false)      // a bar's end was let go just now: the click that follows is not one on the bar
   // The copy being carried: a label by the pointer, moved by hand rather than
   // by a redraw of every week.
   const ghost = useRef(null)
@@ -869,6 +875,7 @@ export function RackCalendar({ def, doc, loading, items, query, ctx, picked, edi
         if (d.to && d.to !== d.from) extMove(d.ext, addDays(d.start, diff(d.from, d.to)))
         return
       }
+      ended.current = true; setTimeout(() => { ended.current = false })
       const now = d.now
       if (now && (now.start !== d.start || now.end !== d.end)) {
         Promise.resolve(onResize(d.rec, { [cal.start]: now.start, [cal.end]: now.end === now.start && !d.hadEnd ? '' : now.end }))
@@ -910,6 +917,12 @@ export function RackCalendar({ def, doc, loading, items, query, ctx, picked, edi
     put(day)
     Promise.resolve(x.move(day)).then((ok) => { if (ok === false) put(x.start) }).catch(() => put(x.start))
   }
+  // Open a record's editor from its bar. One occurrence of many: which of them the change is for.
+  const openBar = (ev, e) => {
+    hoverOff()
+    if (ev.occ && onOccurrence) setAsk({ x: e.clientX, y: e.clientY, ev })
+    else onOpen(ev.base || ev.id)
+  }
   const barProps = (ev) => (ev.ext ? {
     // Another calendar's: its name and where, on hover; nothing to pick or open
     // — unless its feed says what its box and the right button do.
@@ -917,7 +930,7 @@ export function RackCalendar({ def, doc, loading, items, query, ctx, picked, edi
     onMouseDown: (e) => {
       if (e.button === 1) return                  // the wheel pressed: the body's, back to today
       e.stopPropagation()
-      if (e.button !== 0 || !(e.metaKey || e.ctrlKey) || !ev.ext.move || ev.ext.done) return
+      if (e.button !== 0 || !copyHeld(e) || !ev.ext.move || ev.ext.done) return
       e.preventDefault()
       const from = dayAt(e)
       drag.current = { kind: 'ext', ext: ev.ext, start: ev.s, from, to: from }
@@ -930,23 +943,21 @@ export function RackCalendar({ def, doc, loading, items, query, ctx, picked, edi
     onMouseDown: (e) => {
       if (e.button === 1) return                  // the wheel pressed: the body's, back to today
       e.stopPropagation()
-      // ⌘ (Ctrl) and drag: carry a copy to another day; its dates move by as many days.
-      if (e.button !== 0 || !(e.metaKey || e.ctrlKey) || !onCopy || ev.occ) return
+      // ⌥ (Alt), or ⌘ (Ctrl), and drag: carry a copy to another day; its dates move by as many days.
+      if (e.button !== 0 || !copyHeld(e) || !onCopy || ev.occ) return
       e.preventDefault(); hoverOff()
       const from = dayAt(e)
       drag.current = { kind: 'copy', id: ev.id, rec: ev.r, start: ev.s, from, to: from }
       document.body.classList.add('rl-copying')
       carry(e, drag.current)
     },
-    onClick: (e) => { if (!e.metaKey && !e.ctrlKey) onPick(ev.base || ev.id) },
+    // A click picks it; a double click opens it, as the right button does (its two clicks pick and unpick).
+    onClick: (e) => { if (!ended.current && !copyHeld(e)) onPick(ev.base || ev.id) },
+    onDoubleClick: (e) => { e.stopPropagation(); if (!copyHeld(e)) openBar(ev, e) },
     // Ctrl-click is the Mac's right click: while copying it is not one.
     onContextMenu: (e) => {
       e.preventDefault(); e.stopPropagation()
-      if (drag.current?.kind === 'copy') return
-      hoverOff()
-      // One occurrence of many: which of them the change is for.
-      if (ev.occ && onOccurrence) setAsk({ x: e.clientX, y: e.clientY, ev })
-      else onOpen(ev.base || ev.id)
+      if (drag.current?.kind !== 'copy') openBar(ev, e)
     },
     onMouseEnter: (e) => hoverOn(ev.r, e), onMouseMove: hoverMove, onMouseLeave: hoverOff,
   })
@@ -1010,38 +1021,33 @@ export function RackCalendar({ def, doc, loading, items, query, ctx, picked, edi
               <button key={k} type="button" className="rl-cal-key on" title={tr("rk_cal_tag_off")}
                 onClick={() => setTagSel((s) => { const n = new Set(s); n.delete(k); return n })}>
                 {k.startsWith('+') ? <span className="rl-proj">{projOf(k)?.name || k.slice(1)}</span>
-                  : k.startsWith('@') ? <span className="rl-auth">{whoIs(k)?.kor || whoIs(k)?.eng || k.slice(1)}</span>
+                  : k.startsWith('@') ? <span className={`rl-auth${whoIs(k)?.shared ? ' rl-shared' : ''}${meClass(whoIs(k))}`}>{whoIs(k)?.kor || whoIs(k)?.eng || k.slice(1)}</span>
                     : isFlowTag(k) ? <FlowChip t={allTags.find((x) => x.k === k)?.t || k} />
-                      : <span className="rl-cal-key-t">#{allTags.find((x) => x.k === k)?.t || k}</span>}<b>×</b>
+                      : <span className="rl-cal-key-t">#{allTags.find((x) => x.k === k)?.t || k}</span>}<KitIcon name="x" size={IC} />
               </button>
             ))}
-            <input className="rl-cal-tag-in" list={`rl-cal-tags-${def.key}`} value={tagIn} placeholder={tr("rk_cal_tag_add")}
-              onChange={(e) => { if (!addTag(e.target.value)) setTagIn(e.target.value) }}
-              onKeyDown={(e) => { if (e.key === 'Enter') addTag(tagIn) }} />
-            <datalist id={`rl-cal-tags-${def.key}`}>
-              {projects.filter((p) => !tagSel.has(`+${tagKey(p.name)}`)).map((p) => (
-                <option key={`+${p.id}`} value={`+${p.name}`}>{(p.tags || []).map((t) => `#${t}`).join(p.match === 'and' ? ' & ' : ' ')}</option>))}
-              {allTags.filter((x) => !tagSel.has(x.k)).map((x) => <option key={x.k} value={`#${x.t}`}>{`${x.n}`}</option>)}
-              {/* A person by either name, shown with the other one and their
-                  address — the same three things `@` offers in a note. */}
-              {allPeople.filter(({ x }) => !x.keys.some((k) => tagSel.has(`@${k}`)))
-                .map(({ x, n }) => (
-                  <option key={`@${x.id}`} value={`@${x.kor || x.eng}`}>
-                    {/* the value is their Korean name when they have one, so
-                        the other name to show is the English one */}
-                    {[x.kor ? x.eng : '', x.email, `${n}`].filter(Boolean).join(' · ')}
-                  </option>))}
-            </datalist>
+            {/* A person by either name, shown with the other one and their
+                address — the same three things `@` offers in a note. */}
+            <Combo className="rl-cal-tag-in" value={tagIn} placeholder={tr("rk_cal_tag_add")}
+              onChange={(v) => { if (!addTag(v)) setTagIn(v) }} onEnter={() => addTag(tagIn)}
+              options={[
+                ...projects.filter((p) => !tagSel.has(`+${tagKey(p.name)}`)).map((p) => (
+                  { value: `+${p.name}`, hint: (p.tags || []).map((t) => `#${t}`).join(p.match === 'and' ? ' & ' : ' ') })),
+                ...allTags.filter((x) => !tagSel.has(x.k)).map((x) => ({ value: `#${x.t}`, hint: `${x.n}` })),
+                // the value is their Korean name when they have one, so the other name to show is the English one
+                ...allPeople.filter(({ x }) => !x.keys.some((k) => tagSel.has(`@${k}`))).map(({ x, n }) => (
+                  { value: `@${x.kor || x.eng}`, hint: [x.kor ? x.eng : '', x.email, `${n}`].filter(Boolean).join(' · ') })),
+              ]} />
           </div>
         )}
         <span className="rl-sp" />
         {query && (
           <span className="rl-cal-found">
             <span className="rl-hint">{tr("rk_found_events", events.length)}</span>
-            <button type="button" className="rl-btn" disabled={!prevFound} title={tr("rk_prev_found_month")}
-              onClick={() => toFound(prevFound)}>‹</button>
-            <button type="button" className="rl-btn" disabled={!nextFound} title={tr("rk_next_found_month")}
-              onClick={() => toFound(nextFound)}>›</button>
+            <button type="button" className="rl-btn rl-key" disabled={!prevFound} title={tr("rk_prev_found_month")}
+              onClick={() => toFound(prevFound)}><Ico name="caret-left" /></button>
+            <button type="button" className="rl-btn rl-key" disabled={!nextFound} title={tr("rk_next_found_month")}
+              onClick={() => toFound(nextFound)}><Ico name="caret-right" /></button>
           </span>
         )}
         {tl ? (
@@ -1056,18 +1062,18 @@ export function RackCalendar({ def, doc, loading, items, query, ctx, picked, edi
           </span>
         ) : (
           <span className="rl-cal-nav">
-            <button type="button" className="rl-btn" title={tr("rk_prev_month")} onClick={() => goTo(shiftMonth(month, -1))}>‹ {monthName(shiftMonth(month, -1))}</button>
-            <button type="button" className="rl-btn" title={tr("rk_next_month")} onClick={() => goTo(shiftMonth(month, 1))}>{monthName(shiftMonth(month, 1))} ›</button>
+            <button type="button" className="rl-btn" data-rk="prev" title={tr("rk_prev_month")} onClick={() => goTo(shiftMonth(month, -1))}>‹ {monthName(shiftMonth(month, -1))}</button>
+            <button type="button" className="rl-btn" data-rk="next" title={tr("rk_next_month")} onClick={() => goTo(shiftMonth(month, 1))}>{monthName(shiftMonth(month, 1))} ›</button>
           </span>
         )}
         {tl ? (
           // The timeline alone: a day back and a day on, either side of Today.
           <span className="rl-cal-today rl-cal-step">
-            <button type="button" className="rl-btn" title={tr("rk_tl_prev_day")} onClick={() => stepDay(-1)}>‹</button>
-            <button type="button" className="rl-btn" onClick={toToday}>{tr("rk_today")}</button>
-            <button type="button" className="rl-btn" title={tr("rk_tl_next_day")} onClick={() => stepDay(1)}>›</button>
+            <button type="button" className="rl-btn rl-key" data-rk="prev" title={tr("rk_tl_prev_day")} onClick={() => stepDay(-1)}><Ico name="caret-left" /></button>
+            <button type="button" className="rl-btn" data-rk="today" onClick={toToday}>{tr("rk_today")}</button>
+            <button type="button" className="rl-btn rl-key" data-rk="next" title={tr("rk_tl_next_day")} onClick={() => stepDay(1)}><Ico name="caret-right" /></button>
           </span>
-        ) : <button type="button" className="rl-btn rl-cal-today" onClick={toToday}>{tr("rk_today")}</button>}
+        ) : <button type="button" className="rl-btn rl-cal-today" data-rk="today" onClick={toToday}>{tr("rk_today")}</button>}
         <Select className="rl-btn rl-pick rl-cal-mode" value={mode} onChange={(e) => switchMode(e.target.value)}>
           <option value="month">{tr("rk_cal_mode_month")}</option>
           <option value="timeline">{tr("rk_cal_mode_timeline")}</option>
@@ -1292,7 +1298,7 @@ function PeekHost({ ref, def, doc, ctx }) {
 /** What the editor shows of a record, small, by the pointer. */
 function Peek({ def, doc, ctx, r, x, y }) {
   const rows = def.item.fields
-    .filter((f) => f.edit !== false && f.store !== false && f.type !== 'image' && (!f.get || typeOf(f).Show))
+    .filter((f) => f.edit !== false && f.store !== false && f.type !== 'image' && (!f.get || typeOf(f).Show || f.type === 'backlinks'))
     .filter((f) => !f.when || f.when(r, { draft: false, doc }))
     .map((f) => {
       const c = ctxFor(def, doc, f, { ...ctx, rec: r })

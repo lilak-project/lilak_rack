@@ -90,4 +90,4 @@ def show_image(name: str, me: dict = Depends(signed_in)):
     return FileResponse(real, headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
 
 # Must stay last: the catch-all would shadow /api/*.
-mount_spa(app, DIST, name="reference_manager")
+mount_spa(app, DIST, name="reference_manager", idle=True)

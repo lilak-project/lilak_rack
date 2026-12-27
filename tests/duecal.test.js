@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('lilak-ui/icons.jsx', () => ({ default: () => null }))
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { dueKeys } from '../note/src-lilak/liveedit.js'

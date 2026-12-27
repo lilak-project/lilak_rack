@@ -13,10 +13,11 @@ import './strings.js'
 import {
   firstAuthor, jShort, refLabel, mainTag, tagsOf, abbrevName, bibOrder, handleFor,
   TOKENS, PRESETS, KINDS, kindOf, usedBy, place, partsOf,
+  authorRows, autRec, spellings,
 } from './paper.js'
 import { citedBy, papersOf, authorStats, NameWith } from './widgets.jsx'
 import { tr } from 'lilak-ui/i18n.jsx'
-import { tagKey } from 'racklist'
+import { tagKey, named } from 'racklist'
 
 /** A field the record shows: one its type uses, one already holding
  *  something (a type changed under a filled field keeps it in sight), or any
@@ -84,7 +85,7 @@ export default {
     fields: [
       { k: 'paste', label: tr("rm_paste"), type: 'paste', store: false, search: false,
         when: (r, { draft }) => draft },
-      { k: 'type', label: tr("rm_type"), type: 'select', options: TYPE_OPTIONS, default: 'paper', required: true, bulk: true,
+      { k: 'type', label: tr("rm_type"), type: 'select', bar: true, options: TYPE_OPTIONS, default: 'paper', required: true, bulk: true,
         col: { w: 64, min: 40, drop: 1180, label: 'type' }, tone: 'dim',
         // Its bundle's colour beside it, so a page or a mail stands out among papers.
         cell: (r) => <><i style={{ display: 'inline-block', width: 7, height: 7, marginRight: 4, background: kindOf(r.type).color }} />{r.type || 'paper'}</> },
@@ -103,6 +104,7 @@ export default {
       { k: 'authors', label: tr("rm_authors"), type: 'authors', of: 'authors', when: shows('authors') },
       // Worked out from the parts, so they cannot drift from what is stored.
       { k: 'a1', label: 'first author', get: (r, ctx) => firstAuthor(ctx.doc, r),
+        person: (r, ctx) => { const a = authorRows(r)[0], rec = autRec(ctx.doc, a); return rec ? spellings(rec) : a?.name },
         col: { w: 134, min: 70 }, tone: 'dim', search: false },
       { k: 'jl', label: 'journal', get: (r, ctx) => jShort(ctx.doc, r), col: { w: 86, min: 40 }, tone: 'dim' },
       // A mail, and a file someone sent: who, to whom, when, and the header's
@@ -190,7 +192,7 @@ export default {
       fields: [
         { k: 'name', label: tr("rm_short_name"), type: 'text', required: true, placeholder: 'W. G. Lynch', width: 240,
           hint: tr("rm_short_name_hint"),
-          col: { w: 200, min: 80, label: 'name' }, cell: (a) => a.fullName || a.name },
+          col: { w: 200, min: 80, label: 'name' }, cell: (a) => named(a.fullName || a.name, spellings(a)) },
         { k: 'fullName', label: tr("rm_full_name"), type: 'text',
           edit: (p) => <NameWith {...p} placeholder="William G Lynch"
             buttons={[[tr("rm_to_short_name"), tr("rm_short_from_full"), (r) => ({ name: abbrevName(r.fullName) })]]} /> },

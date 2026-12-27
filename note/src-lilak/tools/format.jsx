@@ -1,6 +1,6 @@
 import '../strings.js'
 import { useState } from 'react'
-import { RackField } from 'racklist'
+import { RackField, IconButton, BoxActs, BoxGap, BoxSec } from 'racklist'
 import { press } from 'racklist'
 import { RATIOS } from '../slides.jsx'
 import { tr } from 'lilak-ui/i18n.jsx'
@@ -46,85 +46,75 @@ export const table = (x, y) => {
 }
 
 function Body({ edit, slide, numbered }) {
-  const [x, setX] = useState(3)
-  const [y, setY] = useState(2)
   // Pressed twice, the mark comes off: the line is read before it is written.
   const line = (mark) => edit.lines((text) => leading(text, mark))
-  return (
-    <div className="rl-rec nt-fmt">
-      {slide ? (
-        <RackField label={tr("nt_fmt_ratio")}>
-          {RATIOS.map(([k, label], i) => {
-            const on = (slide.ratio || RATIOS[0][0]) === k
-            return <button key={k} type="button" className={`rl-btn${on ? ' on' : ''}`} aria-pressed={on}
-              {...press(() => slide.setRatio(k))}>{label}</button>
-          })}
+  const mark = (icon, title, m) => <IconButton icon={icon} title={`${title} — ${tr("nt_fmt_again")}`} {...press(() => line(m))} />
+  return (<>
+    {/* Round what is selected (the keys are in the editor; the titles say them), then a heading. */}
+    <BoxActs>
+      <IconButton icon="text-b" title={tr("nt_fmt_bold_hint")} {...press(() => edit.wrap('**'))} />
+      <IconButton icon="text-italic" title={tr("nt_fmt_italic_hint")} {...press(() => edit.wrap('*'))} />
+      <IconButton icon="text-strikethrough" title={tr("nt_fmt_strike")} {...press(() => edit.wrap('~~'))} />
+      <IconButton icon="code" title={tr("nt_fmt_code")} {...press(() => edit.wrap('`'))} />
+      <IconButton icon="link" title={tr("nt_fmt_link")} {...press(() => edit.wrap('[', '](url)'))} />
+      <BoxGap />
+      {['one', 'two', 'three'].map((w, i) => (
+        <IconButton key={w} icon={`text-h-${w}`} title={tr("nt_fmt_head_hint", i + 1)} {...press(() => line(`${'#'.repeat(i + 1)} `))} />
+      ))}
+    </BoxActs>
+    {/* Over the lines the selection touches, on and off; taking the space off is not a mark. */}
+    <BoxActs>
+      {mark('list-bullets', tr("nt_fmt_list"), '- ')}
+      {mark('list-numbers', tr("nt_fmt_num"), '1. ')}
+      {mark('list-checks', tr("nt_fmt_todo"), '- [ ] ')}
+      {mark('quotes', tr("nt_fmt_quote"), '> ')}
+      <BoxGap />
+      <IconButton icon="text-outdent" title={`${tr("nt_fmt_dedent")} — ${tr("nt_fmt_dedent_hint")}`} {...press(() => edit.lines(unindent))} />
+    </BoxActs>
+
+    <BoxSec id="note-look" label={tr("nt_sec_doc")}>
+      <div className="rl-rec">
+        <RackField label={tr("nt_fmt_headnum")}>
+          <label className="nt-check" title={tr("nt_fmt_head_num_hint")}>
+            <input type="checkbox" checked={!!numbered.on} onChange={() => numbered.set(!numbered.on)} />1, 1.1, 1.1.1</label>
         </RackField>
-      ) : null}
-      {/* Round what is selected. The keys are in the editor; these say so. */}
-      <RackField label={tr("nt_fmt_text")}>
-        <button type="button" className="rl-btn" title={tr("nt_fmt_bold_hint")}
-          {...press(() => edit.wrap('**'))}><b>{tr("nt_fmt_bold")}</b></button>
-        <button type="button" className="rl-btn" title={tr("nt_fmt_italic_hint")}
-          {...press(() => edit.wrap('*'))}><i>{tr("nt_fmt_italic")}</i></button>
-        {/* Each button wears what it does: the fastest way to say what `~~`
-            and a backtick come out as is to come out as it. */}
-        <button type="button" className="rl-btn" {...press(() => edit.wrap('~~'))}><s>{tr("nt_fmt_strike")}</s></button>
-        <button type="button" className="rl-btn" {...press(() => edit.wrap('`'))}><code className="nt-code">{tr("nt_fmt_code")}</code></button>
-      </RackField>
+        {slide ? (
+          <RackField label={tr("nt_fmt_ratio")}>
+            <span className="rl-seg">
+              {RATIOS.map(([k, label]) => {
+                const on = (slide.ratio || RATIOS[0][0]) === k
+                return <button key={k} type="button" className={`rl-btn${on ? ' on' : ''}`} aria-pressed={on}
+                  {...press(() => slide.setRatio(k))}>{label}</button>
+              })}
+            </span>
+          </RackField>
+        ) : null}
+      </div>
+    </BoxSec>
+    <TableSec make={(x, y) => edit.put(table(x, y))} />
+  </>)
+}
 
-      <RackField label={tr("nt_fmt_link_label")}>
-        <button type="button" className="rl-btn" title={tr("nt_fmt_link")}
-          {...press(() => edit.wrap('[', '](url)'))}>{tr("nt_fmt_link_do")}</button>
-        <span className="rl-hint">{tr("nt_fmt_link_hint")}</span>
-      </RackField>
-
-      {/* Over the lines the selection touches, on and off. */}
-      <RackField label={tr("nt_fmt_lines")}>
-        <button type="button" className="rl-btn" {...press(() => line('- '))}>
-          <span className="nt-fmt-as">•</span>{tr("nt_fmt_list")}</button>
-        <button type="button" className="rl-btn" {...press(() => line('1. '))}>
-          <span className="nt-fmt-as">1.</span>{tr("nt_fmt_num")}</button>
-        <button type="button" className="rl-btn" {...press(() => line('- [ ] '))}>
-          <span className="nt-fmt-as">☐</span>{tr("nt_fmt_todo")}</button>
-        <button type="button" className="rl-btn" {...press(() => line('> '))}>
-          <span className="nt-fmt-q">{tr("nt_fmt_quote")}</span></button>
-        <span className="rl-hint">{tr("nt_fmt_again")}</span>
-      </RackField>
-
-      {/* Not a mark, so not in the row above: nothing toggles back on. */}
-      <RackField label={tr("nt_fmt_space")}>
-        <button type="button" className="rl-btn" title={tr("nt_fmt_dedent_hint")}
-          {...press(() => edit.lines(unindent))}>{tr("nt_fmt_dedent")}</button>
-      </RackField>
-
-      <RackField label={tr("nt_fmt_head")}>
-        {[1, 2, 3].map((n) => (
-          <button key={n} type="button" className="rl-btn" title={tr("nt_fmt_head_hint", n)}
-            {...press(() => line(`${'#'.repeat(n)} `))}>{'#'.repeat(n)}</button>
-        ))}
-        <button type="button" className={`rl-btn${numbered.on ? ' on' : ''}`} aria-pressed={numbered.on}
-          title={tr("nt_fmt_head_num_hint")} {...press(() => numbered.set(!numbered.on))}>{tr("nt_fmt_head_num")}</button>
-      </RackField>
-
-      {/* Say how many across and how many down, then make it. A form, so
-          Enter makes it too. */}
-      <RackField label={tr("nt_fmt_table")}>
-        <form className="nt-tbl" onSubmit={(e) => { e.preventDefault(); edit.put(table(x, y)) }}>
-          <label className="rl-hint">x
-            <input className="rl-in nt-num" type="number" min="1" max="12" value={x}
-              onChange={(e) => setX(Math.max(1, Math.min(12, Number(e.target.value) || 1)))} />
-          </label>
-          <label className="rl-hint">y
-            <input className="rl-in nt-num" type="number" min="1" max="40" value={y}
-              onChange={(e) => setY(Math.max(1, Math.min(40, Number(e.target.value) || 1)))} />
-          </label>
-          <button type="submit" className="rl-btn" title={tr("nt_fmt_table_hint", x, y)}>{tr("nt_fmt_make")}</button>
-        </form>
-        <span className="rl-hint">{tr("nt_fmt_table_how")}</span>
-      </RackField>
-
-    </div>
+/** Say how many across and how many down, then make it. A form, so Enter
+ *  makes it too. LaTeX's tab has the same one. */
+export function TableSec({ make }) {
+  const [x, setX] = useState(3)
+  const [y, setY] = useState(2)
+  const num = (v, set, max, label) => (
+    <input className="rl-in nt-num" type="number" min="1" max={max} value={v} aria-label={label} title={label}
+      onChange={(e) => set(Math.max(1, Math.min(max, Number(e.target.value) || 1)))} />
+  )
+  return (
+    <BoxSec id="note-table" label={tr("nt_fmt_table")}>
+      <div className="rl-rec">
+        <RackField label={tr("nt_fmt_cells")}>
+          <form className="nt-tbl" onSubmit={(e) => { e.preventDefault(); make(x, y) }}>
+            {num(x, setX, 12, tr("nt_fmt_cols"))}×{num(y, setY, 40, tr("nt_fmt_rows"))}
+            <button type="submit" className="rl-btn" title={tr("nt_fmt_table_hint", x, y)}>{tr("nt_file_put_do")}</button>
+          </form>
+        </RackField>
+      </div>
+    </BoxSec>
   )
 }
 

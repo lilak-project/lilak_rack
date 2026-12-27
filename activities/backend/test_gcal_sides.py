@@ -14,4 +14,7 @@ assert SIDES["main"]({**etc, "kind": "행사"}) and not SIDES["etc"]({**etc, "ki
 # The talk: neither side, whatever its kind — so no sync plans to send it.
 assert not SIDES["main"](talk) and not SIDES["etc"](talk)
 assert not SIDES["etc"]({**etc, "parent": {"id": "a"}})
+# Not going (absence): neither side, so a sync takes its Google event away; any other part stays.
+assert not SIDES["main"]({**event, "role": "absence"}) and not SIDES["etc"]({**etc, "role": "absence"})
+assert SIDES["main"]({**event, "role": "attend"})
 print("ok")

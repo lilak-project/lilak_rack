@@ -1,9 +1,10 @@
 import Select from 'lilak-ui/components/Select.jsx'
 import './strings.js'
 import { useCallback, useEffect, useState } from 'react'
-import { PORTAL_BASE, authHeaders } from 'racklist'
+import { PORTAL_BASE, authHeaders, RackField, RackSwitch, SettingCard } from 'racklist'
 import './gcal.css'
 import { tr } from 'lilak-ui/i18n.jsx'
+import { Ico } from 'racklist/iconbutton.jsx'
 
 /**
  * 구글 캘린더 — step 1, read only (backend/gcal.py). Connect, say which
@@ -31,8 +32,9 @@ export function GcalPanel() {
   const [over, setOver] = useState([])
   const [rep, setRep] = useState(null)
   const [busy, setBusy] = useState('')
-  const [msg, setMsg] = useState('')
-  const say = (e) => setMsg(String(e?.message || e))
+  const [msg, setMsg] = useState({})          // { at: which card, text }
+  const say = (e, at = '') => setMsg({ at, text: String(e?.message || e) })
+  const said = (at) => (msg.at === at ? msg.text : '')
 
   const load = useCallback(async () => {
     try {
@@ -54,93 +56,93 @@ export function GcalPanel() {
   }, [load])
 
   const run = async (what, f) => {
-    setBusy(what); setMsg('')
-    try { await f() } catch (e) { say(e) } finally { setBusy('') }
+    setBusy(what); setMsg({})
+    try { await f() } catch (e) { say(e, what) } finally { setBusy('') }
   }
-  const saveClient = () => run('client', async () => { setSt(await api('/config', { method: 'PUT', body: JSON.stringify(form) })); setMsg(tr("aa_saved")) })
-  const connect = () => run('auth', async () => { window.open((await api('/auth')).url, 'gcal', 'width=520,height=680') })
-  const saveCals = () => run('cals', async () => {
-    setSt(await api('/config', { method: 'PUT', body: JSON.stringify({ calendars: pick, overlays: over }) }))
-    setMsg(tr("aa_gc_saved"))
+  const put = (body) => api('/config', { method: 'PUT', body: JSON.stringify(body) })
+  const saveClient = () => run('client', async () => {
+    const s = await put(form)
+    setSt(s); setForm({ client_id: s.client_id || '', client_secret: '', redirect_uri: s.redirect_uri || form.redirect_uri }); say(tr("aa_saved"), 'client')
   })
+  const connect = () => run('auth', async () => { window.open((await api('/auth')).url, 'gcal', 'width=520,height=680') })
+  const saveCals = () => run('cals', async () => { setSt(await put({ calendars: pick })); say(tr("aa_gc_saved"), 'cals') })
   const preview = () => run('preview', async () => setRep(await api('/preview')))
-  const toggleOver = (c) => setOver((o) => (o.some((x) => x.id === c.id) ? o.filter((x) => x.id !== c.id)
-    : [...o, { id: c.id, name: c.name, color: c.color }]))
+  const toggleOver = (c, on) => run('over', async () => {
+    const next = on ? [...over, { id: c.id, name: c.name, color: c.color }] : over.filter((x) => x.id !== c.id)
+    const s = await put({ overlays: next })
+    setSt(s); setOver(s.overlays || next); say(tr("aa_gc_saved"), 'over')
+  })
 
-  if (!st) return <div className="gc"><p className="rl-msg">{msg || tr("aa_loading")}</p></div>
+  if (!st) return <p className="rl-msg">{msg.text || tr("aa_loading")}</p>
+  const typed = !!form.client_secret || form.client_id !== (st.client_id || '') || form.redirect_uri !== (st.redirect_uri || '')
+  const picked = ['etc', 'main'].some((k) => pick[k] !== (st.calendars?.[k] || ''))
+  const nameOf = (k) => cals.find((c) => c.id === st.calendars?.[k])?.name
   return (
-    <div className="gc">
-      <h2>{tr("aa_gc_title")}</h2>
-      <p className="rl-hint">{tr("aa_gc_stage1")}</p>
+    <>
+      <SettingCard icon="key" title={tr("aa_gc_step1")} dirty={typed && !busy} onSave={saveClient} said={said('client') || said('')}>
+        <RackField label={tr("aa_gc_client_id")}>
+          <input className="rl-in rl-wide" value={form.client_id} onChange={(e) => setForm({ ...form, client_id: e.target.value })} />
+        </RackField>
+        <RackField label={tr("aa_gc_client_secret")}>
+          <input className="rl-in rl-wide" type="password" autoComplete="new-password" placeholder={st.configured ? tr("aa_gc_secret_saved") : ''}
+            value={form.client_secret} onChange={(e) => setForm({ ...form, client_secret: e.target.value })} />
+        </RackField>
+        <RackField label={tr("aa_gc_redirect")}>
+          <input className="rl-in rl-mono rl-wide" value={form.redirect_uri} onChange={(e) => setForm({ ...form, redirect_uri: e.target.value })} />
+          <span className="rl-hint">{tr("aa_gc_redirect_hint")}</span>
+        </RackField>
+      </SettingCard>
 
-      <h3>{tr("aa_gc_step1")}</h3>
-      <div className="gc-grid">
-        <label>{tr("aa_gc_client_id")}</label>
-        <input className="rl-in" value={form.client_id} onChange={(e) => setForm({ ...form, client_id: e.target.value })} />
-        <label>{tr("aa_gc_client_secret")}</label>
-        <input className="rl-in" type="password" placeholder={st.configured ? tr("aa_gc_secret_saved") : ''}
-          value={form.client_secret} onChange={(e) => setForm({ ...form, client_secret: e.target.value })} />
-        <label>{tr("aa_gc_redirect")}</label>
-        <input className="rl-in rl-mono" value={form.redirect_uri} onChange={(e) => setForm({ ...form, redirect_uri: e.target.value })} />
-      </div>
-      <p className="rl-hint">{tr("aa_gc_redirect_hint")}</p>
-      <button type="button" className="rl-btn" disabled={!!busy} onClick={saveClient}>{tr("aa_save")}</button>
-
-      <h3>{tr("aa_gc_step2")}</h3>
-      <p>{st.connected ? tr("aa_gc_connected_ro") : tr("aa_gc_not_connected")}</p>
-      <button type="button" className="rl-btn" disabled={!st.configured || !!busy} onClick={connect}>
-        {st.connected ? tr("aa_gc_reconnect") : tr("aa_gc_connect_ro")}</button>
+      <SettingCard icon="link" title={tr("aa_gc_step2")} said={said('auth')}
+        tools={<button type="button" className="rl-btn" disabled={!st.configured || !!busy} onClick={connect}>
+          {st.connected ? tr("aa_gc_reconnect") : tr("aa_gc_connect_ro")}</button>}>
+        <RackField label={tr("aa_gc_state")}>{st.connected ? tr(st.can_write ? "aa_gc_connected_rw" : "aa_gc_connected_ro") : tr("aa_gc_not_connected")}</RackField>
+      </SettingCard>
 
       {st.connected && cals && (
         <>
-          <h3>{tr("aa_gc_step3")}</h3>
-          <div className="gc-grid">
+          {/* Where the sync writes: chosen, then saved by hand, for the timer would act on a slip at once. */}
+          <SettingCard icon="calendar" title={tr("aa_gc_step3")} dirty={picked && !busy} onSave={saveCals} said={said('cals') || said('over')}>
             {Object.entries(SIDE).map(([k, l]) => (
-              <span key={k} style={{ display: 'contents' }}>
-                <label>{l} {k === 'etc' ? tr("aa_gc_for_other") : tr("aa_gc_for_rest")}</label>
-                <Select className="rl-in" value={pick[k]} onChange={(e) => setPick({ ...pick, [k]: e.target.value })}>
+              <RackField key={k} label={l}>
+                <Select className="rl-in" aria-label={l} value={pick[k]} onChange={(e) => setPick({ ...pick, [k]: e.target.value })}>
                   <option value="">—</option>
                   {cals.map((c) => <option key={c.id} value={c.id}>{c.name}{c.primary ? tr("aa_gc_default") : ''}</option>)}
                 </Select>
-              </span>
+                <span className="rl-hint">{k === 'etc' ? tr("aa_gc_for_other") : tr("aa_gc_for_rest")}</span>
+              </RackField>
             ))}
-          </div>
-          <p className="rl-hint">{tr("aa_gc_overlay")}</p>
-          <div className="gc-over">
-            {cals.filter((c) => c.id !== pick.etc && c.id !== pick.main).map((c) => (
-              <label key={c.id}>
-                <input type="checkbox" checked={over.some((x) => x.id === c.id)} onChange={() => toggleOver(c)} />
-                <i style={{ background: c.color }} />{c.name}
-              </label>
-            ))}
-          </div>
-          <button type="button" className="rl-btn" disabled={!!busy} onClick={saveCals}>{tr("aa_gc_save_calendars")}</button>
+            <RackField label={tr("aa_gc_overlay_t")}>
+              <div className="rl-rows">
+                {cals.filter((c) => c.id !== pick.etc && c.id !== pick.main).map((c) => (
+                  <div key={c.id} className="rl-rrow">
+                    <RackSwitch label={c.name} disabled={!!busy} value={over.some((x) => x.id === c.id)} onChange={(on) => toggleOver(c, on)} />
+                    <i className="gc-dot" style={{ background: c.color }} />{c.name}
+                  </div>
+                ))}
+                <span className="rl-hint">{tr("aa_gc_overlay")}</span>
+              </div>
+            </RackField>
+          </SettingCard>
 
-          <h3>{tr("aa_gc_step4")}</h3>
-          <button type="button" className="rl-btn" disabled={!st.calendars?.etc || !st.calendars?.main || !!busy} onClick={preview}>
-            {busy === 'preview' ? tr("aa_loading") : tr("aa_gc_compare")}</button>
-          {rep && <Report rep={rep} />}
+          <SettingCard icon="check" title={tr("aa_gc_step4")} said={said('preview')} free={rep && <Report rep={rep} />}
+            tools={<button type="button" className="rl-btn" disabled={!st.calendars?.etc || !st.calendars?.main || !!busy} onClick={preview}>
+              {busy === 'preview' ? tr("aa_loading") : tr("aa_gc_compare")}</button>} />
 
-          <h3>{tr("aa_gc_step5", cals.find((c) => c.id === st.calendars?.etc)?.name || tr("aa_gc_side_etc_word"))}</h3>
           {!st.can_write ? (
-            <>
-              <p className="rl-hint">{tr("aa_gc_need_write")}</p>
-              <button type="button" className="rl-btn" disabled={!!busy} onClick={connect}>{tr("aa_gc_reconnect_write")}</button>
-            </>
+            <SettingCard icon="refresh" title={tr("aa_gc_step5", nameOf('etc') || tr("aa_gc_side_etc_word"))}
+              free={<span className="rl-hint">{tr("aa_gc_need_write")}</span>}
+              tools={<button type="button" className="rl-btn" disabled={!!busy} onClick={connect}>{tr("aa_gc_reconnect_write")}</button>} />
           ) : (
             <>
-              <SyncSide side="etc" />
-              <h3>{tr("aa_gc_step6", cals.find((c) => c.id === st.calendars?.main)?.name || tr("aa_gc_side_main_word"))}</h3>
-              <p className="rl-hint">{tr("aa_gc_step6_hint")}</p>
-              <SyncSide side="main" />
-              <h3>{tr("aa_gc_step7")}</h3>
-              <Auto st={st} save={(v) => run('auto', async () => setSt(await api('/config', { method: 'PUT', body: JSON.stringify(v) })))} />
+              <SyncSide side="etc" title={tr("aa_gc_step5", nameOf('etc') || tr("aa_gc_side_etc_word"))} />
+              <SyncSide side="main" title={tr("aa_gc_step6", nameOf('main') || tr("aa_gc_side_main_word"))} hint={tr("aa_gc_step6_hint")} />
+              <Auto st={st} said={said('auto')} busy={!!busy} save={(v) => run('auto', async () => setSt(await put(v)))} />
             </>
           )}
         </>
       )}
-      {msg && <p className="rl-hint">{msg}</p>}
-    </div>
+    </>
   )
 }
 
@@ -167,7 +169,7 @@ function Section({ title, rows, pair, cols, cell }) {
   const [open, setOpen] = useState(rows.length > 0 && rows.length <= 40)
   return (
     <section>
-      <h4><button type="button" className="rl-lnk" onClick={() => setOpen(!open)}>{open ? '▾' : '▸'} {title}</button></h4>
+      <h4><button type="button" className="rl-lnk" onClick={() => setOpen(!open)}><Ico name={open ? 'caret-down' : 'caret-right'} />{' '}{title}</button></h4>
       {open && rows.length > 0 && (
         <table>
           <thead><tr>{(pair ? [tr("aa_gc_here"), tr("aa_gc_date"), tr("aa_gc_google"), tr("aa_gc_date"), tr("aa_gc_diff"), tr("aa_gc_score")] : cols).map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
@@ -194,24 +196,29 @@ const at = (t) => (t ? new Date(typeof t === 'number' ? t * 1000 : t).toLocaleSt
 /** The timer (backend ticker): how often, and how its last round went. It
  *  applies a plan by itself unless the plan deletes or moves many at once;
  *  then it holds and says so, for a person to look at in 5. */
-function Auto({ st, save }) {
+function Auto({ st, save, said, busy }) {
   return (
-    <div className="gc-sync">
-      <label className="gc-edit">
-        <input type="checkbox" checked={!!st.onEdit} onChange={(e) => save({ onEdit: e.target.checked })} />{tr("aa_gc_push_on_edit")}</label>
-      <label className="gc-edit">{tr("aa_gc_full_sync", ' ')}<Select className="rl-in gc-every" value={st.auto || 0} onChange={(e) => save({ auto: Number(e.target.value) })}>
+    <SettingCard icon="repeat" title={tr("aa_gc_step7")} said={said}>
+      <RackField label={tr("aa_gc_push_on_edit")}>
+        <RackSwitch label={tr("aa_gc_push_on_edit")} disabled={busy} value={!!st.onEdit} onChange={(v) => save({ onEdit: v })} />
+        <span className="rl-hint">{tr("aa_gc_push_on_edit_hint")}</span>
+      </RackField>
+      <RackField label={tr("aa_gc_full_sync")}>
+        <Select className="rl-in" disabled={busy} aria-label={tr("aa_gc_full_sync")} value={st.auto || 0} onChange={(e) => save({ auto: Number(e.target.value) })}>
           {EVERY.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </Select>
-      </label>
-      <p className="rl-hint">{tr("aa_gc_full_sync_hint")}</p>
+        <span className="rl-hint">{tr("aa_gc_full_sync_hint")}</span>
+      </RackField>
       {Object.entries(st.sync || {}).map(([side, s]) => (
-        <div key={side}>
-          <p>{tr("aa_gc_status", side === 'etc' ? tr('aa_g_other') : tr('aa_kind_event'), at(s.lastRun), at(s.autoAt), s.pushAt ? tr("aa_gc_last_push", at(s.pushAt)) : '')}</p>
-          {s.held && <p className="rl-warn">{tr("aa_gc_waiting", s.held.why, Object.entries(s.held.counts).map(([k, n]) => `${OP[k] || k} ${n}`).join(' · '))}</p>}
-          {s.error && <p className="rl-warn">{tr("aa_gc_auto_failed", s.error)}</p>}
-        </div>
+        <RackField key={side} label={side === 'etc' ? tr('aa_g_other') : tr('aa_kind_event')}>
+          <div className="rl-rows">
+            <span>{tr("aa_gc_status", at(s.lastRun), at(s.autoAt), s.pushAt ? tr("aa_gc_last_push", at(s.pushAt)) : '')}</span>
+            {s.held && <span className="rl-warn">{tr("aa_gc_waiting", s.held.why, Object.entries(s.held.counts).map(([k, n]) => `${OP[k] || k} ${n}`).join(' · '))}</span>}
+            {s.error && <span className="rl-warn">{tr("aa_gc_auto_failed", s.error)}</span>}
+          </div>
+        </RackField>
       ))}
-    </div>
+    </SettingCard>
   )
 }
 
@@ -222,7 +229,7 @@ const OP = {
 }
 
 /** One calendar's sync: what it would do (the plan), then — asked twice — doing it. */
-function SyncSide({ side }) {
+function SyncSide({ side, title, hint }) {
   const [plan, setPlan] = useState(null)
   const [log, setLog] = useState(null)
   const [sure, setSure] = useState(false)
@@ -236,9 +243,10 @@ function SyncSide({ side }) {
   })
   const groups = plan ? Object.keys(OP).filter((k) => plan.counts[k]) : []
   return (
-    <div className="gc-sync">
-      <p className="rl-hint">{tr("aa_gc_plan_hint")}</p>
-      <button type="button" className="rl-btn" disabled={!!busy} onClick={look}>{busy === 'plan' ? tr("aa_gc_planning") : tr("aa_gc_show_plan")}</button>
+    <SettingCard icon="refresh" title={title}
+      tools={<button type="button" className="rl-btn" disabled={!!busy} onClick={look}>{busy === 'plan' ? tr("aa_gc_planning") : tr("aa_gc_show_plan")}</button>}
+      free={<div className="gc-sync">
+      <span className="rl-hint">{hint} {tr("aa_gc_plan_hint")}</span>
       {plan && (
         <>
           <p>{groups.length ? groups.map((k) => `${OP[k]} ${plan.counts[k]}`).join(' · ') : tr("aa_gc_nothing")}</p>
@@ -264,6 +272,6 @@ function SyncSide({ side }) {
         </details>
       )}
       {msg && <p className="rl-hint rl-warn">{msg}</p>}
-    </div>
+      </div>} />
   )
 }

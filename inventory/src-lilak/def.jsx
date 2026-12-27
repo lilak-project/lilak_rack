@@ -1,7 +1,7 @@
 import './strings.js'
 import { useEffect, useState } from 'react'
 import { tr } from 'lilak-ui/i18n.jsx'
-import { portalUser } from 'racklist'
+import { portalUser, IconButton, named } from 'racklist'
 import { safeName, download, hwpx, byClass } from './transfer.jsx'
 import { HIDEABLE, shows, canMove, canAdd, canPhoto } from './settings.jsx'
 /**
@@ -85,7 +85,7 @@ function RequestForm({ f, setF, ctx }) {
       for (const [c, group] of byClass(assets)) {
         const blob = await H.build({
           version: 1, title: f.name || tr("as_list"), savedAt: new Date().toISOString(),
-          printSettings: { fontSize: 12, rowStart: 1, orientation: 'portrait', viewMode: 'wide', description: 'hide', photos: 'show' },
+          printSettings: { fontSize: 'var(--rk-fs-sub)', rowStart: 1, orientation: 'portrait', viewMode: 'wide', description: 'hide', photos: 'show' },
           request: { type: f.type, fields: { ...fields, assetClass: c } },
           rows: group.map((a) => ({ assetNumber: a.assetId, assetName: a.name || '', assetDescription: a.description || '',
             numberPhoto: a.photo2 || '', wholePhoto: a.photo1 || '' })),
@@ -102,7 +102,7 @@ function RequestForm({ f, setF, ctx }) {
   }
 
   if (out === 'busy') return <button type="button" className="rl-btn" disabled>{tr("as_hwpx_building")}</button>
-  if (!out) return <button type="button" className="rl-btn rl-go" title={tr("as_hwpx_hint")} onClick={build}>{tr("as_hwpx_make")}</button>
+  if (!out) return <IconButton icon="file-hwpx" className="rl-go" title={`${tr("as_hwpx_make")} · ${tr("as_hwpx_hint")}`} onClick={build} />
   // One class: its file. More: the ZIP, and each on its own.
   if (out.files.length === 1) {
     const [x] = out.files
@@ -224,8 +224,8 @@ function ListActions({ f, setF, ctx }) {
       {isAdmin && rec.pending && <button type="button" className="rl-btn rl-go" onClick={apply}>{tr("as_approve")}</button>}
       {isAdmin && (
         <>
-          <button type="button" className="rl-btn" onClick={() => setHidden(true)}>{tr("as_hide")}</button>
-          <button type="button" className="rl-btn" onClick={() => setHidden(false)}>{tr("as_unhide")}</button>
+          <IconButton icon="eye-slash" title={tr("as_hide")} onClick={() => setHidden(true)} />
+          <IconButton icon="eye" title={tr("as_unhide")} onClick={() => setHidden(false)} />
         </>
       )}
       {listState(rec) && <span className="rl-hint">{listState(rec)}</span>}
@@ -303,7 +303,7 @@ export default {
         { k: 'extensionPeriod', label: tr("as_f_extensionPeriod"), type: 'text', width: 240, when: isForm('extension') },
         { k: 'extensionReason', label: tr("as_f_extensionReason"), type: 'longtext', rows: 2, when: isForm('extension') },
         { k: 'user', label: tr("as_made_by"), type: 'text', edit: false, col: { w: 120, min: 60, drop: 1100 }, tone: 'dim',
-          cell: (r) => (r.user ? String(r.user).split('@')[0] : D) },
+          cell: (r) => (r.user ? named(String(r.user).split('@')[0], r.user) : D) },
         { k: 'at', label: tr("as_time"), get: (r) => r.createdAt || '', col: { w: 150, min: 90, drop: 900 }, tone: 'dim',
           cell: (r) => String(r.createdAt || '').slice(0, 16).replace('T', ' ') || D },
       ] },

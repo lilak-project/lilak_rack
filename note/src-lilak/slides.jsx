@@ -7,6 +7,8 @@ import { Rendered } from './reading.jsx'
 import { notePicSize, cutPages, pageTexts, ruleLines, blankHeights, figureLine, figureList, tagLine, blankComments, dropComments, keepBlanks } from './marks.js'
 import { tr } from 'lilak-ui/i18n.jsx'
 import { pdfPage, pdfDoc } from './pdfdeck.js'
+import KitIcon from 'lilak-ui/icons.jsx'
+import { IC_BIG } from 'racklist/iconsize.js'
 
 /** A markdown note as slides (the `slide` mode).
  *
@@ -682,7 +684,7 @@ export function SlideShow({ title, cover, body, pages, h, start, onClose, pdf = 
       </div>
       <button type="button" className="nt-show-x" aria-label={tr('nt_show_exit')} title={tr('nt_show_exit')}
         onClick={(e) => { e.stopPropagation(); onClose() }}
-        onContextMenu={(e) => e.stopPropagation()}>×</button>
+        onContextMenu={(e) => e.stopPropagation()}><KitIcon name="x" size={IC_BIG} /></button>
     </div>,
     document.body,
   )

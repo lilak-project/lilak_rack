@@ -1785,7 +1785,7 @@ def _rewrite(body: str, moved: dict) -> tuple[str, int]:
 # ffmpeg to finish a kept recording.
 # Nothing leaves the host. A server without them says so (`GET /api/record`).
 WHISPER_MODEL = Path(os.environ.get(
-    "NOTE_WHISPER_MODEL", DATA.resolve().parent.parent / "models" / "ggml-large-v3-turbo.bin"))
+    "NOTE_WHISPER_MODEL", Path(os.path.abspath(DATA)).parent.parent / "models" / "ggml-large-v3-turbo.bin"))
 REC_KINDS = (".webm", ".m4a", ".mp4", ".ogg", ".wav")
 # The only files `DELETE /api/record` may take: ones this endpoint named.
 REC_NAME = re.compile(r"^rec-\d{8}-\d{6}(?:-\d+)?\.(?:webm|m4a|mp4|ogg|wav)$")
@@ -2059,4 +2059,4 @@ def whoami(me: dict = Depends(identity)) -> dict:
 
 
 # ── Static SPA (must stay last: the catch-all would shadow /api/*) ────────────
-mount_spa(app, DIST, name="note")
+mount_spa(app, DIST, name="note", idle=True)

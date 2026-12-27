@@ -1,27 +1,35 @@
 import './strings.js'
 import { useRef, useState } from 'react'
 import { tr } from 'lilak-ui/i18n.jsx'
+import { IconButton } from './iconbutton.jsx'
 import { RackToolbox } from './toolbox.jsx'
+import { BoxActs, BoxSec } from './boxparts.jsx'
 import { press } from './press.js'
 import { McpRoute } from './mcproute.jsx'
 import { PathLine } from './pathline.jsx'
+
+/** The same, on an editor's bar and leading to another service (its note, its report, the calendar). */
+export const LinkButton = IconButton
 
 /** The default toolbox's one tab: what is done to the record as a whole but not
  *  often — back to how it opened, the star — out of the bar (2026-11-30). */
 function Basic({ onRevert, revertTitle, box, path }) {
   return (
-    <div className="rl-box-basic">
-      {/* the record's address and which MCP connection reaches it: what an agent is handed */}
-      {path && <PathLine kind={path.kind} id={path.id} />}
-      <McpRoute />
-      {box}
-      {onRevert && (
-        <div className="rl-box-line">
-          <button type="button" className="rl-btn" {...press(onRevert)}>revert</button>
-          <span className="rl-hint">{revertTitle || tr('rk_revert_hint')}</span>
-        </div>
+    <>
+      {(box || onRevert) && (
+        <BoxActs>
+          {box}
+          {onRevert && <IconButton icon="arrow-counter-clockwise" title={`${tr('rk_revert')} — ${revertTitle || tr('rk_revert_hint')}`} {...press(onRevert)} />}
+        </BoxActs>
       )}
-    </div>
+      {/* the record's address and which MCP connection reaches it: what an agent is handed */}
+      <BoxSec id="address" label={tr('rk_box_address')}>
+        <div className="rl-rec">
+          {path && <PathLine kind={path.kind} id={path.id} />}
+          <McpRoute />
+        </div>
+      </BoxSec>
+    </>
   )
 }
 const BASIC = [{ id: 'basic', label: 'rk_box_basic', Body: Basic }]
@@ -32,11 +40,11 @@ const BASIC = [{ id: 'basic', label: 'rk_box_basic', Body: Basic }]
  * component rather than a shape each editor redraws from memory.
  *
  *   [등록] [그 editor의 것들] ……… [cancel]                  while the record is a draft
- *   [그 editor의 것들] ……… [tool] [close] [delete]           saves as you type
- *   [save] [그 editor의 것들] ……… [tool] [cancel] [delete]   saves when told
+ *   [그 editor의 것들] ……… [tool] [clone] [close] [delete]           saves as you type
+ *   [save] [그 editor의 것들] ……… [tool] [clone] [cancel] [delete]   saves when told
  *
  * The left is each service's own; the right is the same everywhere: tool,
- * the way out, delete. Revert and the star are not in the bar but in the
+ * clone (a record that can be), the way out, delete. Revert and the star are not in the bar but in the
  * toolbox the tool button opens — the record's own default one (`onRevert`,
  * `box`, and the record address `path` beside the MCP line), or, where an editor has a
  * toolbox of its own (note, lilak flow), that one (`tool`: { on, onPress, dot, title }),
@@ -46,7 +54,9 @@ const BASIC = [{ id: 'basic', label: 'rk_box_basic', Body: Basic }]
  * nothing to press, and closing keeps what is there. The one whose saving is a
  * decision (one form over many records, a rename that travels) passes `onSave`
  * and `onCancel`: save SAVES and stays, cancel leaves and keeps nothing. So the
- * word on the button always says what happens to what you typed.
+ * word on the button always says what happens to what you typed — create stays a word;
+ * tool, clone, close and delete are icons, delete a little apart. Leaving that keeps nothing is not the ×
+ * of close but a sheet with a × on it (file-discard).
  *
  * Deleting asks in place — window.confirm never appears inside the portal's
  * frame, so a dialog would delete with no question asked at all. The question
@@ -55,9 +65,10 @@ const BASIC = [{ id: 'basic', label: 'rk_box_basic', Body: Basic }]
  */
 export function RackActions({
   draft, createLabel = tr("rk_create"), onCreate, createDisabled, hint,
-  saveLabel = 'save', onSave, saveDisabled,
+  saveLabel, onSave,      // saveLabel: a word of its own (merge, move); none, the floppy
+  saveDisabled,
   // Changed and about to save on its own: the close button's border runs
-  // round it, and it says `save` meanwhile (#29) — the same width, so the
+  // round it, and it shows a floppy meanwhile (#29) — the same width, so the
   // bar does not move.
   pending, onClose, closeDisabled,
   // `deleteWarn`: only what is worth reading before it goes (what else goes with
@@ -92,16 +103,19 @@ export function RackActions({
     el.style.paddingRight = p && p.side !== 'left' ? `${p.px}px` : ''
   }).current
   const toolBtn = tool
-    ? (<button type="button" data-keep className={`rl-btn${tool.on ? ' on' : ''}`} aria-expanded={!!tool.on} title={tool.title || tr('rk_tool_hint')}
-        {...press(tool.onPress)}>tool{tool.dot ? <i className="rl-dot">●</i> : null}</button>)
+    ? (<IconButton icon="wrench" data-keep className={tool.on ? ' on' : ''} aria-expanded={!!tool.on} title={tool.title || tr('rk_tool_hint')}
+        {...press(tool.onPress)}>{tool.dot ? <i className="rl-dot">●</i> : null}</IconButton>)
     : own
-      ? (<button type="button" data-keep className={`rl-btn${boxOpen ? ' on' : ''}`} aria-expanded={boxOpen} title={tr('rk_tool_hint')}
-          {...press(() => setBoxOpen(!boxOpen))}>tool</button>)
+      ? (<IconButton icon="wrench" data-keep className={boxOpen ? ' on' : ''} aria-expanded={boxOpen} title={tr('rk_tool_hint')}
+          {...press(() => setBoxOpen(!boxOpen))} />)
       : null
-  const close = () => (<>
-    <button type="button" data-keep className={`rl-btn${pending ? ' rl-pending' : ''}`} disabled={closeDisabled}
-      title={pending ? tr("rk_saving_soon") : tr("rk_close_saves")} onClick={onClose}>{pending ? 'save' : 'close'}</button>
-  </>)
+  const close = () => (
+    <IconButton icon={pending ? 'save' : 'close'} data-keep className={pending ? ' rl-pending' : ''} disabled={closeDisabled}
+      title={pending ? tr("rk_saving_soon") : tr("rk_close_saves")} onClick={onClose} />
+  )
+  // Nothing is saved by going out: a sheet with a ×, not the × alone — but for a draft that makes itself (no onCreate).
+  const saves = draft && !onCreate
+  const cancel = () => <IconButton icon={saves ? 'close' : 'file-discard'} title={tr(saves ? "rk_close_saves" : "rk_close_nosave")} onClick={onCancel} />
   if (draft) {
     return (
       <div className="rl-acts">
@@ -110,25 +124,26 @@ export function RackActions({
         {extra}
         {hint && <span className="rl-hint">{hint}</span>}
         <span className="rl-sp" />
-        {onCancel && <button type="button" className="rl-btn" onClick={onCancel}>cancel</button>}
+        {onCancel && <span className="rl-acts-end">{cancel()}</span>}
       </div>
     )
   }
   return (
     <div className="rl-acts" ref={acts}>
-      {onSave && (
-        <button type="button" className="rl-btn rl-go" disabled={saveDisabled} onClick={onSave}>{saveLabel}</button>
+      {onSave && (saveLabel
+        ? <button type="button" className="rl-btn rl-go" disabled={saveDisabled} onClick={onSave}>{saveLabel}</button>
+        : <IconButton icon="save" className="rl-save" title={tr("rk_save")} disabled={saveDisabled} onClick={onSave} />
       )}
-      {onClone && <button type="button" className="rl-btn" title={tr("rk_clone_hint")} onClick={onClone}>clone</button>}
       {extra}
       {hint && <span className="rl-hint">{hint}</span>}
       <span className="rl-sp" />
       {onClose ? after : null}
-      {/* tool · the way out · delete: one group that never comes apart — when the
+      {/* tool · clone · the way out · delete: one group that never comes apart — when the
           bar is too narrow it goes down to a line of its own whole, kept right. */}
       <span className="rl-acts-end">
         {toolBtn}
-        {onClose ? close() : onCancel ? <button type="button" className="rl-btn" onClick={onCancel}>cancel</button> : null}
+        {onClone && <IconButton icon="copy" title={tr("rk_clone_hint")} onClick={onClone} />}
+        {onClose ? close() : onCancel ? cancel() : null}
         {onDelete && (sure ? (
           <>
             {deleteWarn && <span className="rl-warn">{deleteWarn}</span>}
@@ -136,7 +151,7 @@ export function RackActions({
             <button type="button" className="rl-btn" onClick={() => setSure(false)}>{tr("rk_cancel")}</button>
           </>
         ) : (
-          <button type="button" className="rl-btn rl-danger" onClick={() => setSure(true)}>delete</button>
+          <IconButton icon="trash" className=" rl-danger" title={tr("rk_delete")} onClick={() => setSure(true)} />
         ))}
       </span>
       {own && boxOpen && (

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { iconed } from './iconbutton.jsx'
 import './strings.js'
 import { tr, currentLang } from 'lilak-ui/i18n.jsx'
+import { Combo } from 'lilak-ui/components/Select.jsx'
 import { RackActions } from './actions.jsx'
 import { RackField } from './fields.jsx'
 import { spellTag, tagKey, tagMoves, tagNameOk, tagWithin, uniqueTags } from './tags.js'
@@ -97,9 +99,8 @@ export function RackMoveTags({ names = [], all = [], scope, onMove, onCancel }) 
         saveDisabled={busy || !moves.length || inside || bad} onCancel={onCancel} />
       <div className="rl-rec">
         <RackField label={tr("rk_move_dest")}>
-          <input className="rl-in" style={{ width: 260 }} list="rl-move-dest" value={dest} autoFocus
-            placeholder={tr("rk_move_top")} title={tr("rk_move_top_hint")} onChange={(e) => setDest(e.target.value)} />
-          <datalist id="rl-move-dest">{parents.map((t) => <option key={t} value={t} />)}</datalist>
+          <Combo className="rl-in" style={{ width: 260 }} value={dest} autoFocus options={parents}
+            placeholder={tr("rk_move_top")} title={tr("rk_move_top_hint")} onChange={setDest} />
           {inside && <span className="rl-hint">{tr("rk_move_inside")}</span>}
           {bad && !inside && <span className="rl-hint">{tr("rk_move_bad")}</span>}
         </RackField>
@@ -186,7 +187,7 @@ export function RackMerge({
           <input className="rl-in" style={{ width: 260 }} value={to || ''}
             onChange={(e) => setTo(e.target.value)} />
           <button type="button" className="rl-btn" disabled={to === best}
-            onClick={() => setTo(best)}>{tr("rk_use_picked")}</button>
+            onClick={() => setTo(best)}>{iconed(tr("rk_use_picked"))}</button>
           {fresh && (
             <span className="rl-hint">{tr("rk_new_name_all_become", live.length)}</span>
           )}

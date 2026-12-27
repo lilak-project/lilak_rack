@@ -14,11 +14,11 @@ import './strings.js'
 import { api, ask, fileSrc, kb, noteQ, openTab, openWindow, putFile } from './api.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  RackService, RackTable, RackRow, RackActions, useRackKeys, useReloadKey, FAV, bumpSort, byKeys, PORTAL_BASE, brandStyle,
+  RackService, RackTable, RackRow, RackActions, useRackKeys, useReloadKey, useFrameKeys, FAV, bumpSort, byKeys, PORTAL_BASE, brandStyle,
   projectKey, load, authHeaders, tagKey, mergeTags as tagCounts, useTagSources, uniqueTags, useProjects,
-  useReferences, useAuthors, save, addReference, referenceDoc, bibText, isFlowTag, withFlowTag, FULL,
-} from 'racklist'
-import { isManager, linkProject, portalUser, remoteDocOf } from 'racklist/portal.js'
+  useReferences, useAuthors, save, addReference, referenceDoc, bibText, isFlowTag, withFlowTag, FULL, IconButton,
+  RackLinks, useRemoteDocs, forgetRemote, projectWears, useMe } from 'racklist'
+import { isManager, linkProject, onShownAgain, portalUser, remoteDocOf, SHARE } from 'racklist/portal.js'
 import { numberHeadings, tagLine, TAG_RE, TAG_COMMENT, URGENT_RE, outsideCode, replaceOutsideCode, untagged, setTagChoices, setProjChoices, setCiteChoices, setAuthorChoices, setJobChoices, authorShow } from './marks.js'
 import SourceArea from './SourceArea.jsx'
 import CodeArea, { LANGS } from './CodeArea.jsx'
@@ -41,6 +41,10 @@ import 'katex/dist/katex.min.css'
 import 'racklist/rack.css'
 import './note.css'
 import { tr, currentLang } from 'lilak-ui/i18n.jsx'
+import KitIcon from 'lilak-ui/icons.jsx'
+import { IC } from 'racklist/iconsize.js'
+import Select from 'lilak-ui/components/Select.jsx'
+import { Ico } from 'racklist/iconbutton.jsx'
 
 const VIEW_KEY = projectKey('nt', 'view')
 /** Where a file a note embeds is served from. `note` is the tex note whose
@@ -189,8 +193,9 @@ const TODO_SCOPES = [
 function useProjectChoices() {
   const projects = useProjects()
   const people = useAuthors()
+  const me = useMe()            // `@me` in its own colour (reading.jsx, livemd.js): drawn again when it changes
   useMemo(() => setProjChoices(projects.map((p) => p.name)), [projects])
-  useMemo(() => setAuthorChoices(people), [people])
+  useMemo(() => setAuthorChoices(people), [people, me])
   // jobboard's jobs, for `::219c0f`: once per page, from its main project.
   useEffect(() => {
     const proj = linkProject('jobboard')
@@ -360,7 +365,7 @@ const NOTE_DEF = {
       // last was anywhere among them (`version` is 19 digits, so it sorts as text).
       { k: 'date', label: 'date', get: (n) => n.date || '', sort: (_v, _c, n) => `${n.date || ''} ${String(n.version || '').padStart(19, '0')}`,
         col: { w: 106, min: 84 }, tone: 'dim' },
-      { k: 'todo', label: tr("nt_todo"), get: (n) => (n.todo ? `${n.todo}` : n.done ? '✓' : ''), col: { w: 52, min: 40 } },
+      { k: 'todo', label: tr("nt_todo"), get: (n) => (n.todo ? `${n.todo}` : n.done ? '✓' : ''), cell: (n) => (n.todo ? `${n.todo}` : n.done ? <Ico name="check" /> : D), col: { w: 52, min: 40 } },
       { k: 'words', label: 'words', get: (n) => (n.words ? `${n.words}` : ''), col: { w: 58, min: 40, drop: 1040 } },
       // While searching, the line the BODY matched on is more use than the first line.
       { k: 'excerpt', label: tr("nt_first_line"), get: (n, ctx) => ctx?.hits?.get(n.id) || n.excerpt || '',
@@ -413,17 +418,17 @@ function PdfPane({ t }) {
       <div className="nt-pdfbar">
         <span className="rl-hint">{t.label}</span>
         <span className="rl-sp" />
-        <button type="button" className="rl-btn" title={tr("nt_pdf_out")}
-          disabled={zoom === ZOOMS[0]} onClick={() => step(-1)}>−</button>
+        <button type="button" className="rl-btn rl-key" title={tr("nt_pdf_out")}
+          disabled={zoom === ZOOMS[0]} onClick={() => step(-1)}><Ico name="minus" /></button>
         {/* What it is at, and the way back to the width — one control, because
             a reading saying 맞춤 beside a button saying 맞춤 says it twice. */}
         <button type="button" className="rl-btn nt-pdfzoom" title={tr("nt_pdf_fit_hint")}
           disabled={zoom === 100} onClick={() => setZoom(100)}>
           {zoom === 100 ? tr("nt_pdf_fit") : `${zoom}%`}</button>
-        <button type="button" className="rl-btn" title={tr("nt_pdf_in")}
-          disabled={zoom === ZOOMS[ZOOMS.length - 1]} onClick={() => step(1)}>+</button>
-        <a className="rl-btn" href={t.src} target="_blank" rel="noreferrer">{tr("nt_tex_btab")}</a>
-        <a className="rl-btn" href={t.src} download={`${t.who}.pdf`}>{tr("nt_tex_save")}</a>
+        <button type="button" className="rl-btn rl-key" title={tr("nt_pdf_in")}
+          disabled={zoom === ZOOMS[ZOOMS.length - 1]} onClick={() => step(1)}><Ico name="plus" /></button>
+        <IconButton icon="arrow-square-out" title={tr("nt_tex_btab")} href={t.src} target="_blank" rel="noreferrer" />
+        <IconButton icon="download" title={tr("nt_tex_save")} href={t.src} download={`${t.who}.pdf`} />
       </div>
       <div className="nt-pdfscroll" onMouseEnter={() => { over.current = true }}
         onMouseLeave={() => { over.current = false; back() }}>
@@ -492,7 +497,7 @@ export default function App() {
   }, [])
 
   const slots = useMemo(() => ({
-    commands: (a) => <button type="button" className="rl-btn rl-go" title={tr("nt_today_hint")} onClick={() => openDaily(a)}>+daily</button>,
+    commands: (a) => <button type="button" className="rl-btn rl-go" title={tr("nt_today_hint")} onClick={() => openDaily(a)}>+Daily</button>,
     show: (a) => <TodoScopes a={a} tscope={tscope} setTscope={setTscope} />,
     tabs: [
       { id: 'todos', label: tr('nt_tab_todos'), render: (a) => <Todos a={a} tscope={tscope} /> },
@@ -501,7 +506,7 @@ export default function App() {
     ],
     editors: {
       item: (t, a) => (
-        <Editor key={t.who} id={t.who} say={a.setNote} onSaved={a.reload}
+        <Editor key={t.who} id={t.who} say={a.setNote} onSaved={a.reload} openRecord={a.openRecord}
           onOpenNote={(name) => {
             // `[[…]]` names a note by its file name or by its title.
             const k = name.toLowerCase()
@@ -763,6 +768,7 @@ const putNote = (id, baseVersion, v, { merge, ...o } = {}) => ask(`/notes/${enco
  *  cancel has no list to go back to; a note deleted here says so. */
 export function SoloNote({ id }) {
   useReloadKey()
+  useFrameKeys()
   // Opened inside another service, this window is the whole app: what `#` and
   // `+` offer has to be asked for here too, since there is no list to do it.
   useTagChoices()
@@ -796,6 +802,7 @@ export function SoloNote({ id }) {
     <div className="rl nt-solo" style={brandStyle()}>
       {gone ? <p className="rl-msg">{tr("nt_deleted")}</p> : (
         <Editor id={id} say={say} onClosed={closed} onSaved={reload}
+          openRecord={window.parent === window ? undefined : (rackOpen) => window.parent.postMessage({ rackOpen }, window.location.origin)}
           flow={notes ? { notes, reload, open: to, step: to } : null}
           onPrint={() => openWindow(`${PORTAL_BASE}/?print=${encodeURIComponent(id)}`)} />
       )}
@@ -810,11 +817,13 @@ export function SoloNote({ id }) {
  *  they navigate: press one and the view goes there and leaves nothing
  *  behind. One switch at the head of the column, because a click on a number
  *  had to mean one thing or the other and there was no way to say which. */
-const Ribbon = ({ on }) => (
-  <svg viewBox="0 0 16 16" width="12" height="13" aria-hidden="true">
-    <path d="M4 2.5h8v11l-4-3.2-4 3.2z" fill={on ? 'currentColor' : 'none'}
-      stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
-  </svg>
+const Ribbon = ({ on }) => <KitIcon name="bookmark-simple" size={IC} weight={on ? 'fill' : 'regular'} />
+
+/** A button of the title row: an icon, no box. `on`: it is a switch, and this is where it stands. */
+const RowIcon = ({ icon, title, label = title, on, ...rest }) => (
+  <button type="button" className={`nt-titlebtn${on ? ' on' : ''}`} title={title} aria-label={label} aria-pressed={on} {...rest}>
+    <KitIcon name={icon} size={IC} />
+  </button>
 )
 
 // ─── the modes ──────────────────────────────────────────────────────────────
@@ -843,54 +852,41 @@ const MODES = {
   code: { kind: 'code', label: () => 'Code', hint: () => tr("nt_code_hint"), format: 'code' },
 }
 
-/** One of a few, chosen from a menu drawn in the page — the note's mode, a
- *  code note's language. Not a `<select>`: after its native menu closes, the
- *  next press on the page did nothing. `items` [[key, label, hint?]]. */
-function MenuPick({ value, items, onPick, label }) {
-  const [open, setOpen] = useState(false)
-  const box = useRef(null)
-  useEffect(() => {
-    if (!open) return undefined
-    const shut = () => setOpen(false)
-    const away = (e) => { if (!box.current?.contains(e.target)) shut() }
-    document.addEventListener('pointerdown', away, true)
-    window.addEventListener('blur', shut)
-    return () => {
-      document.removeEventListener('pointerdown', away, true)
-      window.removeEventListener('blur', shut)
-    }
-  }, [open])
-  const shown = items.find(([k]) => k === value)?.[1] ?? value
-  return (
-    <span className="nt-mode-box" ref={box} onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }}>
-      <button type="button" className="rl-in nt-mode" aria-haspopup="listbox" aria-expanded={open}
-        aria-label={label} {...press(() => setOpen(!open))}>
-        {/* As wide as its widest choice, whichever is shown: the bar does not move when it changes. */}
-        <span className="nt-mode-size">
-          {items.map(([k, text]) => <span key={k} aria-hidden="true">{text}</span>)}
-          <span className="on">{shown}</span>
-        </span> ▾</button>
-      {open ? (
-        <span className="nt-mode-menu" role="listbox" aria-label={label}>
-          {items.map(([k, text, hint]) => (
-            <button key={k} type="button" role="option" aria-selected={k === value} title={hint}
-              className={`rl-btn${k === value ? ' on' : ''}`}
-              {...press(() => { setOpen(false); if (k !== value) onPick(k) })}>{text}</button>
-          ))}
-        </span>
-      ) : null}
-    </span>
-  )
-}
 // `fixed`: a PDF note is slides and only slides — the menu offers that alone.
 const ModePick = ({ mode, onPick, fixed = false }) => (
-  <MenuPick value={mode} label={tr("nt_mode")} onPick={onPick}
-    items={Object.entries(MODES).filter(([k]) => !fixed || k === 'slide').map(([k, m]) => [k, m.label(), m.hint?.()])} />
+  <Select className="rl-in" steady value={mode} aria-label={tr("nt_mode")} onChange={(e) => onPick(e.target.value)}>
+    {Object.entries(MODES).filter(([k]) => !fixed || k === 'slide').map(([k, m]) => <option key={k} value={k} title={m.hint?.()}>{m.label()}</option>)}
+  </Select>
 )
+
+/** Who keeps a note of theirs here: an activity, a conference's task. Only the services this project shares
+ *  with (its share set) are asked — another project's records are not this note's. */
+const NOTE_OF = [
+  { k: 'activities', label: tr('nt_link_activity'), type: 'backlinks', pick: true,
+    from: { svc: 'activities', item: 'activities', field: 'note', label: (a) => `${a.start || ''} ${a.name || ''}`.trim() } },
+  { k: 'tasks', label: tr('nt_link_task'), type: 'backlinks', from: { svc: 'conference', item: 'tasks', field: 'noteLink', label: 'name' } },
+].filter((fl) => (SHARE ? SHARE[fl.from.svc] : linkProject(fl.from.svc)))
+const LINK_DEF = { name: 'note', item: { key: 'notes', fields: NOTE_OF }, classes: [] }
+
+/** The bar's links button (racklist links.jsx), as every rack editor's: whose note this is, its tags' projects. */
+function NoteLinks({ id, title, linked, onLinked, tags, openRecord, say }) {
+  const remote = useRemoteDocs(LINK_DEF)
+  const projects = useProjects()
+  // An activity that has just made this note is saved after it: asked again when one comes to the page.
+  useEffect(() => {
+    const again = () => NOTE_OF.forEach(({ from: { svc } }) => forgetRemote(svc, linkProject(svc)))
+    window.addEventListener('focus', again)
+    const off = onShownAgain(again)
+    return () => { window.removeEventListener('focus', again); off() }
+  }, [])
+  return <RackLinks fields={NOTE_OF} rec={{ id, linked }} me={onLinked && { id, label: title }} patch={(p) => onLinked(p.linked)}
+    projects={projects.filter((p) => projectWears(p, tags))}
+    ctx={{ def: LINK_DEF, remote, openRecord, say }} />
+}
 
 // A next note being made (flow.js): one at a time, whichever editor asked.
 let following = false
-function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpenNote, onPdf, make, flow: notes, buffers }) {
+function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpenNote, onPdf, make, flow: notes, buffers, openRecord }) {
   const [n, setN] = useState(null)
   const [f, setF] = useState(null)
   const fNow = useRef(null)
@@ -950,7 +946,9 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
   useEffect(() => { focusOnVim() }, [])
   useEffect(() => {
     document.body.classList.toggle('nt-vim', vimKeys)
-    try { window.parent?.postMessage({ lilakVimOn: vimKeys }, '*') } catch { /* no parent */ }
+    const tell = () => { try { window.parent?.postMessage({ lilakVimOn: vimKeys }, '*') } catch { /* no parent */ } }
+    tell()
+    return onShownAgain(tell)          // the portal forgot it while another service was up
   }, [vimKeys])
   // The editor over the whole page, the title bar and the list included —
   // everything inside the portal's panel; the portal's own sidebar stays.
@@ -960,7 +958,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
   // written to the note; it holds while expanded.
   const [shut, setShut] = useState(false)
   // Find in this note, in the title row's right end: 0 shut, else bumped on
-  // each ⌘F so the box takes the keys again.
+  // each ⌥F so the box takes the keys again.
   const [finding, setFinding] = useState(0)
   const titleRow = useRef(null)
   useEffect(() => {
@@ -1356,7 +1354,13 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
         setPdfAt(body.pdf_at || '')
       })
       .catch((e) => say(String(e.message || e)))
-    return () => { alive = false }
+    // Kept behind another service and back: the note as it is now, unless something typed here is not saved yet.
+    const off = onShownAgain(() => ask(`/notes/${encodeURIComponent(id)}`).then(({ body }) => {
+      const { f: cur, n: disk } = live.current
+      if (!alive || saving.current || !cur || !disk || body.version === disk.version || !saved(cur, disk)) return
+      setN(body); setF(body); setPdfAt(body.pdf_at || '')
+    }).catch(() => {}))
+    return () => { alive = false; off() }
   }, [id])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // The note saves itself a moment after you stop typing. A keystroke is not a
@@ -1733,8 +1737,8 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
   const steps = items && noteSteps(items, id)
   const titleOf = (s) => items?.find((x) => x.id === s?.id)?.title || ''
   const stepTo = (s, dir) => (
-    <button type="button" className="rl-btn nt-sym" disabled={!s} title={s ? `${titleOf(s)} · ${s.day}` : ''}
-      {...press(() => notes.step(s.id, titleOf(s)))}>{dir < 0 ? '‹' : '›'}</button>
+    <button type="button" className="rl-btn rl-key nt-sym" disabled={!s} title={s ? `${titleOf(s)} · ${s.day}` : ''}
+      {...press(() => notes.step(s.id, titleOf(s)))}><Ico name={dir < 0 ? 'caret-left' : 'caret-right'} /></button>
   )
   // A flow is a `#>name` tag in the text (racklist chain.js); the front
   // matter's chain is what came before, kept only for a flow not yet moved.
@@ -1961,26 +1965,30 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
               // open on something the note no longer is.
               if (tab && !toolsFor(MODES[v].kind).some((t) => t.id === tab)) setTab('')
             }} />
+          <NoteLinks id={id} title={f.title} linked={f.fields?.linked} tags={tags} openRecord={openRecord} say={say}
+            onLinked={locked || round ? undefined : (linked) => setF((st) => ({ ...st, fields: { ...(st.fields || {}), linked } }))} />
           {/* Recording shows only on the note being recorded: another note's bar stays its own. */}
           {(mode === 'raw' && recording.state === 'idle') || recording.note === id
             ? <>{recording.state === 'idle' ? <LangPick /> : null}<RecButton note={id} title={f.title} /></> : null}
-          {isDeck ? <button type="button" className="rl-btn" title={tr("nt_show_hint")} {...press(startShow)}>{tr("nt_show_btn")}</button> : null}
+          {isDeck ? <IconButton icon="presentation" title={tr("nt_show_hint")} {...press(startShow)} /> : null}
           {code ? (
-            <MenuPick value={f.fields?.lang || ''} label={tr("nt_code_lang")}
-              items={[['', tr("nt_code_plain")], ...LANGS.map((l) => [l, l])]}
-              onPick={(l) => setF((st) => {
+            <Select className="rl-in" steady value={f.fields?.lang || ''} aria-label={tr("nt_code_lang")}
+              onChange={({ target: { value: l } }) => setF((st) => {
                 const fields = { ...(st.fields || {}) }
                 if (l) fields.lang = l
                 else delete fields.lang
                 return { ...st, fields }
-              })} />
+              })}>
+              <option value="">{tr("nt_code_plain")}</option>
+              {LANGS.map((l) => <option key={l} value={l}>{l}</option>)}
+            </Select>
           ) : null}
           {/* The text's size, a step at a time — this browser's, every note's (#12). */}
           <span className="nt-zoom">
-            <button type="button" className="rl-btn nt-sym" title={tr("nt_zoom_out")} disabled={zoom <= ZOOM[0]} {...press(() => setZoom(zoom - 1))}>−</button>
+            <button type="button" className="rl-btn rl-key nt-sym" title={tr("nt_zoom_out")} disabled={zoom <= ZOOM[0]} {...press(() => setZoom(zoom - 1))}><Ico name="minus" /></button>
             <button type="button" className="rl-btn" title={tr("nt_zoom_reset")} aria-label={`${tr("nt_zoom_reset")} (${fsBase ? `${fsBase + zoom}px` : zoom})`} disabled={zoom === 0} {...press(() => setZoom(0))}><span className="nt-zoom-aa" aria-hidden="true"><small>A</small>A</span>
               <span className="nt-zoom-n" aria-hidden="true">{fsBase ? fsBase + zoom : zoom}</span></button>
-            <button type="button" className="rl-btn nt-sym" title={tr("nt_zoom_in")} disabled={zoom >= ZOOM[1]} {...press(() => setZoom(zoom + 1))}>+</button>
+            <button type="button" className="rl-btn rl-key nt-sym" title={tr("nt_zoom_in")} disabled={zoom >= ZOOM[1]} {...press(() => setZoom(zoom + 1))}><Ico name="plus" /></button>
           </span>
           {/* vim keys on: said in the bar, and pressed to go back to plain keys. */}
           {vimKeys ? <button type="button" className="rl-btn nt-vim-on" title={tr("nt_vim_off_hint")} {...press(() => setVim(false))}>VIM</button> : null}
@@ -2031,11 +2039,11 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
                  last — a box for a line nobody bookmarked. */
               <span className="nt-jump">
                 {isDeck ? (<>
-                  <button type="button" className="rl-btn" title={tr("nt_slide_prev")} aria-label={tr("nt_slide_prev")} {...press(() => stepSlide(-1))}>{'<<'}</button>
-                  <button type="button" className="rl-btn" title={tr("nt_slide_next")} aria-label={tr("nt_slide_next")} {...press(() => stepSlide(1))}>{'>>'}</button>
+                  <button type="button" className="rl-btn rl-key" title={tr("nt_slide_prev")} aria-label={tr("nt_slide_prev")} {...press(() => stepSlide(-1))}>{'<<'}</button>
+                  <button type="button" className="rl-btn rl-key" title={tr("nt_slide_next")} aria-label={tr("nt_slide_next")} {...press(() => stepSlide(1))}>{'>>'}</button>
                 </>) : null}
-                <button type="button" className="rl-btn" {...press(() => jump(1))}>{tr("nt_jump_top")}</button>
-                <button type="button" className="rl-btn" {...press(() => jump(lines))}>{tr("nt_jump_end")}</button>
+                <RowIcon icon="arrow-line-up" title={tr("nt_jump_top")} {...press(() => jump(1))} />
+                <RowIcon icon="arrow-line-down" title={tr("nt_jump_end")} {...press(() => jump(lines))} />
                 {last && !pins.includes(last) ? (
                   <button type="button" className="rl-btn nt-pin-go nt-pin-tmp" title={tr("nt_pin_last")}
                     {...press(() => jump(last))}>{last}</button>
@@ -2047,8 +2055,8 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
                     {...press(() => (isDeck ? toSlide(slideOf(ln)) : jump(ln)))}>{isDeck ? `#${slideOf(ln) + 1}` : ln}</button>
                 ))}
                 {pins.length ? (
-                  <button type="button" className="rl-btn" title={tr("nt_pin_clear_hint")}
-                    {...press(() => { setPins(clearPins(id)); setGo(null) })}>{tr("nt_pin_clear")}</button>
+                  <RowIcon icon="eraser" title={tr("nt_pin_clear_hint")} label={tr("nt_pin_clear")}
+                    {...press(() => { setPins(clearPins(id)); setGo(null) })} />
                 ) : null}
                 {/* A form, so the Enter key is the `go` button and neither has to
                     be told about the other. */}
@@ -2059,7 +2067,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
                 }}>
                   <input className="rl-in nt-gotoin" inputMode="numeric" value={num} title={tr(isDeck ? "nt_slide_at_hint" : "nt_jump_hint")}
                     placeholder={tr(isDeck ? "nt_slide_at" : "nt_jump_at")} onChange={(e) => setNum(e.target.value.replace(/\D/g, ''))} />
-                  <button type="submit" className="rl-btn">{tr("nt_jump_go")}</button>
+                  <RowIcon type="submit" icon="arrow-elbow-down-left" title={tr("nt_jump_go")} />
                 </form>
               </span>
             ) : (
@@ -2081,34 +2089,17 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
                 ) : null}
               </>
             )}
-            {/* Find in this note, in the right end of this row (the pane's ⌘F
+            {/* Find in this note, in the right end of this row (the pane's ⌥F
                 comes here too, racklist service.jsx), then expand. */}
             {finding ? <PaneFind className="nt-tfind" again={finding} scope={() => root.current} onClose={() => setFinding(0)} /> : null}
-            <button type="button" className={`nt-titlebtn${finding ? ' on' : ''}`} title={tr("nt_find_hint")} aria-label={tr("nt_find_hint")}
-              aria-pressed={!!finding} {...press(() => setFinding(finding ? 0 : 1))}>
-              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                <circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" />
-              </svg>
-            </button>
+            <RowIcon icon="search" on={!!finding} title={tr("nt_find_hint")} {...press(() => setFinding(finding ? 0 : 1))} />
             {wide ? (
-              <button type="button" className={`nt-titlebtn${shut ? ' on' : ''}`} aria-pressed={shut}
-                title={tr(shut ? "nt_shut_off" : "nt_shut_on")} aria-label={tr(shut ? "nt_shut_off" : "nt_shut_on")}
-                {...press(() => setShut((s) => !s))}>
-                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor"
-                  strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="7" width="10" height="7" rx="1" />
-                  <path d={shut ? "M5 7V5a3 3 0 0 1 6 0v2" : "M5 7V5a3 3 0 0 1 6 0"} />
-                </svg>
-              </button>
+              <RowIcon icon={shut ? 'lock-simple' : 'lock-simple-open'} on={shut} title={tr(shut ? "nt_shut_off" : "nt_shut_on")}
+                {...press(() => setShut((s) => !s))} />
             ) : null}
-            <button type="button" className={`nt-titlebtn${wide ? ' on' : ''}`} aria-pressed={wide}
-              title={tr(wide ? "nt_wide_off_hint" : "nt_wide_hint")} aria-label={tr(wide ? "nt_wide_off" : "nt_wide_btn")}
-              {...press(() => setWide((w) => !w))}>
-              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor"
-                strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-                {wide ? <path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4" /> : <path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" />}
-              </svg>
-            </button>
+            <RowIcon icon={wide ? 'corners-in' : 'corners-out'} on={wide}
+              title={tr(wide ? "nt_wide_off_hint" : "nt_wide_hint")} label={tr(wide ? "nt_wide_off" : "nt_wide_btn")}
+              {...press(() => setWide((w) => !w))} />
           </div>
           {/* Reading, in place of the text — the same sheet the print page
               draws. Everything else about the tab stays where it was, tools
@@ -2262,7 +2253,7 @@ export function PrintView({ ids }) {
               would be the same words twice. */}
           <p className="nt-meta">
             {n.date}
-            {Object.entries(n.fields || {}).map(([k, v]) => ` · ${k}: ${v}`)}
+            {Object.entries(n.fields || {}).filter(([k]) => k !== 'linked').map(([k, v]) => ` · ${k}: ${v}`)}
           </p>
           <NoteFiles.Provider value={n.id}><Rendered>{headed(n)}</Rendered></NoteFiles.Provider>
         </article>

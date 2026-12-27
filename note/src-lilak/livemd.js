@@ -11,7 +11,9 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Rendered } from './reading.jsx'
 import { holdSlide } from './slides.jsx'
-import { tickLine, headingNumbers, figureOf, figureList, picSizes, notePicSize, isAudio, isProject, isAuthor, onProjChoices, onAuthorChoices, onJobChoices, jobOf, JOB_RE, mathFences, extraBlanks, overdue, commentSpans, highlightSpans, arrowSpans, MATH, FIGURE_RE, URGENT_RE } from './marks.js'
+import { icoHtml } from './icohtml.js'
+import { meClass } from 'racklist/me.jsx'
+import { tickLine, headingNumbers, figureOf, figureList, picSizes, notePicSize, isAudio, isProject, isAuthor, authorOf, onProjChoices, onAuthorChoices, onJobChoices, jobOf, JOB_RE, mathFences, extraBlanks, overdue, commentSpans, highlightSpans, arrowSpans, MATH, FIGURE_RE, URGENT_RE } from './marks.js'
 
 /** Markdown drawn on top of the text that IS the file.
  *
@@ -459,11 +461,11 @@ class Bar extends WidgetType {
     })
     cell('nt-fig-name', name.split('/').pop(), name)
     // Two copies, as icons: the file's name, and the picture itself. Each says
-    // ✓ a moment when it took, ✕ when the browser would not.
+    // a check a moment when it took, an x when the browser would not.
     const copier = (cls, icon, hint, run) => {
       const b = button(cls, '', hint, () => {
         run().then((ok) => {
-          b.textContent = ok ? '✓' : '✕'
+          b.innerHTML = icoHtml(ok ? 'check' : 'x')
           setTimeout(() => { b.innerHTML = icon }, 1200)
           view.focus()
         })
@@ -1227,7 +1229,7 @@ function build(view, fileSrc, numbered) {
       if (!isAuthor(m[2])) continue
       const start = at(m.index + m[1].length)
       if (inCode(start)) continue
-      marks.push(Decoration.mark({ class: 'nt-auth-in' }).range(start, start + 1 + m[2].length))
+      marks.push(Decoration.mark({ class: `nt-auth-in${authorOf(m[2]).shared ? ' shared' : ''}${meClass(authorOf(m[2]))}` }).range(start, start + 1 + m[2].length))
       if (!shown(start)) hide(start, start + 1)
     }
     // On its line it is the text, marked; off it, the ticket.

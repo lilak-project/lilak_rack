@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react'
 import Select from 'lilak-ui/components/Select.jsx'
 import { api, fileSrc, noteQ } from '../api.js'
 import { LANGS, askReady, keepFile, setKeepFile, setLang, start, stop, useRecording } from '../recorder.js'
-import { press } from 'racklist'
+import { press, IconButton, RackField, BoxActs, BoxNote, BoxSec } from 'racklist'
 import { tr } from 'lilak-ui/i18n.jsx'
+import { Ico } from 'racklist/iconbutton.jsx'
 
 /** 녹음 — the buttons for the service's one recorder (recorder.js): on the
  *  원문 bar and in this tab, which also keeps the note's recordings. */
@@ -34,14 +35,11 @@ export function RecButton({ note, title }) {
   if (r.state === 'rec') {
     return (
       <button type="button" className="rl-btn nt-rec-on" title={tr('nt_rec_stop')}
-        {...press(() => stop())}>■ {clock(r.sec)}</button>
+        {...press(() => stop())}><Ico name="stop" weight="fill" /> {clock(r.sec)}</button>
     )
   }
   return (
-    <button type="button" className="rl-btn" disabled={!r.ready || r.state === 'busy'}
-      title={r.ready === false ? tr('nt_rec_none') : tr('nt_rec_start')} {...press(() => start(note, title))}>
-      {r.state === 'busy' ? tr('nt_rec_busy') : tr('nt_rec_start')}
-    </button>
+    <IconButton icon="microphone" title={r.state === 'busy' ? tr('nt_rec_busy') : r.ready === false ? tr('nt_rec_none') : tr('nt_rec_start')} disabled={!r.ready || r.state === 'busy'} {...press(() => start(note, title))} />
   )
 }
 
@@ -61,42 +59,46 @@ function Body({ note, setNote, say }) {
   }
 
   const mine = [...new Set([...String(note.body).matchAll(REC_EMBED)].map((m) => m[1]))]
-  return (
-    <div className="nt-rec">
-      <div className="nt-rec-row">
-        <RecButton note={note.id} title={note.title} />
-        {r.ready === false ? <span className="rl-hint">{tr('nt_rec_none')}</span> : null}
+  return (<>
+    <BoxActs>
+      <RecButton note={note.id} title={note.title} />
+      <span className="rl-hint" title={tr('nt_rec_how')}>{tr(r.state === 'busy' ? 'nt_rec_busy' : 'nt_rec_say')}</span>
+    </BoxActs>
+    {r.ready === false ? <BoxNote>{tr('nt_rec_none')}</BoxNote> : null}
+    {r.setup ? (
+      // What this host lacks, and how to give it: whisper does not come with the note.
+      <BoxNote>
+        <span>{tr('nt_rec_missing', r.setup.missing.map((m) => (m === 'model' ? tr('nt_rec_model', r.setup.model) : m)).join(', '))}</span>
+        <span>{tr('nt_rec_setup')}</span>
+        <code className="rl-mono nt-rec-cmd">sh {r.setup.setup}</code>
+      </BoxNote>
+    ) : null}
+    <BoxSec id="note-rec-set" label={tr('nt_sec_settings')}>
+      <div className="rl-rec">
+        <RackField label={tr('nt_rec_lang')}><LangPick /></RackField>
+        <RackField label={tr('nt_tab_files')}>
+          <label className="nt-check">
+            <input type="checkbox" checked={keep} disabled={r.state !== 'idle'}
+              onChange={(e) => { setKeep(e.target.checked); setKeepFile(e.target.checked) }} />{tr('nt_rec_keep')}</label>
+        </RackField>
       </div>
-      {r.setup ? (
-        // What this host lacks, and how to give it: whisper does not come with the note.
-        <div className="nt-rec-setup">
-          <div className="rl-hint">{tr('nt_rec_missing', r.setup.missing.map((m) => (m === 'model' ? tr('nt_rec_model', r.setup.model) : m)).join(', '))}</div>
-          <div className="rl-hint">{tr('nt_rec_setup')}</div>
-          <code className="rl-mono nt-rec-cmd">sh {r.setup.setup}</code>
-        </div>
-      ) : null}
-      <label className="nt-rec-row">
-        <span>{tr('nt_rec_lang')}</span>
-        <LangPick />
-      </label>
-      <label className="nt-rec-row">
-        <input type="checkbox" checked={keep} disabled={r.state !== 'idle'}
-          onChange={(e) => { setKeep(e.target.checked); setKeepFile(e.target.checked) }} />
-        <span>{tr('nt_rec_keep')}</span>
-      </label>
-      <div className="rl-hint">{tr('nt_rec_how')}</div>
-      {mine.length ? <div className="rl-hint">{tr('nt_rec_list')}</div> : null}
-      {mine.map((name) => (
-        <div key={name} className="nt-rec-item">
-          <span className="rl-mono rl-hint">{name}</span>
-          <audio controls preload="none" src={fileSrc(name, note.id)} />
-          {sure === name
-            ? <button type="button" className="rl-btn rl-danger" {...press(() => drop(name))}>{tr('nt_rec_del_sure')}</button>
-            : <button type="button" className="rl-btn" {...press(() => setSure(name))}>{tr('nt_rec_del')}</button>}
-        </div>
-      ))}
-    </div>
-  )
+    </BoxSec>
+    <BoxSec id="note-recs" label={tr('nt_rec_list')} n={mine.length}>
+      {!mine.length ? <p className="rl-tempty">{tr('rk_none')}</p> : (
+        <ul className="rl-tlist">
+          {mine.map((name) => (
+            <li key={name} className="nt-rec-item">
+              <span className="rl-tgo rl-mono" title={name}>{name}</span>
+              {sure === name
+                ? <button type="button" className="rl-btn rl-danger" {...press(() => drop(name))}>{tr('nt_rec_del_sure')}</button>
+                : <IconButton icon="trash" className="rl-danger" title={tr('nt_rec_del')} {...press(() => setSure(name))} />}
+              <audio controls preload="none" src={fileSrc(name, note.id)} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </BoxSec>
+  </>)
 }
 
 export default {

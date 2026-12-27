@@ -23,7 +23,7 @@ export default {
   as_unhide: "숨김 해제",
   as_asset: "자산",
   as_unit: "개",
-  as_find_hint: "자산번호 · 이름 · 위치 · 메모   (⌘F)",
+  as_find_hint: "자산번호 · 이름 · 위치 · 메모   (⌥F)",
   as_need_number: "자산번호가 있어야 합니다.",
   as_number_taken: "같은 번호가 있습니다.",
   as_photo_sticker: "자산 스티커",
@@ -117,6 +117,7 @@ export default {
   as_numbers_counts: (a0, a1, a2) => `번호 ${a0}개 · 여기 있음 ${a1} · 없음 ${a2}`,
   as_not_here: (a0) => `여기 없는 번호: ${a0}`,
   // A manager's settings, hidden assets, an asset's lists (settings.jsx, main.jsx).
+  as_set_others: "다른 사람이 할 수 있는 일",
   as_set_move: "위치 변경 허용",
   as_set_move_hint: "끄면 관리자가 아닌 사람은 위치 적용을 바로 할 수 없고, 승인 요청을 해서 관리자의 승인을 기다립니다",
   as_set_create: "새 자산 추가 허용",
@@ -153,5 +154,6 @@ export default {
   as_scan_register: "+ 등록",
   as_scan_drop: "빼기",
   as_scan_clear: "비우기",
+  as_scan_clear_sure: (n) => `${n}개 모두 비울까요?`,
   as_scan_list_name: (a0) => `스캔 ${a0}`,
 }

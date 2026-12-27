@@ -227,7 +227,7 @@ export function ExportPane({ api, etab }) {
         for (const [c, group] of byClass(assets)) {
           const blob = await H.build({
             version: 1, title: `${title} - ${c}`, savedAt: new Date().toISOString(),
-            printSettings: { fontSize: 12, rowStart: 1, orientation: 'portrait', viewMode: 'wide', description: 'hide', photos: 'show' },
+            printSettings: { fontSize: 'var(--rk-fs-sub)', rowStart: 1, orientation: 'portrait', viewMode: 'wide', description: 'hide', photos: 'show' },
             request: { type: '', fields: {} },
             rows: group.map((a) => ({ assetNumber: a.assetId, assetName: a.name || '', assetDescription: a.description || '',
               numberPhoto: a.photo2 || '', wholePhoto: a.photo1 || '' })),
