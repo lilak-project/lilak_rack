@@ -12,6 +12,7 @@ export default {
   rm_type: "Type",
   rm_title_field: "Title",
   rm_authors: "Authors",
+  rm_abstract: "Abstract",
   rm_institution: "Institution",
   rm_pac_hint: "Goes after PAC — a number for RIKEN (27), a year for RAON·JYFL (2026).",
   rm_journal: "Journal",

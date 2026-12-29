@@ -12,6 +12,7 @@ export default {
   rm_type: "종류",
   rm_title_field: "제목",
   rm_authors: "저자",
+  rm_abstract: "초록",
   rm_institution: "기관",
   rm_pac_hint: "PAC 뒤에 들어갑니다 — RIKEN은 번호(27), RAON·JYFL은 해(2026).",
   rm_journal: "저널",

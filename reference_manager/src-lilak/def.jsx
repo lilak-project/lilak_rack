@@ -102,6 +102,7 @@ export default {
       { k: 'impl', label: tr("rm_impl"), type: 'text', placeholder: 'FRESCO iter=1', when: shows('impl'),
         hint: tr("rm_impl_hint") },
       { k: 'authors', label: tr("rm_authors"), type: 'authors', of: 'authors', when: shows('authors') },
+      { k: 'abstract', label: tr("rm_abstract"), type: 'longtext', rows: 6, when: shows('abstract') },
       // Worked out from the parts, so they cannot drift from what is stored.
       { k: 'a1', label: 'first author', get: (r, ctx) => firstAuthor(ctx.doc, r),
         person: (r, ctx) => { const a = authorRows(r)[0], rec = autRec(ctx.doc, a); return rec ? spellings(rec) : a?.name },

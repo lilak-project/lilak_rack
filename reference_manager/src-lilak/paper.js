@@ -322,12 +322,12 @@ export function parseRis(src) {
 // their own (a method). A part is a place inside any of them. Each bundle is
 // one colour in the editor, lighting the fields its kinds use; a field no kind
 // of the record uses is out of the way until asked for.
-const BIB = ['authors', 'journal', 'volume', 'pages', 'year', 'doi', 'pdf']
+const BIB = ['authors', 'abstract', 'journal', 'volume', 'pages', 'year', 'doi', 'pdf']
 export const KINDS = [
   { k: 'pub', color: '#2f6fde', types: {
     paper: BIB, thesis: BIB, writing: BIB,
-    report: ['authors', 'inst', 'number', 'year', 'doi', 'pdf'],
-    proposal: ['authors', 'inst', 'pac', 'year', 'pdf'],
+    report: ['authors', 'abstract', 'inst', 'number', 'year', 'doi', 'pdf'],
+    proposal: ['authors', 'abstract', 'inst', 'pac', 'year', 'pdf'],
     // A textbook's page means nothing without its edition.
     book: ['authors', 'publisher', 'edition', 'isbn', 'year', 'pdf'],
     regulation: ['inst', 'number', 'date', 'pdf'],
