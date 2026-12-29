@@ -427,7 +427,8 @@ def decide(cid: str, request: Request, body: dict = Body(...), me: dict = Depend
                     change = {"status": "checked", "decidedAt": now,
                               "made": ap.retitle(c, request.headers.get("authorization", ""), body.get("title"))}
                 else:
-                    change = {"status": "approved", "decidedAt": now, "made": ap.approve(c, request.headers.get("authorization", ""), pick, more),
+                    change = {"status": "approved", "decidedAt": now, "made": ap.approve(c, request.headers.get("authorization", ""), pick, more,
+                                                                                               DOC.read().get("inbox") or []),
                               **({"picked": sorted(pick)} if pick is not None else {}), **({"more": more} if more else {})}
             except ap.AlreadyDone:            # a todo_done ticked already: closed, nothing changed
                 change = {"status": "checked", "decidedAt": now}

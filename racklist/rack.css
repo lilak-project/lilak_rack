@@ -823,7 +823,7 @@ body.rl-resizing .rl-hit:hover { background: transparent; }
 .rl-card-band .rl-btn { box-sizing: border-box; height: var(--rk-ctl); }
 .rl-card-band .rl-btn.rl-to { border-color: transparent; background: none; }
 .rl-card-band .rl-btn.rl-to:hover:not(:disabled) { background: var(--rk-head); }
-.rl-card-band .rl-btn.rl-to.rl-save { background: var(--rk-cite); color: var(--rk-cite-t); }
+.rl-btn.rl-big, .rl-card-band .rl-btn.rl-big { box-sizing: border-box; height: calc(var(--rk-bar) - 5px); min-width: 96px; justify-content: center; gap: 6px; font-weight: 600; }      /* the band's height: save, in settings */
 .rl-card > .rl-rec { grid-template-columns: 170px minmax(0, 1fr); }
 .rl-card > .rl-rec > .rl-fl { background: var(--rk-b10); overflow-wrap: anywhere; }
 .rl-card-free .rl-hint { font-size: var(--rk-fs-sub); }
@@ -1034,16 +1034,16 @@ button.rl-auth { cursor: pointer; }
 /* A record of another service, named by this one (types.jsx LinkChip): that service's icon and colour. */
 .rl-link {
   --c: var(--rk-cite-t);
-  display: inline-flex; align-items: center; box-sizing: border-box; height: var(--rk-row); min-width: 0; max-width: 100%;
+  display: inline-flex; align-items: center; box-sizing: border-box; min-height: var(--rk-row); min-width: 0; max-width: 100%;
   border: 1px solid color-mix(in srgb, var(--c) 45%, var(--rk-edge)); background: color-mix(in srgb, var(--c) 10%, var(--rk-panel));
 }
 .rl-link:hover { background: color-mix(in srgb, var(--c) 20%, var(--rk-panel)); }
 .rl-link > button:first-child {
-  display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 8px;
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; align-self: stretch; padding: 0 8px;
   border: 0; background: none; color: var(--rk-ink); font: inherit; font-size: var(--rk-fs); cursor: pointer;
 }
 .rl-link > button:first-child:not(:last-child) { padding-right: 2px; }
-.rl-link > button:first-child > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-link > button:first-child > span { min-width: 0; overflow-wrap: anywhere; text-align: left; }      /* a long name takes a second line */
 .rl-link > button:first-child > svg { flex: none; color: color-mix(in srgb, var(--c) 75%, var(--rk-ink)); }
 
 /* My own name (me.jsx): a sky blue chip, whatever it is drawn as — a word in a list too. */
@@ -1099,7 +1099,7 @@ button.rl-auth { cursor: pointer; }
 .rl-acts .rl-to:active:not(:disabled) { transform: none; }
 .rl-acts .rl-to + .rl-to:not(.rl-go) { margin-left: -7px; }       /* the gap, and one line for two */
 /* The links button (links.jsx): its icon and how many, as wide as they are; and what it opens, a dropdown's list. */
-.rl-acts .rl-btn.rl-links:not(.rl-go) { width: auto; min-width: 27px; padding: 0 6px; gap: 3px; }
+.rl-acts .rl-btn.rl-links:not(.rl-go) { min-width: max-content; padding: 0 6px; gap: 3px; }      /* over the 26px a bar's first cell is given, too */
 .rl-links > span { font-size: var(--rk-fs-sub); }
 .rl-acts .rl-to.rl-linked:not(:disabled) { background: color-mix(in srgb, var(--rk-proj) 20%, var(--rk-panel)); color: var(--rk-proj); }      /* linked with something */
 .rl-acts .rl-to.rl-linked:is(:hover, .on):not(:disabled) { background: color-mix(in srgb, var(--rk-proj) 32%, var(--rk-panel)); }
@@ -2002,6 +2002,9 @@ body.rl-moving, body.rl-moving * { cursor: grabbing !important; }
 .rl-fl-split > .rl-browse-body { min-width: 0; }
 .rl-fl-split:has(> .rl-fl-view) > .rl-browse-body { flex: 0 0 38%; }
 .rl-fl-view { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--rk-edge); }
+.rl-fl-split:has(> .rl-fl-apart) { flex-direction: column; }      /* a PDF, in a window of its own: only its bar here */
+.rl-fl-split:has(> .rl-fl-apart) > .rl-browse-body { flex: 1 1 auto; }
+.rl-fl-view.rl-fl-apart { flex: none; border-left: 0; border-top: 1px solid var(--rk-edge); }
 .rl-fl-img { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: var(--rk-ground); }
 .rl-fl-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .rl-fl-tree { padding: 0; }

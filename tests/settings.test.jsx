@@ -17,6 +17,7 @@ it('a switch says what it becomes, once; typed changes light the floppy; the inf
   await act(async () => { on.click(); off.click(); floppy().click() })
   expect(set.mock.calls).toEqual([[false]])      // pressing what it already is does nothing
   expect(save).not.toHaveBeenCalled()
+  expect(floppy().textContent).toMatch(/^(save|저장)$/i)      // a word, not a bare icon
   await act(async () => root.render(card(true)))
   await act(async () => floppy().click())
   expect(save).toHaveBeenCalledTimes(1)

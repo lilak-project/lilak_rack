@@ -8,11 +8,12 @@ import { IconButton, Ico } from './iconbutton.jsx'
 import { FootFind } from './bar.jsx'
 import { BrowseList } from './browse.jsx'
 import { folderLevel } from './files.jsx'
+import { openWindow } from './portal.js'
 
 /**
  * A folder of files as a tab of its own: the tree of folders at the left, the level being looked at
  * beside it (browse.jsx BrowseList), and the file pressed shown under it — beside it where there is
- * room. NEON's file window (neon_ui/src/files.tsx) in RACK's clothes.
+ * room. A PDF opens in a window of its own; here only its bar stands, under the list. NEON's file window (neon_ui/src/files.tsx) in RACK's clothes.
  *
  * It does not know where the files come from; the caller has them all, by their path:
  *   files      [{ path: 'a/b.pdf', name, size, mtime (seconds), id? }] — id where a path may change hands
@@ -25,6 +26,7 @@ import { folderLevel } from './files.jsx'
  *   more       there are files that did not come
  */
 const IMAGE = /\.(png|jpe?g|gif|svg|webp)$/i
+const APART = /\.(pdf|hwpx?)$/i          // an hwp is shown as a PDF
 const idOf = (f) => f.id ?? f.path
 const dirOf = (p) => p.slice(0, Math.max(0, p.lastIndexOf('/')))
 const plain = (s) => String(s).normalize('NFC').toLowerCase()
@@ -108,7 +110,7 @@ export function RackFileBrowser({ files, view, get, top, where, kinds, tools, ac
               })}
             </nav>)}
           <BrowseList at={{ ...level, more }} go={go} on={at} kind={kinds && ((f) => kinds.name(kinds.of(f)))}
-            onFile={(f) => setAt(idOf(f))} fileTitle={tr('rk_click_view')} none={flat ? tr('rk_fl_none') : undefined} />
+            onFile={(f, stepped) => { setAt(idOf(f)); if (!stepped && APART.test(f.path) && view(f)) openWindow(view(f)) }} fileTitle={tr('rk_click_view')} none={flat ? tr('rk_fl_none') : undefined} />
         </div>
         {shown && <FileView f={shown} src={view(shown)} href={get(shown)} shut={shut}>{tools?.(shown, shut)}</FileView>}
       </div>
@@ -118,18 +120,19 @@ export function RackFileBrowser({ files, view, get, top, where, kinds, tools, ac
 
 /** The file pressed: what may be done with it, and what is in it. */
 function FileView({ f, src, href, shut, children }) {
+  const apart = src && APART.test(f.path)
   return (
-    <section className="rl-fl-view" aria-label={f.name}>
+    <section className={`rl-fl-view${apart ? ' rl-fl-apart' : ''}`} aria-label={f.name}>
       <div className="rl-acts rl-fl-bar">
         <span className="rl-fl-name" title={f.path}>{f.path.split('/').pop()}</span>
         <span className="rl-acts-end">
           {children}
-          {src && <IconButton icon="arrow-square-out" title={tr('rk_new_window')} href={src} target="_blank" rel="noreferrer" />}
+          {src && <IconButton icon="arrow-square-out" title={tr('rk_new_window')} onClick={() => openWindow(src)} />}
           <IconButton icon="download" title={tr('rk_download')} href={href} download />
           <IconButton icon="x" title={tr('rk_close')} onClick={shut} />
         </span>
       </div>
-      {!src ? <p className="rl-msg">{tr('rk_cannot_show_download_only')}</p>
+      {apart ? null : !src ? <p className="rl-msg">{tr('rk_cannot_show_download_only')}</p>
         : IMAGE.test(f.path) ? <div className="rl-fl-img"><img src={src} alt={f.name} /></div>
           : <iframe key={idOf(f)} className="rl-pdfview" src={src} title={f.name} />}
     </section>

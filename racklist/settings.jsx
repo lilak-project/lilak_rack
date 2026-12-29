@@ -13,7 +13,7 @@ import { McpRoute } from './mcproute.jsx'
  *    </SettingCard>
  *
  *  Saving is one rule: a switch or a choice is saved as it is pressed; what is typed waits for the
- *  floppy on the card's band. `tools`: the card's other buttons. `free`: what is no name and value, under
+ *  save button on the card's band. `tools`: the card's other buttons. `free`: what is no name and value, under
  *  them. `said`: how the last thing went. */
 export function SettingCard({ icon, title, dirty = false, onSave, onRevert, tools, said, free, children }) {
   const note = dirty ? tr('rk_unsaved_changes') : said
@@ -25,7 +25,7 @@ export function SettingCard({ icon, title, dirty = false, onSave, onRevert, tool
         {note && <span className="rl-hint" role="status">{note}</span>}
         {tools}
         {onRevert && dirty && <IconButton icon="arrow-counter-clockwise" title={tr('rk_revert')} onClick={onRevert} />}
-        {onSave && <IconButton icon="save" className={dirty ? 'rl-save' : ''} title={tr('rk_save')} disabled={!dirty} onClick={onSave} />}
+        {onSave && <button type="button" className={`rl-btn rl-big${dirty ? ' rl-go' : ''}`} disabled={!dirty} onClick={onSave}><KitIcon name="save" size={IC} />{tr('rk_save')}</button>}
       </header>
       {children && <div className="rl-rec">{children}</div>}
       {free && <div className="rl-card-free">{free}</div>}

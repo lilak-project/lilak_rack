@@ -639,7 +639,8 @@ function RackList({ def: declared, slots = {} }) {
 
   // A column may belong to some tabs only (a group's core on that group's tab).
   const cols = useMemo(() => L.colsOf('', colSets[''].map((c) => (c.id ? { ...c, id: c.id({ doc }) } : c))).filter((c) => !c.when || c.when(tab, { doc }))
-    .map((c) => (typeof c.label === 'function' ? { ...c, label: c.label({ doc }) } : c)), [L.colsOf, colSets, tab, doc])   // eslint-disable-line react-hooks/exhaustive-deps
+    .map((c) => (typeof c.label === 'function' || typeof c.w === 'function'
+      ? { ...c, label: typeof c.label === 'function' ? c.label({ doc }) : c.label, w: typeof c.w === 'function' ? c.w({ doc }) : c.w } : c)), [L.colsOf, colSets, tab, doc])   // eslint-disable-line react-hooks/exhaustive-deps
   const [tagAgain, setTagAgain] = useState(0)
   // The other services' tags are for the tags tab (its columns, its rows, a
   // merge's names); an editor's suggestions ask on their own (useSharedTags).

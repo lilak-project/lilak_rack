@@ -206,3 +206,28 @@ if (typeof window !== 'undefined') window.addEventListener('message', (e) => {
   document.querySelectorAll('iframe').forEach((f) => f.contentWindow?.postMessage(e.data, window.location.origin))   // a page in this one's pane too
 })
 export const onShownAgain = (f) => { backs.add(f); return () => { backs.delete(f) } }
+
+/** A new tab for an address. `window.open` can be refused — a frame, a popup
+ *  blocker, the portal's own proxy — and then a link clicked in the page's own
+ *  name is not. The print page was opening nothing at all inside the portal. */
+export function openTab(url) {
+  const w = window.open(url, '_blank', 'noopener')
+  if (w) return
+  const a = document.createElement('a')
+  a.href = url
+  a.target = '_blank'
+  a.rel = 'noreferrer noopener'
+  document.body.append(a)
+  a.click()
+  a.remove()
+}
+
+/** A window of its own rather than a tab: the print page beside the note it
+ *  prints, a PDF beside its record. Opened WITHOUT `noopener` (which makes `open`
+ *  answer null even when it worked) and cut loose after; a refused one falls back
+ *  to a tab. */
+export function openWindow(url) {
+  const w = window.open(url, '_blank', `popup,width=${Math.min(1200, screen.availWidth)},height=${screen.availHeight}`)
+  if (w) { w.opener = null; return }
+  openTab(url)
+}

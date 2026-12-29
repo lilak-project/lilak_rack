@@ -7,7 +7,8 @@ of it (left out: that service's main project). Yes makes the record there
 through the portal, as the person deciding — with a token the portal delegates for
 that one project and a few minutes (lilak_portal_auth.delegate), never the person's own:
   activity  POST activities/api/records         (an update: /api/records/update)
-  note      POST note/api/notes, then PUT its body        (an update: the body grows)
+  note      POST note/api/notes, then PUT its body        (an update: the body grows by a `## 업데이트 <day>`
+            part, put among those already there by when each came in, whatever order they are approved in)
   job       POST jobboard/api/submit
   note_delete  DELETE note/api/notes/{noteId}            (into the note bin, 30 days) — only if the
                note is still as the candidate showed it (its body = `excerpt`)
@@ -32,7 +33,7 @@ import re
 import time
 import urllib.error
 import urllib.request
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 SVC = {"activity": "activities", "note": "note", "job": "jobboard", "note_delete": "note", "file_delete": "note", "purchase": "paperwork"}
@@ -317,12 +318,50 @@ def fills(c: dict, rec: dict) -> dict:
     return out
 
 
+def came(c: dict) -> tuple:
+    """When a candidate came in, as the inbox's order has it: its mail's day (none: the day it was made),
+    then when it was made, then its id (a mail task's …-n1, …-n2 are made in one second)."""
+    try:
+        made = datetime.fromisoformat(str(c.get("createdAt") or "")).astimezone(timezone.utc).isoformat()
+    except ValueError:
+        made = ""
+    day = str(c.get("date") or c.get("createdAt") or "")[:10]
+    return day, made, [int(x) if x.isdigit() else 0 for x in re.split(r"(\d+)", str(c.get("id") or ""))[1::2]]
+
+
+_UPDATE = re.compile(r"^## 업데이트 (\d{4}-\d{2}-\d{2})[ \t]*$", re.M)
+_SOURCE = re.compile(r"^출처: [^「\n]*?(\d{4}-\d{2}-\d{2})", re.M)
+
+
+def put_update(body: str, c: dict, earlier: list) -> str:
+    """`body` with the update `c` before the first update part that came in later, else at the end. Nothing
+    already there is moved. A part's time is that of the candidate it was made from (`earlier`: this note's
+    approved updates), found by its source line and text; a part of no known one has its source line's day,
+    or its heading's."""
+    def time_of(part: str, day: str) -> tuple:
+        def like(x: dict) -> int:
+            src = from_line(x)
+            lines = {ln.strip() for ln in str(x.get("body") or "").splitlines() if len(ln.strip()) > 8}
+            return (1000 if src and f"출처: {src}" in part else 0) + sum(ln in part for ln in lines)
+        best = max(earlier, key=like, default=None)
+        if best is not None and like(best):
+            return came(best)
+        src = _SOURCE.search(part)
+        return (src.group(1) if src else day), "", []
+    heads, mine, add = list(_UPDATE.finditer(body)), came(c), changes(c)["add"]
+    for i, h in enumerate(heads):
+        end = heads[i + 1].start() if i + 1 < len(heads) else len(body)
+        if time_of(body[h.start():end], h.group(1)) > mine:
+            return body[:h.start()].rstrip() + add + "\n" + body[h.start():]
+    return body.rstrip() + add
+
+
 def changes(c: dict) -> dict:
     """What an update lays over: the activity's filled fields, or the note's added part."""
     if c.get("target") == "activity":
         return {k: (_ref(c[k]) if k == "parent" else str(c[k])) for k in UPDATABLE if _show(c.get(k))}
     src = from_line(c)
-    return {"add": f"\n\n## 업데이트 {date.today().isoformat()}\n\n{str(c.get('body') or '').strip()}\n"
+    return {"add": f"\n\n## 업데이트 {came(c)[0] or date.today().isoformat()}\n\n{str(c.get('body') or '').strip()}\n"
                    + (f"\n출처: {src}\n" if src else "")}
 
 
@@ -519,8 +558,9 @@ def todo_done(c: dict, auth: str) -> dict:
     raise Refused("노트가 계속 바뀌어 체크하지 못했습니다")
 
 
-def approve(c: dict, auth: str, pick=None, more=None) -> dict:
-    """Make it where it goes; the `made` the candidate is saved with."""
+def approve(c: dict, auth: str, pick=None, more=None, inbox=()) -> dict:
+    """Make it where it goes; the `made` the candidate is saved with. `inbox`: every candidate, for the
+    order of a note's updates."""
     why = blocked(c)
     if why:
         raise Refused(why)
@@ -546,8 +586,10 @@ def approve(c: dict, auth: str, pick=None, more=None) -> dict:
             call(auth, "POST", f"{base}/records/update", {"key": "activities", "id": rid, "fields": changes(c)})
         else:
             n = current(c, auth)
+            earlier = [x for x in inbox if x.get("status") == "approved" and x.get("target") == "note" and x.get("mode") == "update"
+                       and str((x.get("match") or {}).get("id")) == rid and (x.get("made") or {}).get("proj", proj) == proj]
             call(auth, "PUT", f"{base}/notes/{urllib.request.quote(rid, safe='')}",
-                 {"baseVersion": n["version"], "body": n["body"].rstrip() + changes(c)["add"]})
+                 {"baseVersion": n["version"], "body": put_update(str(n["body"]), c, earlier)})
     elif t == "job":
         # Submitted as the person approving: the job is theirs, the agent only asked.
         rid = call(auth, "POST", f"{base}/submit", makes(c, [])["job"])["id"]
@@ -591,6 +633,7 @@ def card(c: dict) -> dict:
     """One candidate as anything that shows the inbox draws it: no field it must know."""
     out = {"id": c.get("id"), "kind": "todo_done" if c.get("mode") == "todo_done" else c.get("target"), "title": title(c), "mode": c.get("mode") or "",
            "status": c.get("status", "waiting"), "from": c.get("from") or "", "date": c.get("date") or "",
+           "createdAt": c.get("createdAt") or "",
            "subject": c.get("subject") or "", "remark": c.get("remark") or "", "actions": actions(c),
            "blocked": blocked(c) if c.get("status", "waiting") in ("waiting", "held") and c.get("mode") != "checked" else "",
            "goes": "/".join(where(c)), "attachments": c.get("attachments") or [], "decidedAt": c.get("decidedAt") or "",

@@ -48,6 +48,18 @@ it('finds by kind over every folder', async () => {
   await act(async () => { const s = $('select')[0]; s.value = 'pic'; s.dispatchEvent(new Event('change', { bubbles: true })) })
   expect(names()).toEqual(['figs/old/two.png', 'figs/one.png'])
 })
+it('opens a PDF pressed in a window of its own, not one come to by the arrows', async () => {
+  const open = vi.spyOn(window, 'open').mockReturnValue({})
+  await key($('button.rl-browse-f')[1], 'ArrowUp')
+  await press($('button.rl-browse-f')[0])                  // the zip: on, so the arrows show
+  await key($('button.rl-browse-f')[0], 'ArrowDown')
+  expect(open).not.toHaveBeenCalled()
+  await press($('button.rl-browse-f')[1])
+  expect(open).toHaveBeenCalledTimes(1)
+  expect($('.rl-fl-view iframe')).toHaveLength(0)
+  expect($('.tool')).toHaveLength(1)                       // its bar stays
+  open.mockRestore()
+})
 it('shows the file pressed, the arrows go on, and its tool shuts it', async () => {
   await press($('button.rl-browse-f')[0])
   expect($('.rl-fl-view')).toHaveLength(1)

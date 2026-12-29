@@ -69,13 +69,13 @@ export function sorted(list, { k, desc }, kind) {
  *  kind, size, date), sorted by the label pressed; `..` when there is a level up. Every rack screen that
  *  browses files draws this one (#38): the browsing tab here, a folder of files (filelist.jsx).
  *    at: { path, up, dirs: [{ name, mtime, n }], files: [{ name, size, mtime }], more }
- *    go(path) — into a folder; onFile(file) — a file pressed; still — files do
+ *    go(path) — into a folder; onFile(file, stepped) — a file pressed, or come to by ↑ ↓; still — files do
  *    nothing but copy their path (the cursor says so); on — the id (or path) of the file shown;
  *    kind(file) — its kind in words, a column of its own; none — said when nothing is here.
  *  Keys on a line: ↑ ↓ to the next (a file is shown while one is), Enter in, Backspace up. */
 export function BrowseList({ at, go, onFile, still = false, fileTitle, on = null, kind, none }) {
   const [sort, setSort] = useState({ k: 'name', desc: false })
-  const box = useRef(null), typed = useRef(false)
+  const box = useRef(null), typed = useRef(false), stepped = useRef(false)
   // Gone into a folder by the keys: they go on from its first line.
   useEffect(() => { if (typed.current) box.current?.querySelector('button.rl-file')?.focus(); typed.current = false }, [at?.path])
   if (!at) return null
@@ -85,7 +85,7 @@ export function BrowseList({ at, go, onFile, still = false, fileTitle, on = null
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const lines = [...box.current.querySelectorAll('button.rl-file')], to = lines[lines.indexOf(line) + (e.key === 'ArrowDown' ? 1 : -1)]
       to?.focus()
-      if (on != null && to?.classList.contains('rl-browse-f')) to.click()
+      if (on != null && to?.classList.contains('rl-browse-f')) { stepped.current = true; to.click(); stepped.current = false }
     } else if (e.key === 'Backspace' && at.up != null) { typed.current = true; go(at.up) }
     else { if (e.key === 'Enter') typed.current = line.classList.contains('rl-browse-dir'); return }
     e.preventDefault(); e.stopPropagation()
@@ -115,7 +115,7 @@ export function BrowseList({ at, go, onFile, still = false, fileTitle, on = null
       ))}
       {sorted(at.files, sort, kind).map((f) => (
         <button key={`f${f.name}`} type="button" className={`rl-file rl-browse-f${still ? ' rl-browse-still' : ''}${on != null && (f.id ?? f.path) === on ? ' on' : ''}`}
-          title={[f.name, fileTitle].filter(Boolean).join('\n')} onClick={press(() => onFile(f))}>
+          title={[f.name, fileTitle].filter(Boolean).join('\n')} onClick={press(() => onFile(f, stepped.current))}>
           <span><Icon name="file" size={IC_ROW} /> {f.name}</span>{kind && <span>{kind(f)}</span>}<span>{size(f.size)}</span><span>{day(f.mtime)}</span>
         </button>
       ))}

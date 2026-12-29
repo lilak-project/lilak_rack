@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { colId, moveCol, placeCols } from '../racklist/hooks.js'
+import { itemColumns } from '../racklist/schema.js'
 import { fixedTabs } from '../racklist/schema.js'
 
 const c = (k, more) => ({ k, ...more })
@@ -34,4 +35,11 @@ describe('item.tabs as a function of the document', () => {
     expect(fixedTabs(def, { s: ['p', 'q'] }).map((t) => t.id)).toEqual(['p', 'q'])
     expect(fixedTabs(def, null).map((t) => t.id)).toEqual(['runs'])
   })
+})
+
+it("a column's width may be worked out from the document, and its class reaches the table", () => {
+  const w = ({ doc }) => doc.n
+  const c = itemColumns({ item: { fields: [{ k: 'a', label: 'a', col: { w, cls: 'mine' } }] } }).at(-1)
+  expect(c.w({ doc: { n: 68 } })).toBe(68)
+  expect(c.cls).toBe('mine')
 })

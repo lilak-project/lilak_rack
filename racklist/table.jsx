@@ -128,7 +128,7 @@ export function RackTable({ cols, onDrag, head, sort, onSort, facet, lit, childr
           <span key={c.k} data-col={c.fix ? undefined : colId(c)} onMouseDown={(e) => grab(e, i)}
             title={onDrag?.move && !c.fix ? tr('rk_col_move') : undefined}
             className={`${c.k === 'num' ? 'rl-gut' : 'rl-c'}`
-              + `${c.num ? ' rl-num' : ''}${c.k === 'chk' ? ' rl-chk' : ''}${lit?.includes(c.k) ? ' rl-lit-head' : ''}`}>
+              + `${c.num ? ' rl-num' : ''}${c.k === 'chk' ? ' rl-chk' : ''}${lit?.includes(c.k) ? ' rl-lit-head' : ''}${c.cls ? ` ${c.cls}` : ''}`}>
             {facet && i === 0 && c.fix ? (
               // Where every row was picked from: while a filter is chosen, what clears it.
               <button type="button" className="rl-fclear" title={tr("rk_filter_off")} aria-label={tr("rk_filter_off")}
@@ -150,14 +150,13 @@ export function RackTable({ cols, onDrag, head, sort, onSort, facet, lit, childr
               // turns over.
               <button type="button" className="rl-sort" onClick={() => onSort(c.k)}>
                 {c.label}{mark(c)}
-                {/* The one it is ordered by wears the arrow; the ones it falls
-                    back on wear their place in the stack, so a column you
-                    sorted three clicks ago still says it is doing something. */}
-                {sortRank(sort, c.k) === 0 && (
-                  <i className="rl-arrow">{asSorts(sort)[0].dir > 0 ? '↑' : '↓'}</i>
-                )}
-                {sortRank(sort, c.k) > 0 && (
-                  <i className="rl-arrow rl-dim">{sortRank(sort, c.k) + 1}</i>
+                {/* Every one it is ordered by wears its arrow; when they are several, its place
+                    in the stack beside it, so a column you sorted three clicks ago still says
+                    it is doing something, and that the number is about the order. */}
+                {sortRank(sort, c.k) >= 0 && (
+                  <i className={`rl-arrow${sortRank(sort, c.k) ? ' rl-dim' : ''}`}>
+                    {`${asSorts(sort)[sortRank(sort, c.k)].dir > 0 ? '↑' : '↓'}${asSorts(sort).length > 1 ? sortRank(sort, c.k) + 1 : ''}`}
+                  </i>
                 )}
               </button>
             ) : <>{c.label}{mark(c)}</>}
@@ -207,7 +206,7 @@ export function RackRow({ cols, cell, tone = {}, paint = {}, className, onClick,
         <span key={c.k}
           className={`${c.k === 'num' ? 'rl-gut' : 'rl-c'}`
             + `${c.k === 'chk' ? ' rl-chk' : ''}${c.num ? ' rl-num' : ''}`
-            + `${tone[c.k] ? ` rl-${tone[c.k]}` : ''}${paint[c.k] ? ` rl-paint-${paint[c.k]}` : ''}`}>
+            + `${tone[c.k] ? ` rl-${tone[c.k]}` : ''}${paint[c.k] ? ` rl-paint-${paint[c.k]}` : ''}${c.cls ? ` ${c.cls}` : ''}`}>
           {show(cell[c.k])}
         </span>
       ))}

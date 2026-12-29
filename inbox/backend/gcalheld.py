@@ -98,7 +98,8 @@ def card(h: dict) -> dict:
     """As approve.card has them, with `does` for the button; no discard, no hold."""
     side = say("행사용", "Events") if h["side"] == "main" else say("기타용", "Other")
     return {"id": _id(h), "kind": "gcal", "title": say("구글 동기화 대기", "Google sync waiting") + f" — {side}", "mode": "",
-            "status": "waiting", "from": "activities", "date": str(h.get("since") or "")[:10], "subject": "", "remark": "",
+            "status": "waiting", "from": "activities", "date": str(h.get("since") or "")[:10],
+            "createdAt": str(h.get("since") or ""), "subject": "", "remark": "",
             "actions": ["approve"], "blocked": "", "goes": f"activities/{ap.main_project('activities')}", "attachments": [],
             "decidedAt": "", "comments": [], "sender": None, "round": 0, "sendsAs": None, "does": _does(h)}
 

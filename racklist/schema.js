@@ -74,7 +74,9 @@ import { tr } from 'lilak-ui/i18n.jsx'
  *                              say the same group (성 · 이름; first · middle · last)
  *   col: { when: (tab, { doc }) => bool }  a column only some tabs have (a group's core),
  *                              or only some settings show
- *   col: { label: ({ doc }) => string }  a header worked out from the document (runboard's task names)
+ *   col: { label: ({ doc }) => string }  a header worked out from the document (runboard's task names);
+ *                              `w` may be such a function too (as wide as that task's buttons)
+ *   col: { cls: 'name' }       a class of the service's own on the column's head and cells, all the way down
  *   col: { head: (h) => node } a control beside the column's label; h = { picked() (the picked
  *                              records), doc, reload, say, commit(patch, said) } — runboard's
  *                              "run the picked runs", and "set this column on the picked runs"
@@ -181,7 +183,7 @@ export function labelOf(def, rec) {
 const colOf = (f) => {
   const c = typeof f.col === 'object' ? f.col : { w: f.col }
   return { k: f.k, label: c.label || f.label, w: c.w || 120, min: c.min || 40, drop: c.drop,
-    num: f.type === 'number' || c.num, tone: f.tone, when: c.when, head: c.head, id: c.id }
+    num: f.type === 'number' || c.num, tone: f.tone, when: c.when, head: c.head, id: c.id, cls: c.cls }
 }
 
 /** The item table's columns: the checkbox, the number, then every field that

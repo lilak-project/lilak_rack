@@ -229,6 +229,37 @@ class Decide(unittest.TestCase):
         self.c.post("/api/inbox/j/decide", json={"action": "approve"})
         self.assertEqual(self.status("j")["made"]["id"], "j1")
 
+    def test_a_notes_updates_stand_in_the_order_they_came_whatever_order_they_are_approved_in(self):
+        start = "처음 글\n\n## 업데이트 2026-12-20\n\n- 손으로 쓴 것\n\n## 메모\n\n사람이 쓴 메모\n"
+        note = {"id": "old", "title": "N", "version": "v", "body": start}
+
+        def fake(auth, method, path, body=None):
+            if method == "PUT":
+                note["body"] = body["body"]
+            return dict(note)
+        ap.call = fake
+
+        def up(cid, day, made, **k):
+            return {"id": cid, "target": "note", "status": "waiting", "mode": "update", "match": {"id": "old"}, "destProj": "note",
+                    "body": f"- 내용은 {cid} 입니다", "createdAt": made, **({"from": "kim", "date": day, "subject": "S"} if day else {}), **k}
+        # Two of one mail thread made in one second (n2 before n10), one with no mail, one older than what is there.
+        rows = [up("20261228-1710-n2", "2026-12-28", "2026-12-28T17:10:00+09:00"), up("20261228-1710-n10", "2026-12-28", "2026-12-28T17:10:00+09:00"),
+                up("p-1", "", "2026-12-29T01:22:43+09:00"), up("20261219-1010-n1", "2026-12-18", "2026-12-19T10:10:00+09:00"),
+                up("20261227-1010-n1", "2026-12-27", "2026-12-27T10:10:00+09:00")]
+        order = ["처음 글", "20261219-1010-n1", "손으로 쓴 것", "사람이 쓴 메모", "20261227-1010-n1", "20261228-1710-n2", "20261228-1710-n10", "p-1"]
+        for turn in ([0, 1, 2, 3, 4], [4, 3, 2, 1, 0], [2, 0, 4, 1, 3]):
+            note["body"] = start
+            self.put(copy.deepcopy(rows))
+            for i in turn:
+                r = self.c.post(f"/api/inbox/{rows[i]['id']}/decide", json={"action": "update"})
+                self.assertEqual(r.status_code, 200, r.text)
+            at = [note["body"].index(x) for x in order]
+            self.assertEqual(at, sorted(at), (turn, note["body"]))
+            self.assertIn("## 업데이트 2026-12-20\n\n- 손으로 쓴 것\n\n## 메모\n\n사람이 쓴 메모\n", note["body"])      # a person's text: untouched
+            self.assertEqual(note["body"].count("## 업데이트 "), 6)
+            self.assertNotIn("\n\n\n", note["body"])
+        self.assertIn("## 업데이트 2026-12-18\n", note["body"])                       # the day it came, not the day of the yes
+
     def test_a_second_yes_while_the_first_is_making_it_is_refused(self):
         seen = []
         slow = ap.call
