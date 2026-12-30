@@ -62,10 +62,10 @@ export default {
     // is written 히로시 와타나베 and typed 히로시와타나베 as often as not.
     // (The names of their affiliations and groups are searched by the kit,
     // through the records the entries point at.)
-    search: (a, q) => [korName(a), korName(a).replace(/\s+/g, ''), engName(a), a.nick, repEmail(a),
+    search: (a, q) => [korName(a), korName(a).replace(/\s+/g, ''), engName(a), a.nick, a.hanja, repEmail(a),
       ...(a.affiliations || []).flatMap((x) => [x.position, x.dept])]
       .filter(Boolean).some((v) => String(v).toLowerCase().includes(q)),
-    check: (a) => ((a.nick || '').trim() || korName(a) || engName(a) ? '' : tr("am_need_a_name")),
+    check: (a) => ((a.nick || '').trim() || korName(a) || engName(a) || (a.hanja || '').trim() ? '' : tr("am_need_a_name")),
     // A record cannot have a 대표 that is not one of its addresses, and one with
     // addresses and no 대표 shows nothing in the list — so the first one takes it.
     fill: (a) => {
@@ -79,6 +79,8 @@ export default {
       // these parts rather than stored, so they cannot drift.
       { k: 'korFamily', label: tr("am_family_name"), type: 'text', group: tr("am_korean_name"), width: 90 },
       { k: 'korGiven', label: tr("am_given_name"), type: 'text', group: tr("am_korean_name"), width: 120 },
+      // The name in Chinese characters (肖志刚, 村上哲也; a Korean's 漢字), written as one.
+      { k: 'hanja', label: tr('am_hanja'), type: 'text', width: 160 },
       { k: 'engFirst', label: 'first', type: 'text', group: 'English', width: 130 },
       { k: 'engMiddle', label: 'middle', type: 'text', group: 'English', width: 110 },
       { k: 'engLast', label: 'last', type: 'text', group: 'English', width: 140 },

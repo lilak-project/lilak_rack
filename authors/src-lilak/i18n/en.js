@@ -11,6 +11,7 @@ export default {
   am_need_a_name: "A nickname or a name is required.",
   am_family_name: "Family name",
   am_korean_name: "Korean name",
+  am_hanja: "Chinese characters",
   am_name: "Name",
   am_kind: "Kind", am_kind_person: "person", am_kind_shared: "shared",
   am_nick: "Nickname",

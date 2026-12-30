@@ -11,6 +11,7 @@ export default {
   am_need_a_name: "별명이나 이름 하나는 있어야 합니다.",
   am_family_name: "성",
   am_korean_name: "한글 이름",
+  am_hanja: "한자 이름",
   am_name: "이름",
   am_kind: "종류", am_kind_person: "사람", am_kind_shared: "공용",
   am_nick: "별명",
