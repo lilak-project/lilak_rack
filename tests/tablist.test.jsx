@@ -96,6 +96,7 @@ describe('the strip: one tab open, the others folded', () => {
   })
   it('the first button gives each tab a line in the strip, and back', async () => {
     const { pane, root, strip, t } = await mount()
+    expect(pane.querySelectorAll('.rl-pane-btn').length).toBe(1)      // the column's own buttons come with the list
     await move(t[1]); await act(async () => { await new Promise((r) => setTimeout(r, 270)) })
     // Pressed as they fold again: no fold is left on the lines.
     await act(async () => {
@@ -104,9 +105,9 @@ describe('the strip: one tab open, the others folded', () => {
     })
     await act(async () => { await new Promise((r) => setTimeout(r, 270)) })
     expect(strip.className).toBe('rl-strip-tabs rl-strip-list')
-    expect(pane.querySelector('.rl-strip-name').textContent).toBeTruthy()
+    expect(pane.querySelectorAll('.rl-pane-btn').length).toBe(6)
     await click(pane.querySelector('.rl-pane-all')); expect(strip.className).toContain('rl-strip-fold')
-    expect(pane.querySelector('.rl-strip-name')).toBe(null)
+    expect(pane.querySelectorAll('.rl-pane-btn').length).toBe(1)
     await act(() => root.unmount())
   })
 })

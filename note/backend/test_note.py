@@ -241,6 +241,86 @@ assert {"done.pdf", "talk.pptx", "legacy.png"} <= set(_names) and "shared.png" n
 (FILES / "legacy.png").unlink()
 (_N / "dk.md").unlink()
 
+# gdoc unescape: a typed `- ` at a line's start becomes a list item; `1\\.` stays text
+assert _m._gdoc_unescape("   \\- You will see") == "   - You will see"
+assert _m._gdoc_unescape("\t\\- setup") == "\t- setup"
+assert _m._gdoc_unescape("1\\. not a list") == "1\\. not a list"
+assert _m._gdoc_unescape("a \\- b") == "a - b"
+# Google import is the host's (a file beside models/): off, there is no such thing here.
+_m.GDOC_ON = _N.parent / "gdoc-import.on"
+_m.GDOC_ON.unlink(missing_ok=True)
+(_N / "off.md").write_text("---\ntitle: Off\n---\n", encoding="utf-8")
+assert _c.get("/api/gdoc").json() == {"on": False}
+assert _c.post("/api/notes/off/gdoc", json={"url": "https://docs.google.com/document/d/FAKEdoc0000000000000000000000000000000000000/edit"}).status_code == 404
+(_N / "off.md").unlink()
+_m.GDOC_ON.write_text("")
+assert _c.get("/api/gdoc").json() == {"on": True}
+# Google 문서 mirror: pictures out of the markdown into files, the note locked, a
+# second update writes over it, an address that is not a Google doc refused.
+_png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+_gd = {"md": f"# **Manual**\n\ntext ![][image1]\n\n[image1]: <data:image/png;base64,{_png}>\n", "pdf": "%PDF-1.4"}
+_m._gdoc_get = lambda doc, fmt, dest: dest.write_bytes(_gd[fmt].encode())
+(_N / "gd.md").write_text("---\ntitle: Untitled\n---\n", encoding="utf-8")
+_url = "https://docs.google.com/document/d/FAKEdoc0000000000000000000000000000000000000/edit?tab=t.0"
+assert _c.post("/api/notes/gd/gdoc", json={"url": "https://evil.example/document/d/abc"}).status_code == 400
+_g = _c.post("/api/notes/gd/gdoc", json={"url": _url}).json()
+assert _g["title"] == "Manual" and not _g["fields"].get("readonly"), _g["fields"]
+assert "![[gdoc-image1.png]]" in _g["body"] and "data:image" not in _g["body"] and "# Manual" in _g["body"], _g["body"]
+assert (_N / "gd" / "gdoc-image1.png").is_file() and not (_N / "gd" / "gdoc.pdf").exists()
+_gd["md"] = "# Manual\n\nnew text\n"
+_g = _c.post("/api/notes/gd/gdoc", json={}).json()          # 업데이트: the note's own address
+assert "new text" in _g["body"] and not (_N / "gd" / "gdoc-image1.png").exists(), _g["body"]
+assert not _g["fields"].get("readonly")                       # a mirror is a note to write in
+assert _c.delete("/api/notes/gd").status_code == 200
+_m._atomic_write(_N / "gd.md", _m._join({"title": "Manual", "date": "2026-12-30", "readonly": True, "locked_by": "x", "locked_via": "gdoc",
+                 "gdoc": "https://docs.google.com/document/d/FAKEdoc0000000000000000000000000000000000000/edit"}, "old\n"))
+_g = _c.post("/api/notes/gd/gdoc", json={}).json()          # a mirror locked before: the lock goes
+assert not _g["fields"].get("readonly") and "locked_via" not in _g["fields"], _g["fields"]
+# A Google 슬라이드: a slide note of ```slide boards, from its pptx.
+def _deck(dest):
+    import zipfile as Z
+    ns = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+    rel = lambda i, k, t: f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="{i}" Type="x/{k}" Target="{t}"/></Relationships>'
+    with Z.ZipFile(dest, "w") as z:
+        z.writestr("ppt/presentation.xml", f'<p:presentation {ns}><p:sldIdLst><p:sldId r:id="rId1"/></p:sldIdLst><p:sldSz cx="9144000" cy="5143500"/></p:presentation>')
+        z.writestr("ppt/_rels/presentation.xml.rels", rel("rId1", "slide", "slides/slide1.xml"))
+        z.writestr("ppt/slides/slide1.xml", f'<p:sld {ns}><p:cSld><p:spTree><p:sp><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="127000" cy="127000"/></a:xfrm></p:spPr><p:txBody><a:p><a:r><a:t>Deck title</a:t></a:r></a:p></p:txBody></p:sp>'
+                   '<p:pic><p:blipFill><a:blip r:embed="rId2"/></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="127000" cy="127000"/></a:xfrm></p:spPr></p:pic></p:spTree></p:cSld></p:sld>')
+        z.writestr("ppt/slides/_rels/slide1.xml.rels", rel("rId2", "image", "../media/image1.png"))
+        z.writestr("ppt/media/image1.png", b"png")
+_m._gdoc_get = lambda doc, fmt, dest, kind="document": _deck(dest) if fmt == "pptx" else dest.write_bytes(_gd[fmt].encode())
+_g = _c.post("/api/notes/gd/gdoc", json={"url": "https://docs.google.com/presentation/d/FAKEdeck000000000000000000000000000000000000/edit"}).json()
+assert _g["title"] == "Deck title" and _g["fields"]["mode"] == "slide" and _g["fields"]["ratio"] == "720x405", _g["fields"]
+assert _g["body"].startswith("```slide 720x405\n[box 0 0 10 10 18]\nDeck title\n[box 0 0 10 10]\n![[gs-1-1.png]]") and (_N / "gd" / "gs-1-1.png").is_file(), _g["body"]
+_g = _c.post("/api/notes/gd/gdoc", json={"url": "https://docs.google.com/document/d/FAKEdoc0000000000000000000000000000000000000/edit"}).json()
+assert "mode" not in _g["fields"] and not (_N / "gd" / "gs-1-1.png").exists(), _g["fields"]   # a document again: no slide look left
+# Release review N1: a note's own words and files are never lost to a pull.
+_B = lambda: [t for t in _m.BIN.list() if t["record"]["id"].startswith("own-가져오기전-")]   # noqa: E731
+(_N / "own.md").write_text("---\ntitle: Mine\n---\nmy own words\n", encoding="utf-8")
+(_N / "own").mkdir(exist_ok=True)
+(_N / "own" / "gdoc-image1.png").write_bytes(b"MY PICTURE")        # the person's, under a name a pull uses
+(_N / "own" / "gdoc-image9.png").write_bytes(b"MINE TOO")          # theirs, a name no pull wrote
+_DOC = {"url": "https://docs.google.com/document/d/FAKEdoc0000000000000000000000000000000000000/edit"}
+_gd["md"] = "# Manual\n\n![][image1]\n\n[image1]: <data:image/png;base64,iVBORw0KGgo=>\n"
+assert _c.post("/api/notes/own/gdoc", json=_DOC).status_code == 409    # not asked: nothing happens
+assert "my own words" in (_N / "own.md").read_text(encoding="utf-8") and not _B()
+_g = _c.post("/api/notes/own/gdoc", json={**_DOC, "replace": True}).json()
+assert _g["title"] == "Manual" and len(_B()) == 1 and "my own words" in _B()[0]["text"], _B()
+_aside = _N / ".bin" / _B()[0]["record"]["id"]
+assert (_aside / "gdoc-image1.png").read_bytes() == b"MY PICTURE"          # their picture, kept aside
+assert (_N / "own" / "gdoc-image9.png").read_bytes() == b"MINE TOO"         # not the pull's: left alone
+_gd["md"] = "# Manual\n\nno pictures now\n"
+_g = _c.post("/api/notes/own/gdoc", json={}).json()                        # 업데이트, nothing edited: no bin
+assert len(_B()) == 1 and not (_N / "own" / "gdoc-image1.png").exists() and (_N / "own" / "gdoc-image9.png").exists()
+_t0 = (_N / "own.md").read_text(encoding="utf-8")
+(_N / "own.md").write_text(_t0.rstrip() + "\n\nedited here\n", encoding="utf-8")   # edited by hand since
+import time as _t; _t.sleep(1.1)                                         # the bin's name is to the second
+_c.post("/api/notes/own/gdoc", json={})                                    # edited since: its words go to the bin
+assert len(_B()) == 2 and any("edited here" in t["text"] for t in _B()), _B()
+(_N / "own.md").unlink()
+(_N / "gd.md").unlink()
+__import__("shutil").rmtree(_N / "gd")
+
 # 도움말: only the files the globs find, looked up, never joined; release notes newest first.
 _h = Path(tempfile.mkdtemp())
 (_h / "service_manager/docs/releases").mkdir(parents=True)

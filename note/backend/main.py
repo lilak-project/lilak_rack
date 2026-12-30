@@ -17,6 +17,7 @@ current note, rather than overwriting someone's paragraph.
 """
 import array
 import difflib
+import hashlib
 import io
 import json
 import os
@@ -31,6 +32,7 @@ import time
 import wave
 import unicodedata
 import zipfile
+from xml.etree.ElementTree import ParseError as ET_ERROR
 from datetime import date, datetime, timezone
 from pathlib import Path
 from collections import OrderedDict
@@ -47,8 +49,12 @@ from rackstore.store import Bin, mount_spa, serve_file
 
 try:                                   # run from backend/ (portal-serve.sh), or as backend.main (tests)
     import review as RV
+    from pixels import pixels
+    import pptx_board
 except ImportError:
     from backend import review as RV
+    from backend.pixels import pixels
+    from backend import pptx_board
 
 DATA = Path(os.environ.get("NOTE_DATA_DIR", "./data"))
 PROJECT = os.environ.get("PORTAL_PROJECT", "")
@@ -564,14 +570,19 @@ def _merge3(base: str, mine: str, theirs: str) -> str:
 
 
 @app.get("/api/notes/{note_id}")
-def get_note(note_id: str, me: dict = Depends(reader)) -> dict:
+def get_note(note_id: str, px: bool = False, me: dict = Depends(reader)) -> dict:
     p = _path(note_id)
     if me.get("ticket") not in (None, note_id) or not p.is_file():
         raise HTTPException(404, "그 노트가 없습니다.")
     # When this note's PDF was made, if it has one — so the editor can offer
     # to show it, and can tell whether it is still the note (its stamp is
     # later than the note's own `version`, which is the file's).
-    return {**_seen(_read(p)), "pdf_at": _pdf_at(note_id)}
+    out = {**_seen(_read(p)), "pdf_at": _pdf_at(note_id)}
+    if px:                                 # the editor: how big each picture it shows is (pixels.py)
+        at = {n: next(iter(_file_at(n, note_id)), None) for n in _note_files(note_id)
+              if not n.startswith((".", "/")) and ".." not in n.split("/")}
+        out["px"] = {n: wh for n, f in at.items() if f and (wh := pixels(f))}
+    return out
 
 
 @app.post("/api/notes", status_code=201)
@@ -695,6 +706,252 @@ def _who(me: dict) -> str:
 class LockBody(BaseModel):
     on: bool
     via: Optional[str] = None          # an agent's token, by name (MCP lock_note)
+
+
+# ── a Google 문서, mirrored (2026-12-30) ──────────────────────────────────
+# `gdoc:` names a document shared "anyone with the link"; 업데이트 takes its
+# markdown (the note's body, pictures pulled out into the note's folder). The note is a mirror: it is
+# locked, and the next update writes over it — unlock it to keep it as a copy.
+GDOC_RE = re.compile(r"https://docs\.google\.com/(document|presentation)/d/([A-Za-z0-9_-]{20,})")
+# Google import is this host's to turn on (2026-12-31: the Mac only): a file
+# `gdoc-import.on` in the service's own folder, beside `models/` — outside the
+# projects, so a sync never carries it to another server. Read on every call:
+# touching or removing it needs no restart.
+GDOC_ON = Path(os.environ.get("NOTE_GDOC_ON", Path(os.path.abspath(DATA)).parent.parent / "gdoc-import.on"))
+GDOC_MAX = 2 << 30                     # a log of 700 pictures is 230 MB of markdown and as much PDF
+GDOC_PIC = re.compile(r"^\[(image\d+)\]:\s*<data:image/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/=]+)>\s*$")
+GDOC_PIC_EXT = {"png": "png", "jpeg": "jpg", "gif": "gif", "webp": "webp"}
+
+
+def _gdoc_get(doc: str, fmt: str, dest: Path, kind: str = "document") -> None:
+    """The export, only from Google, streamed into `dest`: the address is made
+    here from the id, and where it ends up (a private document goes to the
+    sign-in page) is checked."""
+    import urllib.request
+    from urllib.parse import urlparse
+    req = urllib.request.Request(f"https://docs.google.com/{kind}/d/{doc}/export?format={fmt}",
+                                 headers={"User-Agent": "lilak-note"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r, open(dest, "wb") as out:
+            host = urlparse(r.geturl()).hostname or ""
+            if not (host == "docs.google.com" or host.endswith(".googleusercontent.com")):
+                raise HTTPException(403, "이 문서는 링크 공유가 꺼져 있습니다 — Google에서 \"링크가 있는 모든 사용자\"로 공유해 주세요.")
+            got = 0
+            while chunk := r.read(1 << 20):
+                got += len(chunk)
+                if got > GDOC_MAX:
+                    raise HTTPException(413, "Google 문서가 너무 큽니다 (2 GB 넘음).")
+                out.write(chunk)
+    except HTTPException:
+        dest.unlink(missing_ok=True)
+        raise
+    except Exception as e:
+        dest.unlink(missing_ok=True)
+        raise HTTPException(502, f"Google 문서를 받지 못했습니다 ({type(e).__name__}).") from None
+
+
+def _gdoc_markdown(src, folder: Path, put=None) -> tuple:
+    """Google's markdown as a note's: its pictures (one base64 line each, at the
+    end) become files `gdoc-imageN.ext` in the note's folder, read a line at a
+    time so a document of hundreds of pictures is never held whole; and
+    `# **제목** {#id}` a plain heading. `src` is the file, or the text itself."""
+    import base64
+    names, keep = {}, []
+    lines = src.splitlines() if isinstance(src, str) else open(src, encoding="utf-8", errors="replace")
+    try:
+        for line in lines:
+            m = GDOC_PIC.match(line.rstrip("\n"))
+            if m:
+                name = f"gdoc-{m.group(1)}.{GDOC_PIC_EXT[m.group(2)]}"
+                data = base64.b64decode(m.group(3))
+                if put:
+                    put(name, data)
+                else:
+                    f = folder / name
+                    if not (f.is_file() and f.stat().st_size == len(data) and f.read_bytes() == data):
+                        _atomic_bytes(f, data)      # the same picture is left as it is
+                names[m.group(1)] = name
+            else:
+                keep.append(line.rstrip("\n"))
+    finally:
+        if not isinstance(src, str):
+            lines.close()
+    md = "\n".join(keep)
+    md = re.sub(r"!\[[^\]\n]*\]\[(image\d+)\]", lambda m: f"![[{names[m.group(1)]}]]" if m.group(1) in names else "", md)
+    md = re.sub(r"(?m)^(#{1,6}\s.*?)\s*\{#[^}\n]*\}\s*$", r"\1", md)           # a heading's own id
+    md = re.sub(r"(?m)^(#{1,6})\s+\*\*(.+?)\*\*\s*$", r"\1 \2", md)
+    md = re.sub(r"\[([^\]\n]*)\]\(#(?:\\.|[^)\\\n])*\)", r"\1", md)          # a link within the document: its words
+    return "\n".join(_gdoc_unescape(l) for l in md.split("\n")).rstrip() + "\n", set(names.values())
+
+
+def _gdoc_unescape(line: str) -> str:
+    """Google escapes every `.` `=` `+` `!` `~` it writes (`2026\\. Dec.`); the
+    editor would show the backslashes. Kept only where one means something: a
+    `1\\.` or `+` that would start a list, a `~` beside another (strikeout)."""
+    def one(m):
+        ch, head = m.group(1), line[:m.start()]
+        # a `- ` typed at a line's start (Google keeps it a paragraph): a list item
+        # here, as it looks there (2026-12-31, the user's choice)
+        if ch == "-" and re.fullmatch(r"\s*", head) and line[m.end():m.end() + 1] == " ":
+            return ch
+        if ch in ".+>-" and re.fullmatch(r"\s*\d*", head):
+            return m.group(0)
+        # `_` inside a word (`V\\_cathode`) is no emphasis; one at a word's edge may be
+        if ch == "_" and not (head[-1:].isalnum() and line[m.end():m.end() + 1].isalnum()):
+            return m.group(0)
+        if ch == "~" and line.count("~") > 1:
+            return m.group(0)
+        # a `*` with a space on each side is no emphasis; any other is kept
+        if ch == "*" and not (line[m.start() - 1:m.start()] == " " and line[m.end():m.end() + 1] == " "):
+            return m.group(0)
+        return ch
+    # `\\(` `\\)` above all: left in, the note reads them as LaTeX's `\\(x\\)`
+    return re.sub(r"\\([.=+!~>&()*_-])", one, line)
+
+
+def _atomic_bytes(path: Path, data: bytes) -> None:
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+
+
+def _gdoc_sum(text: str) -> str:
+    return hashlib.sha256(text.strip().encode()).hexdigest()[:16]
+
+
+class _Mirror:
+    """What a pull may do to a note (release review N1, 2026-12-31): write and
+    take away only the files a pull wrote before (`.gdoc-files` in its folder),
+    and nothing of the note's own for good — words it had that the last pull did
+    not write (`gdoc_sum`), and a file of its own a picture's name lands on, go
+    to the bin first as a note of their own, `<id>-가져오기전-<when>`."""
+    LIST = ".gdoc-files"
+
+    def __init__(self, p: Path, n: dict, folder: Path, me: dict):
+        self.p, self.n, self.folder, self.me = p, n, folder, me
+        self.old = p.read_text(encoding="utf-8")
+        lst, f = folder / self.LIST, n["fields"]
+        if lst.is_file():
+            self.mine = set(json.loads(lst.read_text(encoding="utf-8")))
+        elif f.get("gdoc"):                      # a mirror from before the list (2026-12-30)
+            self.mine = {x.name for pat in ("gdoc-image*", "gs-*", "gdoc.pdf", "gslides.pdf") for x in folder.glob(pat)}
+        else:
+            self.mine = set()
+        self.wrote, self.rid = set(), None
+
+    def _aside(self) -> Path:
+        if not self.rid:
+            self.rid = f"{self.p.stem}-가져오기전-{datetime.now():%Y%m%d-%H%M%S}"
+        d = NOTES / ".bin" / self.rid
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+    def put(self, name: str, data: bytes) -> None:
+        self.wrote.add(name)
+        f = self.folder / name
+        if f.is_file() and f.stat().st_size == len(data) and f.read_bytes() == data:
+            return                                # the same picture is left as it is
+        if f.is_file() and name not in self.mine:
+            shutil.copy2(f, self._aside() / name)
+        _atomic_bytes(f, data)
+
+    def finish(self, text: str) -> str:
+        """Takes away what it wrote before and did not now, keeps the list, puts
+        the note's own words in the bin if they were not the last pull's; the
+        sum of the words written now, for the note's `gdoc_sum`."""
+        for name in self.mine - self.wrote:
+            (self.folder / name).unlink(missing_ok=True)
+        _atomic_bytes(self.folder / self.LIST, json.dumps(sorted(self.wrote)).encode())
+        f, body = self.n["fields"], self.n["body"]
+        if self.rid or (body.strip() and _gdoc_sum(body) != f.get("gdoc_sum")):
+            self._aside()
+            BIN.put("notes", self.rid, {"record": {"id": self.rid, "title": f"{self.n['title']} (가져오기 전)", "date": self.n["date"]},
+                                        "text": self.old}, _who(self.me))
+        return _gdoc_sum(text)
+
+
+def _pull_gslides(p: Path, n: dict, f: dict, doc: str, folder: Path, me: dict) -> dict:
+    """A Google 슬라이드 as note slides that keep their layout: its pptx, each
+    slide a ```slide block of boxes where Google had them (pptx_board.py), the
+    pictures `gs-<slide>-<n>` in the note's folder. A slide note (`mode: slide`)
+    as big as the deck's pages (`ratio: 720x405`)."""
+    part = folder / ".gslides.pptx.part"
+    mirror = _Mirror(p, n, folder, me)
+    try:
+        _gdoc_get(doc, "pptx", part, "presentation")
+        try:
+            body, w, h, first = pptx_board.convert(part, mirror.put)
+        except (zipfile.BadZipFile, KeyError, ET_ERROR) as e:
+            raise HTTPException(502, f"Google 슬라이드를 읽지 못했습니다 ({type(e).__name__}).") from None
+    finally:
+        part.unlink(missing_ok=True)
+    if f.get("pdf") == "gslides.pdf":              # what an earlier pull drew it from
+        f.pop("pdf")
+    f.pop("numbered", None)
+    # its own first slide is its title slide: the note draws none of its own (cover: false)
+    f.update(gdoc=f"https://docs.google.com/presentation/d/{doc}/edit", gdoc_at=_now(), mode="slide",
+             ratio=f"{w:g}x{h:g}", cover=False, gdoc_sum=mirror.finish(body))
+    with REVIEW_LOCK:
+        _atomic_write(p, _join({"title": first[:200] or n["title"], "date": n["date"], **f}, body))
+    return _seen(_read(p))
+
+
+@app.get("/api/gdoc")
+def gdoc_on(_: dict = Depends(signed_in)) -> dict:
+    return {"on": GDOC_ON.is_file()}
+
+
+class GdocBody(BaseModel):
+    url: Optional[str] = None          # the first time; after it, the note's own `gdoc:`
+    replace: bool = False              # a note with words of its own: asked, and said yes (its words go to the bin)
+
+
+@app.post("/api/notes/{note_id}/gdoc")
+def pull_gdoc(note_id: str, body: GdocBody, me: dict = Depends(signed_in)) -> dict:
+    if not GDOC_ON.is_file():
+        raise HTTPException(404, "이 서버에서는 Google 가져오기가 꺼져 있습니다.")
+    p, n = _note(note_id)
+    f = dict(n["fields"])
+    if f.get("review_round"):
+        _refuse_locked(n)
+    url = (body.url or f.get("gdoc") or "").strip()
+    m = GDOC_RE.match(url)
+    if not m:
+        raise HTTPException(400, "Google 문서 주소가 아닙니다 (https://docs.google.com/document/d/…).")
+    # someone else's lock that is not a mirror's: theirs to lift
+    if f.get("readonly") and f.get("locked_via") != "gdoc" and not (is_manager(me) or _is(f.get("locked_by") or "", me)):
+        _refuse_locked(n)
+    if f.get("locked_via") == "gdoc":               # a mirror was locked once (2026-12-30): no longer
+        for k in LOCK_KEYS:
+            f.pop(k, None)
+    # a note of its own words becoming a mirror: only when the person said so
+    if not f.get("gdoc") and n["body"].strip() and not body.replace:
+        raise HTTPException(409, "글이 있는 노트입니다 — 가져오면 지금 글은 휴지통으로 갑니다.")
+    kind, doc = m.group(1), m.group(2)
+    folder = _files(note_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    if kind == "presentation":
+        return _pull_gslides(p, n, f, doc, folder, me)
+    # Only the words and pictures: the PDF is Google's to make, when it is asked
+    # for (the 공용 tab's PDF goes there) — kept here it was as big again (2026-12-30).
+    md = folder / ".gdoc.md.part"
+    mirror = _Mirror(p, n, folder, me)
+    try:
+        _gdoc_get(doc, "md", md)
+        text, _ = _gdoc_markdown(md, folder, mirror.put)
+    finally:
+        md.unlink(missing_ok=True)
+    if "/presentation/" in (f.get("gdoc") or ""):  # the address was a deck's before
+        for k in ("pdf", "ratio", "mode", "cover"):
+            f.pop(k, None)
+    # the document numbers its own headings, if it does: the note's numbers would be twice
+    f.update(gdoc=f"https://docs.google.com/document/d/{doc}/edit", gdoc_at=_now(), numbered=False, gdoc_sum=mirror.finish(text))
+    # a mirror's title is the document's: its first heading, else its first line
+    h = re.search(r"(?m)^#{1,6}\s+(.+)$", text) or re.search(r"(?m)^\W*(\w.*)$", text)
+    title = re.sub(r"[*_`]", "", h.group(1)).strip()[:200] if h else n["title"]
+    with REVIEW_LOCK:
+        _atomic_write(p, _join({"title": title, "date": n["date"], **f}, text))
+    return _seen(_read(p))
 
 
 @app.post("/api/notes/{note_id}/lock")

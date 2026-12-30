@@ -6,7 +6,7 @@ import { expect, it } from 'vitest'
 // em follows a note's own text, pt is paper, and a drawing (svg) has its own units.
 const ROOT = join(__dirname, '..', '..')
 const DIRS = ['lilak_rack', 'lilak_pipeline', 'lilak_log', 'lilak_analysis']
-const DRAWN = /\.rl-zmap-city text|\.nt-flow\b/
+const DRAWN = /\.rl-zmap-city text|\.nt-flow\b|\.nt-board/    // a ```slide board is drawn in its own points (note marks.js parseBoard)
 const RACK = /data_viewer|scope/    // not rack services
 
 function sheets(dir, ext = '.css', out = []) {

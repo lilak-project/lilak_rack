@@ -1,54 +1,31 @@
 import './strings.js'
 import { useEffect } from 'react'
-import { IC, IC_BIG } from './iconsize.js'
+import { IC } from './iconsize.js'
 import KitIcon from 'lilak-ui/icons.jsx'
 import { tr } from 'lilak-ui/i18n.jsx'
 import { altKey, ctrlTaken } from './hooks.js'
 
 /**
  * The title bar of a rack service, in the service's own colour (brandStyle on
- * the root): the menu — what the tab can do — then the tabs, then `tools`
- * (the editors' buttons), show all the tabs, close them, ↻ and `last` (⚙). One
- * part, so every service has the same bar. With the menu `open` those buttons
- * stand in its column instead, and the bar has the menu and the tabs.
+ * the root): the menu — what the tab can do, and everything about the service and
+ * its tabs — then the tabs, which keep the rest of the row. One part, so every
+ * service has the same bar.
  *
  *   const box = useRef(null), spread = useTabSpread(box, n, id, true)
- *   <RackBar box={box} spread={spread} menu={<RackMenu label="메뉴" …/>} tabs={<RackTabs …/>}
- *     tools={<RackPaneTools …/>} tabCount={n} onCloseTabs={close} canCloseTabs={opened > 0} />
+ *   <RackBar box={box} spread={spread} menu={<RackMenu label="메뉴" …/>} tabs={<RackTabs …/>} />
  *
- * The tabs keep to one row and scroll; shown all, they take the whole width from
- * the second row on, as an editor column's do.
+ * The tabs keep to one row and scroll; shown all (the menu's), they take the whole
+ * width from the second row on, as an editor column's do.
  *
- * ↻ and ⌥R (⌘R / Ctrl+R) reload this service only — inside the portal, the panel,
+ * ⌥R (⌘R / Ctrl+R) and the menu's reload are this service only — inside the portal, the panel,
  * not the portal around it (after a sync, a new build). ⇧⌘R is left to the
  * browser: everything, the hard way.
  */
-export function RackBar({ box, spread, menu = null, open = false, tabs = null, tools = null, tabCount = 0, onCloseTabs, canCloseTabs, beforeReload = null, last = null, children }) {
+export function RackBar({ box, spread, menu = null, open = false, tabs = null, children }) {
   useReloadKey(true)
-  const { all, setAll, over } = spread
   return (
-    <header className={`rl-bar${all && tabs ? ' rl-bar-all' : ''}${open ? ' rl-bar-open' : ''}`} ref={box}>
+    <header className={`rl-bar${spread.all && tabs ? ' rl-bar-all' : ''}${open ? ' rl-bar-open' : ''}`} ref={box}>
       {menu && <span className="rl-bar-lead">{menu}</span>}
-      {/* Before the tabs, so they can flow round it; `order` puts it at the right. */}
-      {!open && <span className="rl-bar-end">
-        {tools}
-        {tabs && tabCount > 0 && (
-          <button type="button" className={`rl-bar-ic rl-bar-count${all ? ' on' : ''}`} disabled={!all && !over}
-            aria-expanded={all} title={tr(all ? "rk_tabs_one_row" : "rk_tabs_all")} onClick={() => setAll((a) => !a)}>
-            <KitIcon name="tabs-tall" size={IC_BIG} />
-            <span className="rl-bar-ic-n">{tabCount}</span>
-          </button>
-        )}
-        {tabs && onCloseTabs && (
-          <button type="button" className="rl-bar-ic" disabled={!canCloseTabs} title={tr("rk_close_tabs_hint")} onClick={onCloseTabs}>
-            <KitIcon name="tabs-x" size={IC_BIG} />
-          </button>
-        )}
-        {beforeReload}
-        <button type="button" className="rl-reload" title={tr("rk_reload_service")}
-          onClick={() => window.location.reload()}><KitIcon name="arrow-clockwise" size={IC} className="rl-ic" /></button>
-        {last}
-      </span>}
       {tabs}
       {children}
     </header>

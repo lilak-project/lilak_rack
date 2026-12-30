@@ -11,8 +11,8 @@ import { tr } from 'lilak-ui/i18n.jsx'
  *  its day and tags, the lines bookmarked, where it is (for an agent), and a new note. */
 // Fields the app writes and shows in its own way (the mode, the lock, the
 // title slide, Review's comments), not as a line of their own here.
-const OWN = new Set(['format', 'reference', 'ratio', 'numbered', 'mode', 'readonly', 'locked_by', 'locked_at', 'locked_via',
-  'reviews', 'subtitle', 'presenter', 'when', 'review_round', 'review_rounds', 'favorite'])
+const OWN = new Set(['format', 'reference', 'ratio', 'cover', 'gdoc_sum', 'numbered', 'mode', 'readonly', 'locked_by', 'locked_at', 'locked_via',
+  'reviews', 'subtitle', 'presenter', 'when', 'review_round', 'review_rounds', 'favorite', 'gdoc', 'gdoc_at'])
 
 /** The note's files folder, in the file manager (Finder) of the computer the portal runs on — so only there. */
 export const OpenFolder = ({ note, where, ask, say }) => (where?.local ? (
@@ -39,7 +39,47 @@ function TagsIn({ tags, setTags, locked }) {
   )
 }
 
-function Body({ note, setNote, go, keep, where, read, slide, print, say, ask, tags, setTags, words, make, lock, back, star }) {
+/** A Google 문서 this note mirrors: its address, 업데이트, and the PDF Google
+ *  draws of it. Shared "anyone with the link" — a private one cannot be read. */
+function Gdoc({ note, gdoc }) {
+  const [url, setUrl] = useState('')
+  const [busy, setBusy] = useState(false)
+  // A note with words of its own: asked here, in the page (confirm() does not reach through the portal)
+  const [sure, setSure] = useState(false)
+  const run = async (replace = false) => {
+    setBusy(true); setSure(false)
+    if (await gdoc.pull(gdoc.url ? null : url.trim(), replace) === 'ask') setSure(true)
+    setBusy(false)
+  }
+  const google = /^https:\/\/docs\.google\.com\//.test(gdoc.url)
+  return (
+    <RackField label={tr("nt_gdoc")}>
+      <div className="nt-gdoc">
+      <div className="rl-mcp-line">
+        {gdoc.url ? <input className="rl-agentline" readOnly value={gdoc.url} title={gdoc.url} onFocus={(e) => e.target.select()} />
+          : <input className="rl-in" value={url} placeholder="https://docs.google.com/document|presentation/d/…" spellCheck={false}
+            onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && url.trim()) run() }} />}
+        <button type="button" className="rl-btn" disabled={busy || (!gdoc.url && !url.trim())} title={tr("nt_gdoc_pull_hint")}
+          {...press(() => run())}>{busy ? tr("nt_gdoc_busy") : tr(gdoc.url ? "nt_gdoc_update" : "nt_gdoc_get")}</button>
+        {google ? <>
+          <a className="rl-btn" href={gdoc.url.replace(/\/edit$/, '/export?format=pdf')} target="_blank" rel="noreferrer" title={tr("nt_gdoc_pdf_hint")}>PDF</a>
+          <IconButton icon="arrow-square-out" title={tr("nt_gdoc_open_hint")} {...press(() => window.open(gdoc.url, '_blank', 'noopener'))} />
+        </> : null}
+      </div>
+      {sure ? (
+        <div className="rl-mcp-line">
+          <span className="rl-hint">{tr("nt_gdoc_replace_sure")}</span>
+          <button type="button" className="rl-btn" {...press(() => run(true))}>{tr("nt_gdoc_replace_yes")}</button>
+          <button type="button" className="rl-btn" {...press(() => setSure(false))}>{tr("nt_gdoc_replace_no")}</button>
+        </div>
+      ) : null}
+      {gdoc.at ? <span className="rl-hint">{tr("nt_gdoc_at", String(gdoc.at).slice(0, 16).replace('T', ' '))}</span> : null}
+      </div>
+    </RackField>
+  )
+}
+
+function Body({ note, setNote, go, keep, where, read, slide, print, say, ask, tags, setTags, words, make, lock, back, star, gdoc }) {
   const { pins, marks } = keep
   const lines = String(note.body || '').split('\n')
   const more = Object.entries(note.fields || {}).filter(([k]) => !OWN.has(k))
@@ -84,6 +124,7 @@ function Body({ note, setNote, go, keep, where, read, slide, print, say, ask, ta
           {/* LaTeX has no `#tag` of its own: `#` is a macro's argument there. */}
           {note.tex ? <span className="rl-hint">{tr("nt_tags_tex_hint")}</span> : null}
         </RackField>
+        {gdoc && !note.tex ? <Gdoc note={note} gdoc={gdoc} /> : null}
         {/* Whatever else the front matter holds. The backend keeps keys it does
             not know, so a note brought from somewhere else loses nothing. */}
         {more.map(([k, v]) => (

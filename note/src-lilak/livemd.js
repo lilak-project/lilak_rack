@@ -1,6 +1,6 @@
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import { ViewPlugin } from '@codemirror/view'
-import { Annotation, EditorSelection, EditorState, StateEffect, StateField } from '@codemirror/state'
+import { Annotation, EditorSelection, EditorState, Facet, StateEffect, StateField } from '@codemirror/state'
 import { flowSvg } from './diagram.js'
 import { readTable, cellTyped, setCell, addRow, delRow, addCol, delCol, nextCell, editableTable } from './tabled.js'
 import { syntaxTree } from '@codemirror/language'
@@ -9,7 +9,7 @@ import { tr } from 'lilak-ui/i18n.jsx'
 import { openTab as open, openJob } from './api.js'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { Rendered } from './reading.jsx'
+import { Rendered, Board } from './reading.jsx'
 import { holdSlide } from './slides.jsx'
 import { icoHtml } from './icohtml.js'
 import { meClass } from 'racklist/me.jsx'
@@ -152,6 +152,54 @@ class Diagram extends Formula {
     if (!into.innerHTML) { into.textContent = tr('nt_flow_empty'); into.className = 'nt-flow-empty' }
     else into.className = ''
   }
+}
+
+/** Where this editor's note keeps its pictures (livePreview's `fileSrc`), for
+ *  the blocks the state draws on its own (a ```slide's boxes). */
+const noteFiles = Facet.define({ combine: (v) => v[0] || null })
+
+/** The ```slide block whose text is out (its first line's start), or -1:
+ *  pressed, a board gives up its lines to the caret as a table does — but only
+ *  then, not because the caret is there (a note opens with it on line 1). It
+ *  is drawn again once the caret has left its lines. */
+const openBoard = StateEffect.define()
+const fenceFoot = (doc, n) => {
+  for (let k = n + 1; k <= doc.lines; k += 1) if (/^ {0,3}(`{3,}|~{3,})\s*$/.test(doc.line(k).text)) return k
+  return doc.lines
+}
+const boardAt = StateField.define({
+  create: () => -1,
+  update(at, tr) {
+    for (const e of tr.effects) if (e.is(openBoard)) return e.value
+    if (at < 0) return at
+    at = tr.changes.mapPos(at)
+    const { doc } = tr.state, head = doc.lineAt(at)
+    const to = doc.line(fenceFoot(doc, head.number)).to, h = tr.state.selection.main.head
+    return h >= head.from && h <= to ? head.from : -1
+  },
+})
+
+/** A ```slide block (reading.jsx Board), drawn as its slide. Pressed, its text
+ *  comes out where it stands (boardAt), the caret on its first box line. */
+class SlideBoard extends WidgetType {
+  constructor(src, at, size, files) { super(); this.src = src; this.at = at; this.size = size; this.files = files }
+  eq(o) { return o.src === this.src && o.size === this.size && o.files === this.files && o.at?.[0] === this.at?.[0] }
+  toDOM(view) {
+    const s = document.createElement('div')
+    s.className = 'nt-cm-boardbox'
+    s.innerHTML = renderToStaticMarkup(createElement(Board, { size: this.size, src: this.src, files: this.files || undefined }))
+    if (this.at) s.addEventListener('mousedown', (e) => {
+      if (e.button) return
+      e.preventDefault()
+      const { doc } = view.state
+      if (this.at[0] > doc.lines) return
+      const head = doc.line(this.at[0])
+      view.dispatch({ effects: openBoard.of(head.from), selection: { anchor: doc.line(Math.min(this.at[0] + 1, doc.lines)).from }, scrollIntoView: false })
+      view.focus()
+    })
+    return s
+  }
+  ignoreEvent() { return !!this.at }
 }
 
 /** Nothing, drawn: where a list item's words begin (see below). */
@@ -636,16 +684,27 @@ class PictureRow extends WidgetType {
   ignoreEvent() { return true }
 }
 
-/** Every picture of the note asked for at once, the size of each kept
- *  (picSizes): a picture drawn later — scrolled to — then stands at its own
- *  height before it loads, instead of growing under the reader mid-scroll. */
+/** A picture whose size did not come with the note (ahead.js) — an svg, one from another site — is asked for
+ *  before it is scrolled to, so it stands at its own height instead of growing under the reader mid-scroll.
+ *  One at a time: all at once they held every connection, and the next note waited behind them. */
 const asked = new Set()
+const waiting = []
+let loading = false
+const nextPic = () => {
+  const url = waiting.shift()
+  loading = !!url
+  if (!url) return
+  if (picSizes.has(url)) { nextPic(); return }
+  const im = new Image()
+  im.onload = () => { notePicSize(im); nextPic() }
+  im.onerror = nextPic
+  im.src = url
+}
 const preload = (url) => {
   if (picSizes.has(url) || asked.has(url)) return
   asked.add(url)
-  const im = new Image()
-  im.onload = () => notePicSize(im)
-  im.src = url
+  waiting.push(url)
+  if (!loading) nextPic()
 }
 
 const pictureBlocks = (fileSrc) => {
@@ -1339,11 +1398,20 @@ function blockDecorations(state) {
     enter(node) {
       if (node.name === 'FencedCode') {
         const head = state.doc.lineAt(node.from), foot = state.doc.lineAt(node.to)
-        const info = /^ {0,3}(`{3,}|~{3,})\s*(\S*)/.exec(head.text)
-        if (!info || info[2] !== 'flow' || foot.number === head.number || !/^ {0,3}(`{3,}|~{3,})\s*$/.test(foot.text)) return false
-        // Being typed (the caret in it, the fence just opened): the text.
-        for (let n = head.number; n <= foot.number; n += 1) if (open.has(n)) return false
+        const info = /^ {0,3}(`{3,}|~{3,})\s*(\S*)\s*(.*)$/.exec(head.text)
+        if (!info || (info[2] !== 'flow' && info[2] !== 'slide') || foot.number === head.number || !/^ {0,3}(`{3,}|~{3,})\s*$/.test(foot.text)) return false
         const src = head.number + 1 < foot.number ? state.doc.sliceString(state.doc.line(head.number + 1).from, state.doc.line(foot.number - 1).to) : ''
+        // A slide is always the slide: pressed, its text opens under it (SlideBoard), the caret never in it.
+        if (info[2] !== 'slide') for (let n = head.number; n <= foot.number; n += 1) if (open.has(n)) return false
+        if (info[2] === 'slide') {
+          const out = state.field(boardAt, false) === head.from
+          if (out && !state.readOnly) return false
+          marks.push(Decoration.replace({
+            widget: new SlideBoard(src, state.readOnly ? null : [head.number, foot.number], info[3].trim(), state.facet(noteFiles)),
+            block: true,
+          }).range(head.from, foot.to))
+          return false
+        }
         // On a slide the show puts half an em between a block and words, or a
         // line of space (`&nbsp;`), written straight against it; an empty line
         // that only ends a list is a spacer that counts that half em already.
@@ -1383,7 +1451,7 @@ const tableBlocks = StateField.define({
     // …or the parser getting further: it reads only the top of a long note at
     // once and the rest a moment later, in a transaction that changes nothing
     // else — a note opened half way down stood undrawn until the first click.
-    return tr.docChanged || tr.selection || tr.effects.some((e) => e.is(redrawBlocks) || e.is(holdOpen))
+    return tr.docChanged || tr.selection || tr.effects.some((e) => e.is(redrawBlocks) || e.is(holdOpen) || e.is(openBoard))
       || syntaxTree(tr.startState) !== syntaxTree(tr.state) ? blockDecorations(tr.state) : deco
   },
   provide: (f) => EditorView.decorations.from(f),
@@ -1496,7 +1564,7 @@ const paint = (fileSrc, onOpenNote, numbered) => ViewPlugin.fromClass(class {
 export const livePreview = (fileSrc, onOpenNote, numbered = false) => {
   const painter = paint(fileSrc, onOpenNote, numbered)
   return [
-    raw, ...pressHold, tableBlocks, tableSkip, pictureBlocks(fileSrc), painter,
+    noteFiles.of(fileSrc), boardAt, raw, ...pressHold, tableBlocks, tableSkip, pictureBlocks(fileSrc), painter,
     // The bars are one thing each: the caret steps over them, and Backspace
     // beside one takes the whole of it.
     EditorView.atomicRanges.of((v) => v.plugin(painter)?.bars || Decoration.none),

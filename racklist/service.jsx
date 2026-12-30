@@ -59,10 +59,10 @@ import { Ico } from './iconbutton.jsx'
  *   slots.commands(api)          more buttons in the menu, under making
  *   slots.pick(api)              more buttons in the menu, under the selection
  *   slots.show(api)              more buttons in the menu, under what is shown
- *   slots.barTools(api)          a button of its own in the title bar, left of ↻
+ *   slots.barTools(api)          what it has to say at the foot's right (the data is old), or something that only keeps watch
  *   slots.keep(item)             which items the service's own filter lets through
  *   slots.keepOn                 that filter holds something back (the menu says so, shut)
- *   slots.keepTools(api)         its controls in the open menu, where barTools gives way
+ *   slots.keepTools(api)         its controls in the menu, instead of barTools
  *   slots.tabs                   [{ id, label, render(api) }] — tabs of the service's own
  *                                (`lead: true` puts one before the items and opens on it)
  *   slots.settings(api)          the service's own cards on the settings tab (settings.jsx; a manager's)
@@ -276,6 +276,7 @@ function RackList({ def: declared, slots = {} }) {
   // note's bodies), id → the line it matched; fields and item.search see it.
   const [hits, setHits] = useState(null)
   const openRec = useRef(null)                          // openRecord, made further down: a link in a cell opens beside too
+  const calendarUp = useRef(false)                     // the calendar is the tab in sight (followFlow)
   const extra = useMemo(() => ({ remote, folders, hits, openRecord: (t) => openRec.current?.(t) }), [remote, folders, hits])
   const itemSort = useMemo(() => itemSorters(def, doc, extra), [def, doc, extra])
   // A sorter may depend on the tab (a group's own core on that group's tab).
@@ -432,7 +433,8 @@ function RackList({ def: declared, slots = {} }) {
     } catch (e) { setNote(String(e.message || e)); return false }
   }, [doc, def, setNote, said, zv])
 
-  const openEdit = useCallback((t) => panes.open(t), [panes])
+  // A framed page keeps its frame while it walks on (stepFrame): the frame is known by a name of its own, not by what it shows.
+  const openEdit = useCallback((t) => panes.open(t.kind === 'frame' ? { mount: newId(), ...t } : t), [panes])
   // ☆ / ★ in a row: the favorite tag on or off, saved at once — the star turns
   // as it is pressed, and back again only if the save does not go through.
   const [favNow, setFavNow] = useState({})
@@ -538,9 +540,12 @@ function RackList({ def: declared, slots = {} }) {
    *  the src is sure. */
   const frameShowing = useCallback((was) => panes.tabs.find((x) => x.kind === 'frame'
     && new URLSearchParams(String(x.src || '').split('?')[1] || '').get('solo') === String(was)), [panes])
-  const stepFrame = useCallback(({ was, id, label, src }) => {
+  // A step along a flow, the calendar in sight: it goes to that day.
+  const followFlow = (day) => { if (day && calendarUp.current) setCalAt({ d: String(day).slice(0, 10), n: Date.now() }) }
+  const stepFrame = useCallback(({ was, id, label, src, day }) => {
+    followFlow(day)
     const t = frameShowing(was)
-    if (t) panes.step(t.id, { ...t, id: t.id.split(was).join(id), label: label || t.label, src })
+    if (t) panes.step(t.id, { ...t, id: t.id.split(was).join(id), label: label || t.label, src, mount: t.mount || t.src })
   }, [panes, frameShowing])
   // …and its close is this tab's (it has saved what it had first).
   const closeFrame = useCallback(({ was }) => { const t = frameShowing(was); if (t) panes.close(t.id) }, [panes, frameShowing])
@@ -606,6 +611,7 @@ function RackList({ def: declared, slots = {} }) {
   // back, and where the two cannot stand side by side the editors close
   // (each saves what it holds as it goes).
   const [calAt, setCalAt] = useState(null)
+  calendarUp.current = tab?.kind === 'calendar'
   const [calMode, setCalMode] = useState(() => load(projectKey(def.key, 'calmode'), 'month'))   // the calendar's, told by it
   const showDate = useCallback((d, tags) => {
     if (!d) return
@@ -948,7 +954,7 @@ function RackList({ def: declared, slots = {} }) {
     if (etab.kind === 'folder') return <RackFolder key={etab.who} name={etab.who} say={setNote} />
     // The browsing tab (browse.jsx openBrowse): a folder on the host to pick from.
     if (etab.kind === 'browse') return <RackBrowse key={etab.who} etab={etab} api={api} />
-    if (etab.kind === 'frame') return <RackFrame key={etab.src} src={etab.src} label={etab.label} />
+    if (etab.kind === 'frame') return <RackFrame key={etab.mount || etab.src} src={etab.src} label={etab.label} />
     if (etab.kind === 'many' && etab.of) {
       const c = def.classes.find((x) => x.k === etab.of)
       if (!c) return null
@@ -976,8 +982,9 @@ function RackList({ def: declared, slots = {} }) {
         <RackItemEditor key={`${etab.mount || etab.id}:${zone}`} def={def} doc={doc} rec={rec} seed={etab.seed} ctx={ctx} onSave={commit}
           canDelete={IS_ADMIN && !LOCKED} onCancel={() => panes.close(etab.id)} guard={(fn) => panes.guard(etab.id, fn)}
           onClone={(seed) => openItem(null, null, seed)} occ={etab.occ}
-          onStep={(id, occ) => {
+          onStep={(id, occ, day) => {
             const r = items.find((x) => idOf(x) === id)
+            followFlow(day)
             if (r) panes.step(etab.id, { id: `item:${id}`, kind: 'item', who: id, occ, label: labelOf(def, r) })
           }}
           // As a class editor's (below): the document, the record, and a close that may show another editor instead.
@@ -1216,9 +1223,12 @@ function RackList({ def: declared, slots = {} }) {
   }, [inSettings])   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (inSettings && panes.showing) leaveSettings() }, [panes.showing])   // eslint-disable-line react-hooks/exhaustive-deps
   // A frame tab's menu is the page inside it, so this column stays out of the way;
-  // the calendar has a column of its own, and its menu is shut and faint there.
-  const noMenu = tab?.kind === 'calendar'
-  const railOpen = menuState.open && tab?.kind !== 'frame' && !noMenu
+  // the calendar has a column of its own, which this one covers (rl-mod-over): shut there until it is
+  // asked for, whatever it is on the other tabs.
+  const onCal = tab?.kind === 'calendar'
+  const [calMenu, setCalMenu] = useState(false)
+  useEffect(() => { if (!onCal) setCalMenu(false) }, [onCal])
+  const railOpen = onCal ? calMenu : menuState.open && tab?.kind !== 'frame'
 
   // What this tab can do, in the column the menu opens: a section per kind of
   // thing — making, the selection, merging, what is shown. +new stands on the
@@ -1230,6 +1240,23 @@ function RackList({ def: declared, slots = {} }) {
   const newButton = LOCKED || (!cls?.stored && def.item.canAdd && !def.item.canAdd(doc)) ? null : (
     <button type="button" className="rl-btn rl-new" title={newTitle} onClick={makeNew}>+New</button>
   )
+  /** What a tab is called NOW: a record's own label, read from the list each
+   *  time rather than kept from when the tab opened (RackPaneStrip). A record
+   *  the list has not got — one not loaded, or a frame, a file, a folder —
+   *  keeps the label it was opened with. */
+  const tabName = useCallback((t) => {
+    if (t.kind === 'item' && t.who) {
+      const r = (doc?.[def.item.key] || []).find((x) => idOf(x) === t.who)
+      if (r) return labelOf(def, r)
+    }
+    if (t.kind === 'class' && t.stored && t.who) {
+      const c = (def.classes || []).find((x) => x.k === t.of)
+      const r = c && findStored(c, t.who)
+      if (r) return rowLabel(c, r)
+    }
+    return ''
+  }, [doc, def, idOf])   // eslint-disable-line react-hooks/exhaustive-deps
+
   const menuRows = (
     <>
       {/* The service: making in it, and the service itself (reload, settings) — one section. */}
@@ -1265,13 +1292,13 @@ function RackList({ def: declared, slots = {} }) {
         </MenuRow>
       ) : (
         <>
-          {/* What the title bar has while this column is shut. */}
           <MenuRow icon="tabs" title={tr("rk_menu_tabs")}>
+            <RackReopen panes={panes} closed={reopen} name={tabName} openList={openTab} />
             <button type="button" data-spread className={`rl-btn${spread.all ? ' on' : ''}`} disabled={!spread.all && !spread.over}
               aria-expanded={spread.all} title={tr(spread.all ? "rk_tabs_one_row" : "rk_tabs_all")} onClick={() => spread.setAll((a) => !a)}>{tr(spread.all ? "rk_menu_tabs_one" : "rk_menu_tabs_all")}</button>
             <button type="button" className="rl-btn" disabled={!L.opened} title={tr("rk_close_tabs_hint")} onClick={L.closeOpened}>{tr("rk_close_tabs")}</button>
             {panes.count > 0 && panes.hidden && (
-              <button type="button" className="rl-btn on" title={tr("rk_show_editors", panes.count)} onClick={() => panes.setHidden(false)}>{tr("rk_hidden_editors", panes.count)}</button>
+              <RackPaneTools panes={panes} />
             )}
           </MenuRow>
         </>
@@ -1381,9 +1408,9 @@ function RackList({ def: declared, slots = {} }) {
     </>
   )
   const menuButton = (
-    <RackMenu m={railOpen ? menuState : { ...menuState, open: false }} label={tr("rk_menu")}
-      lit={!!(quick.length || slots.keepOn)} off={noMenu}
-      onToggle={tab?.kind === 'frame' ? () => toFrame({ rackMenu: 'toggle' }) : undefined}
+    <RackMenu m={{ ...menuState, open: railOpen }} label={tr("rk_menu")}
+      lit={!!(quick.length || slots.keepOn || (panes.count > 0 && panes.hidden))}
+      onToggle={tab?.kind === 'frame' ? () => toFrame({ rackMenu: 'toggle' }) : onCal ? () => setCalMenu((m) => !m) : undefined}
       beside={tab?.kind !== 'frame' && <>{newButton && <BarIcon icon="plus" title={newTitle} onClick={makeNew} />}<FilterIcons f={fNow} /></>}>{menuRows}</RackMenu>
   )
   // The search, at the foot's left (bar.jsx, FootFind).
@@ -1428,27 +1455,10 @@ function RackList({ def: declared, slots = {} }) {
     panes, split, showList, bare: BARE, say: setNote, calendar: !!def.calendar, picks: true,
     tabs: [barTabs.map((t) => t.id), L.active, L.setActive],
     frame: tab?.kind === 'frame' ? () => frameRef.current?.contentWindow : undefined,
-    onMenu: tab?.kind === 'frame' ? () => toFrame({ rackMenu: 'toggle' }) : () => { if (!noMenu) setMenu((m) => !m) },
+    onMenu: tab?.kind === 'frame' ? () => toFrame({ rackMenu: 'toggle' }) : () => (onCal ? setCalMenu : setMenu)((m) => !m),
     onFilter: fNow ? (fNow.mode ? fNow.apply : fNow.start) : () => {},
     onFilterClear: fNow ? fNow.clear : () => {},
   })
-
-  /** What a tab is called NOW: a record's own label, read from the list each
-   *  time rather than kept from when the tab opened (RackPaneStrip). A record
-   *  the list has not got — one not loaded, or a frame, a file, a folder —
-   *  keeps the label it was opened with. */
-  const tabName = useCallback((t) => {
-    if (t.kind === 'item' && t.who) {
-      const r = (doc?.[def.item.key] || []).find((x) => idOf(x) === t.who)
-      if (r) return labelOf(def, r)
-    }
-    if (t.kind === 'class' && t.stored && t.who) {
-      const c = (def.classes || []).find((x) => x.k === t.of)
-      const r = c && findStored(c, t.who)
-      if (r) return rowLabel(c, r)
-    }
-    return ''
-  }, [doc, def, idOf])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // The editors: docked left of the list, right of it, or FULL (panes.jsx).
   const lay = paneLayout(panes, showList, showEdit)
@@ -1478,18 +1488,8 @@ function RackList({ def: declared, slots = {} }) {
 
   return (
     <div className="rl" style={brandStyle()}>
-      <section className={`rl-mod${BARE ? '' : ' rl-mod-rail'}`}>
-        {!BARE && <RackBar box={barBox} spread={spread} menu={menuButton} open={railOpen} tabCount={barTabs.length}
-          onCloseTabs={L.closeOpened} canCloseTabs={L.opened > 0} beforeReload={slots.barTools?.(api)}
-          tools={<><RackReopen panes={panes} closed={reopen} name={tabName} openList={openTab} />{panes.count > 0 && panes.hidden && <RackPaneTools panes={panes} />}</>}
-          last={<>
-            {hasSettings && (
-              <button type="button" className={`rl-reload${inSettings ? ' on' : ''}`} title={tr("rk_tab_settings")}
-                aria-pressed={inSettings} onClick={toggleSettings}>
-                <KitIcon name="gear-six" size={IC} className="rl-ic" />
-              </button>
-            )}
-          </>}
+      <section className={`rl-mod${BARE ? '' : ' rl-mod-rail'}${onCal ? ' rl-mod-over' : ''}`}>
+        {!BARE && <RackBar box={barBox} spread={spread} menu={menuButton} open={railOpen}
           tabs={<RackTabs tabs={barTabs} active={L.active} fixed={FIXED.filter((t) => t.id !== 'settings')} onPick={L.setActive}
             onClose={(id) => (id === 'settings' ? leaveSettings() : closeTab(id))} />} />}
         {BARE ? <RackMenu m={menuState} bare>{menuRows}</RackMenu> : <RackRail open={railOpen} groups={menuGroups}>{menuRows}</RackRail>}
@@ -1731,6 +1731,7 @@ function RackList({ def: declared, slots = {} }) {
             </span>
           )}
           <span className="rl-sp" />
+          {!BARE && !slots.keepTools && slots.barTools?.(api)}
           {/* What this project does and does not reach of the other services. */}
           {!PROJECT_LINKED && <span className="rl-hint" title={tr("rk_not_linked_hint", PORTAL_SERVICE.links?.[PORTAL_SERVICE.name])}>{tr("rk_not_linked")}</span>}
           {tagSources.some((s) => s.denied) && <span className="rl-hint rl-warn" title={tr("rk_tags_denied_hint")}>{tr("rk_tags_denied", tagSources.filter((s) => s.denied).map((s) => s.label).join(', '))}</span>}

@@ -38,7 +38,7 @@ const alone = { ...rec, who: [] }
 const draw = (d, remote, openRecord, onSave = async () => true, r = rec) => act(async () => root.render(
   <RackItemEditor def={d} doc={{ items: [r] }} rec={r} ctx={{ remote, openRecord }} onSave={onSave} />))
 const btn = () => box.querySelector('.rl-acts .rl-links')
-const rows = (c = '') => [...box.querySelectorAll(`.rl-links-list > button${c}`)]
+const rows = (c = '') => [...box.querySelectorAll(`.rl-links-list > button${c}, .rl-links-own > button:first-child${c}`)]
 const names = () => rows(':not(.rl-links-make)').map((c) => c.querySelector('span').textContent)
 const press = (el) => act(async () => el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })))
 
@@ -59,6 +59,11 @@ it('links are behind the button and not in the form; a press opens beside, with 
   await act(async () => rows()[1].dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true })))
   expect(open).toHaveBeenCalledTimes(2)
   expect(openInService).toHaveBeenCalledWith('papers', 'papersP', 'r1')
+  await press(btn())
+  await act(async () => box.querySelectorAll('.rl-links-go')[0].click())                 // the button at its end: over there too
+  expect(openInService).toHaveBeenLastCalledWith('papers', 'papersP', 'r0')
+  expect(open).toHaveBeenCalledTimes(2)
+  expect(rows()).toEqual([])
 })
 
 it('shuts on Esc, on a press elsewhere and on the button again', async () => {

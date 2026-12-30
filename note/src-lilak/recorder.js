@@ -120,10 +120,12 @@ window.addEventListener('message', (e) => {
  *  THIS page: `note.panes.<project>` (the def's key is `note` — this read
  *  `notes`, found nothing, and so a recording never stopped with its tab), or
  *  `note.bare…` on a bare page. A note framed alone (`?solo=`) has no tabs:
- *  its frame closing ends the page, and the recording with it. */
+ *  its frame closing ends the page, and the recording with it; stepped to
+ *  another note, its address is that one's. */
 const HERE = new URLSearchParams(window.location.search)
 const PANES = HERE.has('solo') ? null : projectKey(HERE.has('bare') ? 'note.bare' : 'note', 'panes')
 const noteTabOpen = (id) => {
+  if (HERE.has('solo')) return new URLSearchParams(window.location.search).get('solo') === id
   const tabs = PANES ? load(PANES, null)?.tabs : null
   return !Array.isArray(tabs) || tabs.some((t) => t.kind === 'item' && t.who === id)
 }

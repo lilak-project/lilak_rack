@@ -100,8 +100,8 @@ export function RackRail({ open, groups, children }) {
  *  `lit`: something tucked in it
  *  is on (a filter). `onToggle` stands in for the button's own (another page's
  *  menu opened from here). `bare`: no button, only the strip with `children`.
- *  `beside`: what stands right of the button. `off`: the tab has no use for it. */
-export function RackMenu({ m, label = '⋯', lit = false, bare = false, off = false, onToggle, beside = null, children }) {
+ *  `beside`: what stands right of the button. */
+export function RackMenu({ m, label = '⋯', lit = false, bare = false, onToggle, beside = null, children }) {
   const box = m.open && (
     <div className="rl-menu" onClick={(e) => { if (e.target.closest('button') && !e.target.closest('[data-keep]')) m.setOpen(false) }}>
       {children}
@@ -111,7 +111,7 @@ export function RackMenu({ m, label = '⋯', lit = false, bare = false, off = fa
   return (
     <>
       <button type="button" className={`rl-btn rl-more${m.open ? ' on' : ''}${lit ? ' rl-lit' : ''}`}
-        title={tr("rk_more_hint")} aria-expanded={m.open} disabled={off} onClick={onToggle || (() => m.setOpen((o) => !o))}>
+        title={tr("rk_more_hint")} aria-expanded={m.open} onClick={onToggle || (() => m.setOpen((o) => !o))}>
         <KitIcon name="menu" size={IC} className="rl-more-i" />
         <span className="rl-more-l">{label}</span>
         <KitIcon name={m.open ? 'caret-left' : 'caret-right'} size={IC_ROW} className="rl-more-c" /></button>

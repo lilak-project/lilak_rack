@@ -11,6 +11,7 @@
  * rackstore), the editor, a PDF, the to-dos tab, daily · templates · print.
  */
 import './strings.js'
+import { readAhead, readNote, takeAhead } from './ahead.js'
 import { api, ask, fileSrc, kb, noteQ, openTab, openWindow, putFile } from './api.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -350,7 +351,9 @@ const NOTE_DEF = {
       // the one changed last comes first.
       { k: 'updated', label: 'updated', get: updatedOn, sort: (_v, _c, n) => Number(n.version) || '', many: updatedOn,
         col: { w: 106, min: 84 }, tone: 'dim' },
-      { k: 'title', label: 'title', get: (n) => n.title || '', col: { w: 260, min: 100 }, tone: 'ink' },
+      // A Google 문서's mirror wears a link before its title (only a mark: the row opens the note).
+      { k: 'title', label: 'title', get: (n) => n.title || '', col: { w: 260, min: 100 }, tone: 'ink',
+        cell: (n) => (n.fields?.gdoc ? <span className="nt-gdoc-t" title={tr("nt_gdoc_mirror")}><Ico name="link-simple-horizontal" />{n.title || ''}</span> : n.title || '') },
       { k: 'tags', label: 'tags', type: 'tags', bulk: true, col: { w: 170, min: 60 }, tone: 'dim' },
       // Who the note mentions (`@이정우`). Like tags, it lives in the body and
       // nowhere else — so it is read, never edited here — and the filter
@@ -766,7 +769,8 @@ const putNote = (id, baseVersion, v, { merge, ...o } = {}) => ask(`/notes/${enco
 /** ?solo=<id>: one note's editor and nothing else — what another service
  *  opens as a tab of its own (an activity's note, beside the activity). Its
  *  cancel has no list to go back to; a note deleted here says so. */
-export function SoloNote({ id }) {
+export function SoloNote({ id: first }) {
+  const [id, setId] = useState(first)      // the flow walks it to another note
   useReloadKey()
   useFrameKeys()
   // Opened inside another service, this window is the whole app: what `#` and
@@ -792,16 +796,19 @@ export function SoloNote({ id }) {
     // showing THIS address, and it is the address a refresh draws again. So
     // the tab is told to step with us — otherwise the frame walks on and the
     // tab it lives in stays pointed at the note it was opened with.
+    window.history.replaceState(null, '', u)
     if (window.parent !== window) {
-      window.parent.postMessage({ rackStep: { was: id, id: nid, label: title, src: u.pathname + u.search } },
-        window.location.origin)
+      window.parent.postMessage({ rackStep: { was: id, id: nid, label: title, src: u.pathname + u.search,
+        day: notes?.find((x) => x.id === nid)?.date } }, window.location.origin)
     }
-    window.location.replace(u)
+    carryTools(id, nid)
+    setGone(false)
+    setId(nid)
   }
   return (
     <div className="rl nt-solo" style={brandStyle()}>
       {gone ? <p className="rl-msg">{tr("nt_deleted")}</p> : (
-        <Editor id={id} say={say} onClosed={closed} onSaved={reload}
+        <Editor key={id} id={id} say={say} onClosed={closed} onSaved={reload}
           openRecord={window.parent === window ? undefined : (rackOpen) => window.parent.postMessage({ rackOpen }, window.location.origin)}
           flow={notes ? { notes, reload, open: to, step: to } : null}
           onPrint={() => openWindow(`${PORTAL_BASE}/?print=${encodeURIComponent(id)}`)} />
@@ -853,6 +860,9 @@ const MODES = {
 }
 
 // `fixed`: a PDF note is slides and only slides — the menu offers that alone.
+/** How a markdown note is looked at, and the mode a note is in (a tex or a code one: its format's). */
+const viewOf = (n) => (pdfOf(n?.fields) ? 'slide' : MODES[n?.fields?.mode] && !MODES[n.fields.mode].format ? n.fields.mode : 'live')
+const modeOf = (n) => (texNote(n) ? 'tex' : String(n?.fields?.format || '').toLowerCase() === 'code' ? 'code' : viewOf(n))
 const ModePick = ({ mode, onPick, fixed = false }) => (
   <Select className="rl-in" steady value={mode} aria-label={tr("nt_mode")} onChange={(e) => onPick(e.target.value)}>
     {Object.entries(MODES).filter(([k]) => !fixed || k === 'slide').map(([k, m]) => <option key={k} value={k} title={m.hint?.()}>{m.label()}</option>)}
@@ -886,9 +896,17 @@ function NoteLinks({ id, title, linked, onLinked, tags, openRecord, say }) {
 
 // A next note being made (flow.js): one at a time, whichever editor asked.
 let following = false
+// Whether this host lets a note take a Google 문서 (backend GDOC_ON), asked once a page.
+let gdocAsked
+const gdocHere = () => (gdocAsked ||= api('/gdoc').then((r) => (r.ok ? r.json() : {})).then((j) => j?.on === true, () => false))
+
 function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpenNote, onPdf, make, flow: notes, buffers, openRecord }) {
-  const [n, setN] = useState(null)
-  const [f, setF] = useState(null)
+  const [gdocOn, setGdocOn] = useState(false)
+  useEffect(() => { gdocHere().then(setGdocOn) }, [])
+  // Read before it was asked for (ahead.js), it is drawn at once.
+  const [had] = useState(() => takeAhead(id, notes?.notes?.find((x) => x.id === id)?.version))
+  const [n, setN] = useState(had)
+  const [f, setF] = useState(had)
   const fNow = useRef(null)
   const [deckAsk, setDeckAsk] = useState(null)   // a slide file dropped: { name, resolve } while asking
   const [where, setWhere] = useState(null)   // the folders, once a tool asks
@@ -898,7 +916,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
   // machine. A tex note is none of these — its mode is the format.
   // A PDF note (`pdf:` in its front matter) is slides and nothing else.
   const pdfName = pdfOf(f?.fields)
-  const view = pdfName ? 'slide' : MODES[f?.fields?.mode] && !MODES[f.fields.mode].format ? f.fields.mode : 'live'
+  const view = viewOf(f)
   // A slide note: where the renderer cut it, and whether it is being shown.
   const [pages, setPages] = useState([])
   const [showing, setShowing] = useState(null)       // the slide it started on
@@ -1181,12 +1199,14 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
   // The mode this note is in, and what it can do (MODES above). A tex or a
   // code note is in its format's mode whatever `view` says; a markdown note
   // is in the one it is being looked at in.
-  const mode = tex ? 'tex' : code ? 'code' : view
+  const mode = modeOf(f)
   const can = MODES[mode] || MODES.live
   const isDeck = view === 'slide' && !tex && !code
   const deckH = slideH(f?.fields?.ratio)
   // A PDF note's pages (slides after its text's) and how many there are, asked once.
   const isPdf = isDeck && !!pdfName
+  // No title slide: a PDF note, or one whose slides are its own (`cover: false`, a Google 슬라이드's)
+  const bare = isPdf || (isDeck && f?.fields?.cover === false)
   const pdfSrc = isPdf ? fileSrc(pdfName, id) : ''
   const [pdfN, setPdfN] = useState(0)
   useEffect(() => {
@@ -1212,17 +1232,17 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
     }), () => {})
   }, [id, !!f])   // eslint-disable-line react-hooks/exhaustive-deps
   // A PDF note has no title slide: slide 0 is its text's first (pages[1]), or its PDF's first page.
-  const textN = isPdf ? Math.max(0, pages.length - 1) : pages.length
-  const slideN = isPdf ? textN + pdfN : pages.length
+  const textN = bare ? Math.max(0, pages.length - 1) : pages.length
+  const slideN = bare ? textN + (isPdf ? pdfN : 0) : pages.length
   // Which slide a line is on, and going to one: to the top of the box.
   const slideOf = (ln) => {
     const at = pages.reduce((a, p, i) => (i && p.from <= ln ? i : a), 0)
-    return isPdf ? Math.max(0, at - 1) : at
+    return bare ? Math.max(0, at - 1) : at
   }
   const toSlide = (i, quiet = false) => {
     const n = Math.max(0, Math.min(slideN - 1, i))
     if (isPdf && n >= textN) { setGo({ line: 1, pdf: n + 1, quiet: true, n: Date.now() }); return n }
-    const pi = isPdf ? n + 1 : n
+    const pi = bare ? n + 1 : n
     const p = pages[pi]
     if (p) setGo({ line: pi ? p.from : 1, flush: gapBefore(pages, pi), slide: pi, quiet, n: Date.now() })
     return n
@@ -1345,21 +1365,25 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
   const saving = useRef(null)                // the save that is out, if one is
   useEffect(() => {
     let alive = true
-    setN(null)
-    ask(`/notes/${encodeURIComponent(id)}`)
-      .then(({ body }) => {
-        if (!alive) return
-        setN(body); setF(body); orig.current = body
-        // A note compiled in an earlier sitting still has its PDF.
-        setPdfAt(body.pdf_at || '')
-      })
-      .catch((e) => say(String(e.message || e)))
-    // Kept behind another service and back: the note as it is now, unless something typed here is not saved yet.
-    const off = onShownAgain(() => ask(`/notes/${encodeURIComponent(id)}`).then(({ body }) => {
+    // A note compiled in an earlier sitting still has its PDF.
+    const show = (body) => { setN(body); setF(body); setPdfAt(body.pdf_at || '') }
+    // The note as it is now, unless something typed here is not saved yet.
+    const again = () => readNote(id).then((body) => {
       const { f: cur, n: disk } = live.current
-      if (!alive || saving.current || !cur || !disk || body.version === disk.version || !saved(cur, disk)) return
-      setN(body); setF(body); setPdfAt(body.pdf_at || '')
-    }).catch(() => {}))
+      if (!alive || saving.current || !cur || !disk || body.version === disk.version || !saved(cur, disk)) return false
+      show(body)
+      return body
+    })
+    if (had) {
+      orig.current = had
+      setPdfAt(had.pdf_at || '')
+      again().then((body) => { if (body) orig.current = body }).catch((e) => say(String(e.message || e)))
+    } else {
+      readNote(id).then((body) => { if (alive) { show(body); orig.current = body } })
+        .catch((e) => say(String(e.message || e)))
+    }
+    // Kept behind another service and back.
+    const off = onShownAgain(() => again().catch(() => {}))
     return () => { alive = false; off() }
   }, [id])   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1438,10 +1462,57 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
     if (n && VIM_FOCUS.delete(id)) requestAnimationFrame(() => (cm.current || root.current?.querySelector('.cm-content'))?.focus())
   }, [!!n])   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ── the bar, there before the note is ─────────────────────────────────────
+  // What it says — the mode, the links, where in its flow — is in the list already, so a step along the flow
+  // never takes it away (it used to wait for the note, and the press after the next had nothing to press).
+  const items = notes?.notes ? flowItems(notes.notes, f && { id, ...f }) : null
+  const steps = items && noteSteps(items, id)
+  const titleOf = (s) => items?.find((x) => x.id === s?.id)?.title || ''
+  const stepTo = (s, dir) => (
+    <button type="button" className="rl-btn rl-key nt-sym" disabled={!s} title={s ? `${titleOf(s)} · ${s.day}` : ''}
+      {...press(() => notes.step(s.id, titleOf(s)))}><Ico name={dir < 0 ? 'caret-left' : 'caret-right'} /></button>
+  )
+  /* The note before and after this one in its flow. It walks the
+     TAB to another note rather than doing anything to the note in hand,
+     so it stands after close rather than among that note's own buttons. */
+  const flowKeys = steps ? (<>
+    {stepTo(steps.prev, -1)}
+    <span className="rl-hint" title={tr('nt_flow_at')}>{steps.at}/{steps.total}</span>
+    {stepTo(steps.next, 1)}
+  </>) : null
+  // The two it steps to are read once this one is shown.
+  const near = [steps?.prev?.id, steps?.next?.id].filter(Boolean).join('\n')
+  useEffect(() => {
+    if (n && near) near.split('\n').forEach((x) => readAhead(x, notes.notes.find((y) => y.id === x)?.version))
+  }, [!!n, near])   // eslint-disable-line react-hooks/exhaustive-deps
+  // The text's size, a step at a time — this browser's, every note's (#12).
+  const zoomKeys = (
+    <span className="nt-zoom">
+      <button type="button" className="rl-btn rl-key nt-sym" title={tr("nt_zoom_out")} disabled={zoom <= ZOOM[0]} {...press(() => setZoom(zoom - 1))}><Ico name="minus" /></button>
+      <button type="button" className="rl-btn" title={tr("nt_zoom_reset")} aria-label={`${tr("nt_zoom_reset")} (${fsBase ? `${fsBase + zoom}px` : zoom})`} disabled={zoom === 0} {...press(() => setZoom(0))}><span className="nt-zoom-aa" aria-hidden="true"><small>A</small>A</span>
+        <span className="nt-zoom-n" aria-hidden="true">{fsBase ? fsBase + zoom : zoom}</span></button>
+      <button type="button" className="rl-btn rl-key nt-sym" title={tr("nt_zoom_in")} disabled={zoom >= ZOOM[1]} {...press(() => setZoom(zoom + 1))}><Ico name="plus" /></button>
+    </span>
+  )
+
   // ↑ EVERY hook belongs above this line: the note is read after the editor is
   // first drawn, so this return happens on the first render and React counts
   // the hooks it saw. A useState added below it is a blank screen.
-  if (!f || !n) return <p className="rl-msg">{tr("nt_loading")}</p>
+  if (!f || !n) {
+    const g = notes?.notes?.find((x) => x.id === id)
+    return (
+      <div className="nt-edit">
+        <RackActions key={id} onClose={() => onClosed?.(id)} onDelete={() => {}} after={flowKeys}
+          tool={{ on: !!tab, onPress: () => setTab(tab ? '' : (placeBack(`${id}:was`) || '')), title: tr('nt_manage_hint') }}
+          extra={g && <>
+            <ModePick mode={modeOf(g)} fixed={!!pdfOf(g.fields)} onPick={() => {}} />
+            <NoteLinks id={id} title={g.title} linked={g.fields?.linked} tags={g.tags || []} openRecord={openRecord} say={say} />
+            {zoomKeys}
+          </>} />
+        <p className="rl-msg">{tr("nt_loading")}</p>
+      </div>
+    )
+  }
   const dirty = !saved(f, n)
   exDo.current = async ({ cmd, arg }) => {
     const tabs = buffers?.list() || []
@@ -1733,13 +1804,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
   // `notes` (from whoever shows this editor): the list, step(id, title) — this
   // tab shows that note instead — open(id), reload(). The list is as saved;
   // this note is read as it stands in the form.
-  const items = notes?.notes ? flowItems(notes.notes, { id, ...f }) : null
-  const steps = items && noteSteps(items, id)
-  const titleOf = (s) => items?.find((x) => x.id === s?.id)?.title || ''
-  const stepTo = (s, dir) => (
-    <button type="button" className="rl-btn rl-key nt-sym" disabled={!s} title={s ? `${titleOf(s)} · ${s.day}` : ''}
-      {...press(() => notes.step(s.id, titleOf(s)))}><Ico name={dir < 0 ? 'caret-left' : 'caret-right'} /></button>
-  )
+  // Drawn above, with the bar: `items`, `steps`.
   // A flow is a `#>name` tag in the text (racklist chain.js); the front
   // matter's chain is what came before, kept only for a flow not yet moved.
   const setChain = (v) => setF((st) => {
@@ -1830,6 +1895,23 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
           const { body } = await ask(`/notes/${encodeURIComponent(id)}/lock`, { method: 'POST', body: JSON.stringify({ on }) })
           sent.current = null; setN(body); setF(body); live.current = { f: body, n: body }
           say(tr(on ? "nt_locked_now" : "nt_unlocked_now"))
+        } catch (e) { say(String(e.message || e)) }
+      },
+    },
+    // A Google 문서 mirrored here (backend pull_gdoc): 업데이트 takes it again,
+    // over whatever is here (its words go to the bin). Only where the host turned it on.
+    gdoc: gdocOn && {
+      url: f.fields?.gdoc || '',
+      at: f.fields?.gdoc_at || '',
+      // 'ask': the note has words of its own, and the person has not said yes (409)
+      async pull(url, replace = false) {
+        try {
+          if (dirty) await saveNote()
+          const { body, conflict } = await ask(`/notes/${encodeURIComponent(id)}/gdoc`, { method: 'POST', body: JSON.stringify({ url: url || null, replace }) })
+          if (conflict) return 'ask'
+          sent.current = null; setN(body); setF(body); live.current = { f: body, n: body }
+          seeFiles()
+          say(tr("nt_gdoc_done"))
         } catch (e) { say(String(e.message || e)) }
       },
     },
@@ -1983,24 +2065,11 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
               {LANGS.map((l) => <option key={l} value={l}>{l}</option>)}
             </Select>
           ) : null}
-          {/* The text's size, a step at a time — this browser's, every note's (#12). */}
-          <span className="nt-zoom">
-            <button type="button" className="rl-btn rl-key nt-sym" title={tr("nt_zoom_out")} disabled={zoom <= ZOOM[0]} {...press(() => setZoom(zoom - 1))}><Ico name="minus" /></button>
-            <button type="button" className="rl-btn" title={tr("nt_zoom_reset")} aria-label={`${tr("nt_zoom_reset")} (${fsBase ? `${fsBase + zoom}px` : zoom})`} disabled={zoom === 0} {...press(() => setZoom(0))}><span className="nt-zoom-aa" aria-hidden="true"><small>A</small>A</span>
-              <span className="nt-zoom-n" aria-hidden="true">{fsBase ? fsBase + zoom : zoom}</span></button>
-            <button type="button" className="rl-btn rl-key nt-sym" title={tr("nt_zoom_in")} disabled={zoom >= ZOOM[1]} {...press(() => setZoom(zoom + 1))}><Ico name="plus" /></button>
-          </span>
+          {zoomKeys}
           {/* vim keys on: said in the bar, and pressed to go back to plain keys. */}
           {vimKeys ? <button type="button" className="rl-btn nt-vim-on" title={tr("nt_vim_off_hint")} {...press(() => setVim(false))}>VIM</button> : null}
         </>}
-        after={/* The note before and after this one in its flow. It walks the
-          TAB to another note rather than doing anything to the note in hand,
-          so it stands after close rather than among that note's own buttons. */
-        steps ? (<>
-          {stepTo(steps.prev, -1)}
-          <span className="rl-hint" title={tr('nt_flow_at')}>{steps.at}/{steps.total}</span>
-          {stepTo(steps.next, 1)}
-        </>) : null}
+        after={flowKeys}
         // Every tool behind ONE button, on the right with every rack's (tool ·
         // close · delete). The dot is what a shut toolbox still says: something
         // inside it wants reading.
@@ -2017,7 +2086,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
       {/* Its pictures are in its own folder (notes/<id>/): every drawing of it says whose it is. */}
       <NoteFiles.Provider value={id}>
       {isDeck ? <DeckMeasure body={typingOn(headed(f), caretLn)} h={deckH} onPages={setPages} /> : null}
-      {showing != null ? <SlideShow title={f.title} cover={coverOf(f.fields)} body={headed(f)} pages={pages} h={deckH} start={showing} pdf={pdfDeck} onClose={() => setShowing(null)} /> : null}
+      {showing != null ? <SlideShow title={f.title} cover={coverOf(f.fields)} body={headed(f)} pages={pages} h={deckH} start={showing} pdf={pdfDeck} bare={bare} onClose={() => setShowing(null)} /> : null}
       </NoteFiles.Provider>
       <div className="nt-work">
         <div className="nt-main" style={zoom ? { '--nt-zoom': `${zoom}px` } : undefined}>
@@ -2072,6 +2141,11 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
               </span>
             ) : (
               <>
+                {f.fields?.gdoc ? (
+                  <a className="nt-gdoc-mark" href={f.fields.gdoc} target="_blank" rel="noreferrer"
+                    title={`${tr("nt_gdoc_open_hint")}${f.fields.gdoc_at ? ` · ${tr("nt_gdoc_at", String(f.fields.gdoc_at).slice(0, 16).replace('T', ' '))}` : ''}`}>
+                    <Ico name="link-simple-horizontal" /></a>
+                ) : null}
                 <input className="nt-title" ref={titleRef} value={f.title} placeholder={tr("nt_title")} readOnly={held}
                   onChange={(e) => setF((s) => ({ ...s, title: e.target.value }))} />
                 {locked ? <span className="nt-locked" title={tr("nt_locked_hint", f.fields.locked_by || '?')}>{tr("nt_locked")}</span> : null}
@@ -2157,7 +2231,7 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
               },
             } : null}
             numbered={isNumbered(f)}
-            deck={isDeck ? { pages, title: f.title, h: deckH, cover: coverOf(f.fields), pdf: pdfDeck } : null}
+            deck={isDeck ? { pages, title: f.title, h: deckH, cover: coverOf(f.fields), pdf: pdfDeck, bare } : null}
             onSlide={isPdf ? (i) => toSlide(i) : undefined}
             pins={gutter} goto={go} openAt={openAt}
             onGutter={setGut}
@@ -2166,8 +2240,8 @@ function Editor({ id, say, onSaved, onClosed, onPrint, takeCaret, onCaret, onOpe
               // A slide's number: bookmark the slide (its first line) in bookmark
               // mode, else go to it. The title slide and a PDF's pages have no line.
               if (isDeck) {
-                const i = slideOf(ln), p = pages[isPdf ? i + 1 : i]
-                if (marking && p && (isPdf || i)) setPins(togglePin(id, p.from))
+                const i = slideOf(ln), p = pages[bare ? i + 1 : i]
+                if (marking && p && (bare || i)) setPins(togglePin(id, p.from))
                 else toSlide(i)
               } else if (marking) setPins(togglePin(id, ln))
               else setGo({ line: ln, n: Date.now() })
@@ -2243,7 +2317,7 @@ export function PrintView({ ids }) {
         <span>{busy || (deck ? tr("nt_slides_pdf_hint") : tr("nt_print_hint"))}</span>
       </div>
       {notes.map((n) => isSlides(n) ? (
-        <NoteFiles.Provider key={n.id} value={n.id}><SlidePrint title={n.title} cover={coverOf(n.fields)} body={headed(n)} ratio={n.fields.ratio}
+        <NoteFiles.Provider key={n.id} value={n.id}><SlidePrint title={n.title} cover={coverOf(n.fields)} body={headed(n)} ratio={n.fields.ratio} bare={n.fields?.cover === false}
           pdf={pdfOf(n.fields) ? fileSrc(pdfOf(n.fields), n.id) : null}
           only={notes.every((m) => isSlides(m) && slideH(m.fields.ratio) === slideH(n.fields.ratio))} /></NoteFiles.Provider>
       ) : (

@@ -7,14 +7,15 @@ import { List } from 'lilak-ui/components/Select.jsx'
 import { IC, IC_ROW } from './iconsize.js'
 import { press } from './press.js'
 import { Ico, RackX } from './iconbutton.jsx'
-import { linkProject, PORTAL_PROJECT, PORTAL_SERVICE, SHARE } from './portal.js'
+import { linkProject, openInService, PORTAL_PROJECT, PORTAL_SERVICE, SHARE } from './portal.js'
 import { backlinksOf, openLink, refLabelOf, refTarget, useNote, useService } from './types.jsx'
 import { asksFor, linkable, linkBack, linkRecords, linkServices, sameLink } from './linked.js'
 
 /** Does this field stand behind the bar's links button, not in the form? */
 export const isLinkField = (fl) => fl.type === 'note' || fl.type === 'backlinks'
 
-/** One of them in the list: its service's icon and colour, its name, what it is to this record.
+/** One of them in the list: its service's icon and colour, its name, what it is to this record; pressed it opens
+ *  beside, and the button at its end goes to its own service.
  *  `onDrop`: a link made here by hand, to be taken off again. */
 function LinkRow({ link, what, ctx, shut, onDrop }) {
   const { color, icon } = useService(link.svc)
@@ -24,7 +25,13 @@ function LinkRow({ link, what, ctx, shut, onDrop }) {
       onClick={(e) => { shut(); if (here && !e.metaKey && !e.ctrlKey) ctx.openItem(link.id); else openLink(ctx, link, e) }}>
       <KitIcon name={icon || 'link'} size={IC_ROW} /><span>{link.label}</span><small>{what}</small></button>
   )
-  return onDrop ? <span className="rl-links-own">{row}<RackX title={tr('rk_unlink')} onClick={onDrop} /></span> : row
+  if (here && !onDrop) return row
+  return (
+    <span className="rl-links-own">{row}
+      {!here && <button type="button" data-keep className="rl-links-go" title={tr('rk_open_there', link.svc)} aria-label={tr('rk_open_there', link.svc)}
+        onClick={() => { shut(); openInService(link.svc, link.proj, link.id) }}><Ico name="arrow-square-out" /></button>}
+      {onDrop && <RackX title={tr('rk_unlink')} onClick={onDrop} />}</span>
+  )
 }
 function ServiceRow({ svc, onClick }) {
   const { color, icon } = useService(svc)

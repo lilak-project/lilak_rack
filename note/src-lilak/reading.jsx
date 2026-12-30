@@ -9,7 +9,7 @@ import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 import { remarkSoftBreaks } from 'lilak-ui/log/Markdown.jsx'
 import { tr } from 'lilak-ui/i18n.jsx'
-import { TAG_RE, PROJ_RE, AUTH_RE, JOB_RE, jobOf, URGENT_RE, FIGURE_RE, embedSpec, figureOf, isAudio, isPicture, isProject, isAuthor, authorOf, authorShow, overdue, plainRules, replaceOutsideCode, dropComments, dollarMath, highlightSpans, withArrows } from './marks.js'
+import { TAG_RE, PROJ_RE, AUTH_RE, JOB_RE, jobOf, URGENT_RE, FIGURE_RE, embedSpec, figureOf, isAudio, isPicture, isProject, isAuthor, authorOf, authorShow, overdue, plainRules, replaceOutsideCode, dropComments, dollarMath, highlightSpans, withArrows, parseBoard } from './marks.js'
 import { fileSrc, openJob } from './api.js'
 import { meClass } from 'racklist/me.jsx'
 
@@ -87,9 +87,46 @@ function Link({ node, ...rest }) {
   return <a {...rest} target="_blank" rel="noreferrer" />
 }
 const HIGHLIGHT = '#nt-highlight'
+/** A ```slide block (marks.js parseBoard): its boxes where they were put, in
+ *  the slide's own points. The type is sized off the board's width (cqw), so
+ *  the slide reads the same at any size; words run on past a box's foot as
+ *  they do in Google's. `files`: a picture's address (the editor's own). */
+export function Board({ size, src, files, line }) {
+  const note = useContext(NoteFiles)
+  const at = files || ((x) => fileSrc(x, note))
+  const b = parseBoard(size, src)
+  const pc = (v, of) => `${(v / of) * 100}%`
+  return (
+    <div className="nt-board" data-line={line} style={{ '--bw': b.w, aspectRatio: `${b.w} / ${b.h}` }}>
+      {b.boxes.map((x, i) => {
+        const place = { left: pc(x.x, b.w), top: pc(x.y, b.h), width: pc(x.w, b.w), height: pc(x.h, b.h) }
+        if (x.pic) {
+          const [l, t, r, d] = x.crop || [0, 0, 0, 0]
+          const cw = 100 - l - r || 100, ch = 100 - t - d || 100
+          return (
+            <div key={i} className="nt-board-pic" style={place}>
+              <img src={at(x.pic)} alt="" draggable={false}
+                style={{ width: `${10000 / cw}%`, height: `${10000 / ch}%`, left: `${(-l * 100) / cw}%`, top: `${(-t * 100) / ch}%` }} />
+            </div>
+          )
+        }
+        return (
+          <div key={i} className={`nt-board-box${x.anchor ? ` nt-board-${x.anchor}` : ''}`} style={{ ...place, '--fs': x.size, textAlign: x.align || undefined }}>
+            <div><Rendered files={at}>{x.md}</Rendered></div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 /** A ```flow block is a diagram (diagram.js), drawn where the code would be. */
 function Pre({ node, children, ...rest }) {
   const code = node?.children?.find((c) => c.tagName === 'code')
+  if (code?.properties?.className?.includes('language-slide')) {
+    const text = (code.children || []).map((c) => c.value || '').join('')
+    return <Board size={code.data?.meta} src={text} line={rest['data-line']} />
+  }
   if (code?.properties?.className?.includes('language-flow')) {
     const text = (code.children || []).map((c) => c.value || '').join('')
     return <div className="nt-flow-box" data-line={rest['data-line']} dangerouslySetInnerHTML={{ __html: flowSvg(text) }} />
@@ -263,7 +300,7 @@ const rehypeLines = () => (tree) => {
  *  (a slide is handed only its own part of the note). */
 /** Which note is being drawn: its pictures are looked for in its folder. */
 export const NoteFiles = createContext('')
-export function Rendered({ children, lines = false, figures }) {
+export function Rendered({ children, lines = false, figures, files }) {
   const note = useContext(NoteFiles)
   // Maths is `$x^2$` and `$$…$$`, which KaTeX draws here and the editor leaves
   // as the text it is — the file is the same either way.
@@ -274,7 +311,7 @@ export function Rendered({ children, lines = false, figures }) {
   const md = replaceOutsideCode(plainRules(highlighted(withArrows(dollarMath(dropComments(children))))), FIGURE_RE, (all, spec, alt) => {
     const f = figureOf(all)
     const cap = figures != null && f.picture ? ` "${tr('nt_fig_n', n += 1)}"` : ''
-    return `![${spec ?? alt}](${f.url((x) => fileSrc(x, note))}${cap})`
+    return `![${spec ?? alt}](${f.url(files || ((x) => fileSrc(x, note)))}${cap})`
   }).replace(/\)[ \t]+(?=!\[)/g, ')')   // pictures side by side: the gap is the CSS's, as in the editor
   return (
     <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath, remarkSoftBreaks]}

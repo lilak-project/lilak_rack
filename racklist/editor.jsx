@@ -379,7 +379,7 @@ export function RackItemEditor({
   const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`
   const stepTo = (s, dir) => (
     <button type="button" className="rl-btn rl-key" disabled={!s} title={s ? tr(dir < 0 ? 'rk_flow_prev' : 'rk_flow_next', s.day) : ''}
-      onClick={() => onStep(s.id, s.occ)}><Ico name={dir < 0 ? 'caret-left' : 'caret-right'} /></button>
+      onClick={() => onStep(s.id, s.occ, s.day)}><Ico name={dir < 0 ? 'caret-left' : 'caret-right'} /></button>
   )
   const nav = steps && (
     <>

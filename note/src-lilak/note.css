@@ -1564,3 +1564,46 @@ textarea.nt-rr-in.rl-in { font-family: var(--rk-sans); font-size: calc(var(--rk-
 .nt-rec-item audio { flex: 1 0 100%; }
 .nt-rr-new .nt-rc-foot { align-items: center; justify-content: space-between; }
 .nt-rr-new .nt-rc-foot > .rl-btn:only-child { margin-left: auto; }
+
+/* Google 문서: the address and its buttons on one line, when it was got under it. */
+.nt-gdoc { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.nt-gdoc .rl-mcp-line { width: 100%; }
+.nt-gdoc .rl-mcp-line > input { flex: 1; min-width: 0; }
+.nt-gdoc-t { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.nt-gdoc-t > svg { flex: none; color: var(--rk-cite-t); }
+.nt-gdoc-mark { display: inline-flex; align-items: center; flex: none; color: var(--rk-cite-t); margin-left: 14px; }
+/* the mark stands where the note's text begins (.nt-title's inset), the title right after it */
+.nt-gdoc-mark + .nt-title { padding-left: 6px; }
+.nt-gdoc-mark:hover { opacity: .7; }
+
+/* ── a ```slide block: boxes where they were put (reading.jsx Board) ── */
+.nt-board {
+  position: relative; container-type: inline-size; width: 100%; box-sizing: border-box;
+  background: var(--nt-deck-bg, #fff); color: var(--nt-deck-ink, #111); overflow: hidden;
+  font-family: var(--rk-sans); line-height: 1.2; margin: 0 0 .5em; white-space: normal;   /* not the editor's break-spaces */
+}
+/* outside a deck the board is a page of its own, framed */
+:not(.nt-deck) > .nt-board, .nt-cm-boardbox > .nt-board { border: 1px solid var(--rk-edge); }
+/* on a slide: the slide's inner page, as tall as it goes and as wide as that makes it */
+.nt-deck .nt-board { width: auto; max-width: 100%; height: calc(var(--nt-deck-h) - 80px - 2px); margin: 0 auto; border: 0; }
+.nt-raw.nt-slide .nt-cm-boardbox .nt-board { width: auto; max-width: 100%; height: calc((var(--nt-deck-h) - 80px - 2px) * var(--nt-k, 1)); margin: 0 auto; border: 0; }
+.nt-board-box, .nt-board-pic { position: absolute; box-sizing: border-box; }
+.nt-board-box {
+  display: flex; flex-direction: column;
+  /* Google's 0.1in inset, and its points as the board's width says */
+  padding: calc(720cqw / var(--bw));
+  font-size: calc(var(--fs) * 100cqw / var(--bw));
+}
+.nt-board-box.nt-board-middle { justify-content: center; }
+.nt-board-box.nt-board-bottom { justify-content: flex-end; }
+.nt-board-box :is(p, ul, ol, table, blockquote, pre) { margin: 0; }
+.nt-board-box p + p { margin-top: .2em; }
+.nt-board-box :is(ul, ol) { padding-left: 1.2em; }
+.nt-board-box .nt-ln { padding: 0; }
+.nt-board-box img { max-width: 100%; max-height: none; }
+.nt-board-box table { border-collapse: collapse; font-size: 1em; }
+.nt-board-box :is(td, th) { border: 1px solid var(--rk-edge); padding: .15em .3em; }
+.nt-board-pic { overflow: hidden; }
+.nt-board-pic > img { position: absolute; max-width: none !important; max-height: none !important; object-fit: fill; display: block; }
+.nt-cm-boardbox { display: block; padding-bottom: .5em; }
+.nt-raw.nt-slide .nt-cm-boardbox { padding: 0; }

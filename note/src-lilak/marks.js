@@ -640,3 +640,47 @@ export const citesFor = (q) => {
   return CITES.filter(hit).sort((a, b) => (b.bib ? 1 : 0) - (a.bib ? 1 : 0)).slice(0, 12)
 }
 export const projectsFor = (q) => offer(PROJECTS, q)
+
+/** A ```slide block (2026-12-30): one slide whose boxes keep their places —
+ *  what a Google 슬라이드 brought in becomes (backend/pptx_board.py).
+ *
+ *      ```slide 720x405
+ *      [box 66 0 182 23 18 center]     x y w h, then the type size (pt), center|right, middle|bottom
+ *      CsI(Tl)+MPPC                     the box's words: markdown
+ *      [box 73 30 127 134 crop=11,35,36,24]
+ *      ![[gs-2-1.png]]                  a picture: cut by crop=left,top,right,bottom (% of it)
+ *      ```
+ *
+ *  `size` is the fence's words after `slide` (`720x405`); the slide is that
+ *  many points across and down, every box in the same points. */
+export function parseBoard(size, src) {
+  const m = /(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/.exec(String(size || ''))
+  const w = m ? +m[1] : 960, h = m ? +m[2] : 540
+  const boxes = []
+  for (const line of String(src || '').split('\n')) {
+    const b = /^\s*\[box\s+(-?[\d.]+)\s+(-?[\d.]+)\s+([\d.]+)\s+([\d.]+)([^\]]*)\]\s*$/.exec(line)
+    if (!b) {
+      if (boxes.length) boxes[boxes.length - 1].lines.push(line)
+      continue
+    }
+    const box = { x: +b[1], y: +b[2], w: +b[3], h: +b[4], size: 18, align: '', anchor: '', crop: null, lines: [] }
+    for (const o of b[5].trim().split(/\s+/).filter(Boolean)) {
+      if (/^\d+(\.\d+)?$/.test(o)) box.size = +o
+      else if (o === 'center' || o === 'right') box.align = o
+      else if (o === 'middle' || o === 'bottom') box.anchor = o
+      else if (o.startsWith('crop=')) {
+        const c = o.slice(5).split(',').map(Number)
+        if (c.length === 4 && c.every((v) => Number.isFinite(v))) box.crop = c
+      }
+    }
+    boxes.push(box)
+  }
+  return {
+    w, h,
+    boxes: boxes.map(({ lines, ...b }) => {
+      const md = lines.join('\n').replace(/^\n+|\s+$/g, '')
+      const pic = /^!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]$/.exec(md)
+      return { ...b, md, pic: pic ? pic[1].trim() : null }
+    }),
+  }
+}

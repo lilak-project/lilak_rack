@@ -30,6 +30,8 @@ export function RackFrame({ src, label, hold }) {
   const [room, setRoom] = useState(0)
   const [left, setLeft] = useState(false)
   const [spot, setSpot] = useState(null)
+  // The page may walk on by itself (a note's flow): its tab is told, and this frame, already there, is not loaded again.
+  const [at] = useState(src)
 
   // Only this frame's own page may move this frame, and only from our origin.
   useEffect(() => {
@@ -69,7 +71,7 @@ export function RackFrame({ src, label, hold }) {
   return (
     <div className="rl-frame-box" ref={box}>
       <iframe ref={(el) => { frame.current = el; if (hold) hold.current = el }}
-        title={label} src={src} style={spot || undefined} allow="fullscreen; microphone; camera"
+        title={label} src={at} style={spot || undefined} allow="fullscreen; microphone; camera"
         className={`rl-frame${spot ? ' rl-frame-over' : ''}`} />
     </div>
   )

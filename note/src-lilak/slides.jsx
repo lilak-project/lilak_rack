@@ -384,18 +384,19 @@ function spaceLines(state, pages) {
   return Decoration.set(marks, true)
 }
 
-function drawDeck(state, { pages, title, cover, pdf, h }, gaps, was = null, gone = null) {
+function drawDeck(state, { pages, title, cover, pdf, h, bare }, gaps, was = null, gone = null) {
+  bare = bare || !!pdf
   const gap = (i) => gaps?.[i] ?? gapBefore(pages, i)
   // A PDF note has no title slide: its text's slides come first, then the PDF's pages.
-  const marks = pdf ? [] : [Decoration.widget({ widget: new Cover(title, cover), block: true, side: -2 }).range(0)]
+  const marks = bare ? [] : [Decoration.widget({ widget: new Cover(title, cover), block: true, side: -2 }).range(0)]
   const nums = []
   pages.slice(1).forEach((p, i) => {
     if (p.from > state.doc.lines) return
     const at = state.doc.line(p.from).from
     // A slide that was not there before this cut (`was`, the starts it had): new.
     const born = was && !was.has(p.from) ? Date.now() : 0
-    marks.push(Decoration.widget({ widget: new Cut(gap(i + 1), false, born, 0, !!pdf && i === 0), block: true, side: -1 }).range(at))
-    nums.push(new Num(i + (pdf ? 1 : 2)).range(at))
+    marks.push(Decoration.widget({ widget: new Cut(gap(i + 1), false, born, 0, bare && i === 0), block: true, side: -1 }).range(at))
+    nums.push(new Num(i + (bare ? 1 : 2)).range(at))
   })
   // side 3 on: after the last text slide's band, in order.
   const T = Math.max(0, pages.length - 1)
@@ -625,16 +626,16 @@ function PdfPageView({ src, k, eager = false, onReady }) {
 
 /** The slides as a list: the title slide (none in a PDF note), the text's, then the PDF's
  *  pages — `{text, page}` for a text slide (its index in `pages`), `{pdf: k}` for a PDF page. */
-export const deckSlides = (pages, pdf) => {
-  const text = pages.map((_, i) => ({ page: i })).slice(pdf ? 1 : 0)
-  const out = pdf ? text : (text.length ? text : [{ page: 0 }])
+export const deckSlides = (pages, pdf, bare = false) => {
+  const text = pages.map((_, i) => ({ page: i })).slice(pdf || bare ? 1 : 0)
+  const out = pdf || (bare && text.length) ? text : (text.length ? text : [{ page: 0 }])
   for (let k = 1; k <= (pdf?.n || 0); k++) out.push({ pdf: k })
   return out
 }
 
-export function SlideShow({ title, cover, body, pages, h, start, onClose, pdf = null }) {
+export function SlideShow({ title, cover, body, pages, h, start, onClose, pdf = null, bare = false }) {
   const slides = useMemo(() => pageTexts(keepBlanks(dropComments(body)), pages), [body, pages])
-  const list = deckSlides(pages, pdf)
+  const list = deckSlides(pages, pdf, bare)
   const total = Math.max(list.length, 1)
   const fit = () => Math.min(window.innerWidth / W, window.innerHeight / h)
   const [at, setAt] = useState(start)
@@ -694,7 +695,7 @@ export function SlideShow({ title, cover, body, pages, h, start, onClose, pdf = 
 /** The deck for the print page: cut exactly as the show cuts it, one slide to
  *  a sheet of paper the slide's own size (`size` below, in the page's px, so
  *  the PDF is the show and not an A4 with a picture of it). */
-export function SlidePrint({ title, cover, body, ratio, only, pdf = null }) {
+export function SlidePrint({ title, cover, body, ratio, only, pdf = null, bare = false }) {
   const h = slideH(ratio)
   const [pages, setPages] = useState(null)
   const slides = useMemo(() => (pages ? pageTexts(keepBlanks(dropComments(body)), pages) : []), [body, pages])
@@ -705,7 +706,7 @@ export function SlidePrint({ title, cover, body, ratio, only, pdf = null }) {
   useEffect(() => {
     if (pdf) pdfDoc(pdf).then((d) => setN(d.numPages), () => setN(0))
   }, [pdf])
-  const list = pages && (!pdf || n != null) ? deckSlides(pages, pdf ? { src: pdf, n } : null) : []
+  const list = pages && (!pdf || n != null) ? deckSlides(pages, pdf ? { src: pdf, n } : null, bare) : []
   return (
     <section className="nt-deck-print" style={{ '--nt-deck-h': `${h}px`, page: name }}>
       {/* Named for a print that mixes notes; Safari knows no named pages and

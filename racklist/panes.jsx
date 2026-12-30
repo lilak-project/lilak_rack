@@ -4,7 +4,7 @@ import { RackTabs } from './table.jsx'
 import { load, save } from './portal.js'
 import { tr } from 'lilak-ui/i18n.jsx'
 import KitIcon from 'lilak-ui/icons.jsx'
-import { IC, IC_BIG } from './iconsize.js'
+import { IC_BIG } from './iconsize.js'
 
 /**
  * The editors beside the list: some docked LEFT of it, some RIGHT, or all of
@@ -201,25 +201,20 @@ export const PaneTabs = createContext(null)
 /** The three places an editor can be: half of a square (its left, mirrored, or its
  *  right), or the whole of it in dashes. */
 const Where = ({ side }) => (side === FULL
-  ? <KitIcon name="rectangle-dashed" size={IC} />
-  : <KitIcon name="square-half" size={IC} mirrored={side === LEFT} />)
-/** The eye; struck through while the editors are out of sight. */
-const EyeIcon = ({ shut }) => <KitIcon name={shut ? 'eye-slash' : 'eye'} size={IC} />
-/** For the title bar while the editors are out of sight: their strips went with
- *  them, so this is the way back. The number is how many; they stay open,
+  ? <KitIcon name="rectangle-dashed" size={IC_BIG} />
+  : <KitIcon name="square-half" size={IC_BIG} mirrored={side === LEFT} />)
+const EyeIcon = () => <KitIcon name="eye" size={IC_BIG} />
+/** In the menu while the editors are out of sight: their strips went with
+ *  them, so this is the way back, and the menu's button is lit (service.jsx). They stay open,
  *  half-typed text and all, and opening a record brings them back too. Shown,
  *  the eye is on each strip (RackPaneStrip). */
 export function RackPaneTools({ panes }) {
   return (
-    <button type="button" className="rl-bar-ic on" aria-pressed
-      title={tr("rk_show_editors", panes.count)} onClick={() => panes.setHidden(false)}>
-      <EyeIcon shut />
-      <span className="rl-bar-ic-n">{panes.count}</span>
-    </button>
+    <button type="button" className="rl-btn on" title={tr("rk_show_editors", panes.count)} onClick={() => panes.setHidden(false)}>{tr("rk_hidden_editors", panes.count)}</button>
   )
 }
 
-/** The title bar's first button: opens the tabs closed, the last one first, a press each. `closed`: the ones
+/** In the menu: opens the tabs closed, the last one first, a press each. `closed`: the ones
  *  that can still be opened ({ at, tab }, panes.closed less those open again or gone); the number is how many. */
 export function RackReopen({ panes, closed, name, openList }) {
   const last = closed[closed.length - 1]
@@ -228,18 +223,16 @@ export function RackReopen({ panes, closed, name, openList }) {
     if (last.at === 'list') openList(last.tab)
     else panes.open(last.tab)
   }
-  const title = last ? tr('rk_reopen_tab', name?.(last.tab) || last.tab.label) : tr('rk_reopen_none')
   return (
-    <button type="button" className="rl-bar-ic rl-bar-back" disabled={!last} title={title} aria-label={title} onClick={back}>
-      <KitIcon name="file-clock" size={IC_BIG} /><span>{closed.length}</span>
-    </button>
+    <button type="button" className="rl-btn" disabled={!last} title={last ? tr('rk_reopen_tab', name?.(last.tab) || last.tab.label) : tr('rk_reopen_none')}
+      onClick={back}>{tr('rk_reopen_n', closed.length)}</button>
   )
 }
 
 /** Close them all: the cards with an × (lilak-ui cards-x). */
-export const CloseAllIcon = () => <KitIcon name="cards-x" size={IC} />
-/** Show the column's tabs as a list down the left (Phosphor rows, filled). */
-export const AllTabsIcon = () => <KitIcon name="rows" weight="fill" size={IC} />
+export const CloseAllIcon = () => <KitIcon name="cards-x" size={IC_BIG} />
+/** Open the column's tab list (filled while it is open). */
+export const AllTabsIcon = ({ on }) => <KitIcon name="dots-three-outline" weight={on ? 'fill' : 'regular'} size={IC_BIG} />
 
 /** A row of tabs that stays one row and scrolls, until it is asked to show them
  *  all; any press outside `box` folds it again, but for the button that asks
@@ -318,7 +311,7 @@ export function RackPaneStrip({ panes, col, name }) {
   const was = useRef(null)
   const [list, setList] = useState(false)       // a line for each tab
   const [grown, setGrown] = useState(0)          // the open tab has its full width: into sight again
-  const { over } = useTabSpread(box, tabs.length, cur?.id, `${panes.hidden} ${grown}`)
+  useTabSpread(box, tabs.length, cur?.id, `${panes.hidden} ${grown}`)
   const [open, setOpen] = useState(false)       // every tab unfolded
   const [fits, setFits] = useState(false)       // there is room for every name: nothing folds
   const names = tabs.map((t) => t.label).join('\n')
@@ -423,14 +416,15 @@ export function RackPaneStrip({ panes, col, name }) {
   const moved = useRef(false)
   const listBtn = cur && (
     <span className="rl-where rl-where-all" onPointerMove={restOn} onPointerLeave={restOff}>
-      <button type="button" className={`rl-btn rl-pane-btn rl-pane-all${list ? ' on' : ''}`} disabled={!list && !over && tabs.length < 2}
+      <button type="button" className={`rl-btn rl-pane-btn rl-pane-all${list ? ' on' : ''}`}
         aria-expanded={list} title={tr(list ? "rk_tabs_list_close" : "rk_tabs_list")} onClick={toLines}>
-        <AllTabsIcon />
+        <AllTabsIcon on={list} />
         <span className="rl-bar-ic-n">{tabs.length}</span>
       </button>
     </span>
   )
-  const where = cur && (
+  // What is done with the column itself: beside the list's button, while the list is down.
+  const where = cur && list && (
         <span className="rl-where">
           {[[LEFT, tr("rk_dock_left")], [FULL, tr("rk_full_width")], [RIGHT, tr("rk_dock_right")]].map(([side, title]) => (
             <button key={side} type="button" className={`rl-btn rl-pane-btn${at === side ? ' on' : ''}`} title={title}
@@ -453,11 +447,7 @@ export function RackPaneStrip({ panes, col, name }) {
   )
   return (
     <div className="rl-strip" ref={box}>
-      {/* The buttons come before the tabs: spread out, the tabs flow round them
-          and take the whole width from the second row on (rack.css). Side by
-          side, `order` puts them back at the right. */}
       {listBtn}
-      {list && <span className="rl-strip-name">{tr("rk_tabs_title")}</span>}
       {where}
       {/* Two presses anywhere on the strip go full width and back — on a tab
           too, where the first of the two has already moved to that tab. That
