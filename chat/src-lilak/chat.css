@@ -1,0 +1,29 @@
+/* The room page: rack.css's look, with a conversation where a list would be. */
+.ch-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.ch-talk { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.ch-talk[hidden] { display: none; }
+.ch-list { flex: 1; min-height: 0; overflow-y: auto; padding: 11px; }
+.ch-msg { display: flex; gap: 9px; padding: 7px 0; }
+.ch-in { flex: 1; min-width: 0; }
+.ch-head { display: flex; align-items: center; gap: 9px; min-height: var(--rk-ctl); flex-wrap: wrap; }
+.ch-head span, .ch-quote { color: var(--rk-dim); }
+.ch-when { font-family: var(--rk-mono); font-size: var(--rk-fs-sub); }
+.ch-act { margin-left: auto; opacity: 0; display: inline-flex; gap: 5px; }
+.ch-msg:hover .ch-act, .ch-act:focus-visible, .ch-act.on { opacity: 1; }
+@media (hover: none) { .ch-act { opacity: 1; } }
+.ch-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; max-width: 90ch; }
+.ch-text.gone { color: var(--rk-mute); }
+.ch-run, .ch-quote { border-left: 2px solid var(--rk-line); padding-left: 9px; margin: 4px 0; }
+.ch-files { display: flex; flex-wrap: wrap; gap: 5px; margin: 5px 0; }
+/* Its height is there before the picture is: one that comes late must not push the newest message out of sight. */
+.ch-pic { height: 160px; min-width: 60px; max-width: 100%; padding: 0; border: 1px solid var(--rk-line); background: none; cursor: pointer; }
+.ch-pic img { display: block; height: 100%; max-width: 100%; object-fit: contain; }
+.ch-note { margin: 0; padding: 7px 11px; border-bottom: 1px solid var(--rk-line); color: var(--rk-dim); }
+.ch-err { border: 0; color: var(--rk-danger); }
+.ch-foot { align-self: center; margin: 5px 0; }
+.ch-write { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 5px; padding: 9px 11px; border-top: 1px solid var(--rk-line); }
+.ch-write .ch-files { flex: 1 0 100%; margin: 0; }
+.ch-write textarea { flex: 1; min-width: 0; resize: none; padding: 7px 9px; font: inherit; line-height: 1.5; color: var(--rk-ink); background: var(--rk-panel); border: 1px solid var(--rk-line); border-radius: 0; }
+.ch-set { padding: 11px; overflow-y: auto; }
+.ch-sure { display: flex; flex-wrap: wrap; gap: 5px; flex: 1 0 100%; margin: 5px 0; }
+.ch-sure p { flex: 1 0 100%; margin: 0; max-width: 70ch; }

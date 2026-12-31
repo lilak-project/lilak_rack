@@ -1,0 +1,35 @@
+{
+  "kind": "rack",
+  "mode": "managed",
+  "start": {
+    "cmd": "sh /app/lilak_rack/chat/portal-serve.sh {port}",
+    "cwd": "/app/lilak_rack/chat",
+    "env": {}
+  },
+  "health": "/",
+  "entry": "/",
+  "url": null,
+  "token": null,
+  "identity": {
+    "accepts_portal_token": true,
+    "link_by": "email"
+  },
+  "capabilities": {
+    "multi_project": true,
+    "import_export": false,
+    "tags": false,
+    "sync": false,
+    "owner_rooms": true,
+    "own_group": {
+      "ko": "대화방",
+      "en": "Chat rooms"
+    }
+  },
+  "icon": "chats",
+  "color": "#5b4b8a",
+  "open": "panel",
+  "label": "chat",
+  "labels": {
+    "ko": "대화방"
+  }
+}
