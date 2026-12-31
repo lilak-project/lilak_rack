@@ -1091,6 +1091,7 @@ button.rl-auth { cursor: pointer; }
 :where(.rl-acts) .rl-to:where(:not(.rl-go, .rl-pending)) { background: none; }     /* a button's own colour stays */
 .rl-acts .rl-to:where(:not(.rl-go, .rl-pending)):hover:not(:disabled) { background: var(--rk-head); }
 .rl-acts .rl-to.rl-save:not(:disabled) { background: var(--rk-cite); color: var(--rk-cite-t); }      /* there is something to save */
+.rl-acts .rl-to.rl-create:disabled { background: color-mix(in srgb, var(--rk-cite) 45%, transparent); color: color-mix(in srgb, var(--rk-cite-t) 45%, transparent); }      /* the same, faint, until it has its name */
 .rl-acts .rl-to:active:not(:disabled) { transform: none; }
 .rl-acts .rl-to + .rl-to:not(.rl-go) { margin-left: -7px; }       /* the gap, and one line for two */
 /* The links button (links.jsx): its icon and how many, as wide as they are; and what it opens, a dropdown's list. */
@@ -1301,8 +1302,8 @@ button.rl-file:focus-visible { outline: 1px dashed var(--rk-b); outline-offset: 
 .rl-strip-still .rl-tab, .rl-strip-still .rl-tab > * { transition: none !important; }
 /* A line for each tab, below the row of buttons, the strip's whole width: it grows down and the record with it. */
 .rl-strip:has(> .rl-strip-list) { flex-wrap: wrap; }
-.rl-strip-tabs.rl-strip-list { order: 2; flex: 0 0 100%; border-top: 1px solid var(--rk-edge); }
-.rl-strip-list .rl-tabs { flex-direction: column; max-height: 40vh; overflow: hidden auto; }
+.rl-strip-tabs.rl-strip-list { order: 2; flex: 0 0 100%; border-top: 1px solid var(--rk-edge); margin-top: -1px; }   /* no taller, shut, than the row alone */
+.rl-strip-list .rl-tabs { min-height: 0; flex-direction: column; max-height: 40vh; overflow: hidden auto; }
 .rl-strip-list .rl-tab { border-right: 0; }
 .rl-strip-list .rl-tab + .rl-tab { border-top: 1px solid var(--rl-tl-line); }
 .rl-strip-list .rl-tabname { max-width: none; padding-left: 13px; text-align: left; }
@@ -1335,6 +1336,7 @@ button.rl-file:focus-visible { outline: 1px dashed var(--rk-b); outline-offset: 
 .rl-btn.rl-pane-btn:hover:not(:disabled) { background: var(--rk-head); border-color: var(--rk-edge); color: var(--rk-ink); }
 /* ◧ ▣ ◨ — where the record is: the one it is in, filled. */
 .rl-where { display: flex; flex: 0 0 auto; }
+.rl-where-more { justify-content: flex-end; }      /* sliding (panes.jsx), its right end leads */
 .rl-where > .rl-btn.rl-pane-btn { border-width: 0 1px 0 0; border-style: solid; }      /* at the left: each its line on the right */
 .rl-btn.rl-pane-btn.on { background: color-mix(in srgb, var(--rk-ink) 14%, var(--rk-gut)); color: var(--rk-ink); }
 /* All the tabs shown: filled, pointer on it or not, so it can't pass for the ◧ ▣ ◨. */

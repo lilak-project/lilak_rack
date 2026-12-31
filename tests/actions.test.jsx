@@ -37,6 +37,7 @@ describe('the record head', () => {
     expect(head({ onClose: () => {} })).not.toMatch(/wrench/)
     const draft = head({ draft: true, onCancel: () => {} })
     expect(draft.indexOf('rl-sp')).toBeLessThan(draft.indexOf('id="close"'))
+    expect(head({ draft: true, onCreate: () => {}, onCancel: () => {} })).toMatch(/<svg id="check-fat".*<svg id="trash-simple"/)
   })
   it('the way to another service: its icon, named by its title, a + only while a press makes the thing', () => {
     const b = (make) => renderToStaticMarkup(<LinkButton icon="pencil-line" make={make} title="note" />)

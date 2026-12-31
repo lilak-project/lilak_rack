@@ -64,7 +64,7 @@ const BASIC = [{ id: 'basic', label: 'rk_box_basic', Body: Basic }]
  * so a half-asked question does not follow you to the next one.
  */
 export function RackActions({
-  draft, createLabel = tr("rk_create"), onCreate, createDisabled, hint,
+  draft, onCreate, createDisabled, hint,
   saveLabel, onSave,      // saveLabel: a word of its own (merge, move); none, the floppy
   saveDisabled,
   // Changed and about to save on its own: the close button's border runs
@@ -113,14 +113,14 @@ export function RackActions({
     <IconButton icon={pending ? 'save' : 'close'} data-keep className={pending ? ' rl-pending' : ''} disabled={closeDisabled}
       title={pending ? tr("rk_saving_soon") : tr("rk_close_saves")} onClick={onClose} />
   )
-  // Nothing is saved by going out: a sheet with a ×, not the × alone — but for a draft that makes itself (no onCreate).
+  // Nothing is saved by going out: a bin for a new record, a sheet with a × where delete's bin may stand beside it —
+  // but the × for a draft that makes itself (no onCreate).
   const saves = draft && !onCreate
-  const cancel = () => <IconButton icon={saves ? 'close' : 'file-discard'} title={tr(saves ? "rk_close_saves" : "rk_close_nosave")} onClick={onCancel} />
+  const cancel = () => <IconButton icon={saves ? 'close' : draft ? 'trash-simple' : 'file-discard'} title={tr(saves ? "rk_close_saves" : "rk_close_nosave")} onClick={onCancel} />
   if (draft) {
     return (
       <div className="rl-acts">
-        {onCreate && <button type="button" className="rl-btn rl-go" disabled={createDisabled}
-          onClick={onCreate}>{createLabel}</button>}
+        {onCreate && <IconButton icon="check-fat" className="rl-save rl-create" title={tr("rk_create")} disabled={createDisabled} onClick={onCreate} />}
         {extra}
         {hint && <span className="rl-hint">{hint}</span>}
         <span className="rl-sp" />

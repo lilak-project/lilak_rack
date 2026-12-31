@@ -389,28 +389,32 @@ export function RackPaneStrip({ panes, col, name }) {
     return () => cancelAnimationFrame(frame)
   }, [open])
   // A line each: only the strip's height moves, down and back up; the tabs are in their places at once.
-  const lines = useRef({ move: null })
-  const slide = (el, from, to) => el.animate?.({ height: [`${from}px`, `${to}px`], overflow: ['hidden', 'hidden'] },
+  // The column's own buttons come out from under the list's button, and go back in, with it.
+  const lines = useRef({ move: null, more: null })
+  const slide = (el, side, from, to) => el?.animate?.({ [side]: [`${from}px`, `${to}px`], overflow: ['hidden', 'hidden'] },
     { duration: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 160, easing: 'ease', fill: 'forwards' })
   const toLines = () => {
-    const el = box.current.querySelector('.rl-tabs'), l = lines.current
+    const el = box.current.querySelector('.rl-tabs'), more = box.current.querySelector('.rl-where-more'), l = lines.current
     if (!list) { setList(true); return }
     if (l.shutting) return
-    const from = el.offsetHeight
-    l.move?.cancel()
-    l.move = slide(el, from, 0)
+    const from = el.offsetHeight, wide = more?.offsetWidth
+    l.move?.cancel(); l.more?.cancel()
+    l.move = slide(el, 'height', from, 0)
+    l.more = slide(more, 'width', wide, 0)
     const shut = () => { l.shutting = false; setList(false); setGrown((n) => n + 1) }
     if (l.move) { l.shutting = true; l.move.onfinish = shut } else shut()
   }
   useLayoutEffect(() => {
     const strip = box.current?.querySelector('.rl-strip-tabs'), el = strip?.firstElementChild, l = lines.current
-    l.move?.cancel()
+    l.move?.cancel(); l.more?.cancel()
     if (!el || !list) return
     strip.classList.add('rl-strip-still')          // no unfolding or folding sideways
     const to = el.offsetHeight
     strip.classList.remove('rl-strip-still')
-    l.move = slide(el, 0, to)
-    if (l.move) l.move.onfinish = () => l.move.cancel()
+    const more = box.current.querySelector('.rl-where-more')
+    l.move = slide(el, 'height', 0, to)
+    l.more = slide(more, 'width', 0, more?.offsetWidth)
+    for (const m of [l.move, l.more]) if (m) m.onfinish = () => m.cancel()
   }, [list])
   // The second press of a double-click falls where the first one's tab was: on another by now, or its ×.
   const moved = useRef(false)
@@ -425,7 +429,7 @@ export function RackPaneStrip({ panes, col, name }) {
   )
   // What is done with the column itself: beside the list's button, while the list is down.
   const where = cur && list && (
-        <span className="rl-where">
+        <span className="rl-where rl-where-more">
           {[[LEFT, tr("rk_dock_left")], [FULL, tr("rk_full_width")], [RIGHT, tr("rk_dock_right")]].map(([side, title]) => (
             <button key={side} type="button" className={`rl-btn rl-pane-btn${at === side ? ' on' : ''}`} title={title}
               onClick={() => {
