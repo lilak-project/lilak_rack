@@ -1072,6 +1072,11 @@ function build(view, fileSrc, numbered) {
   const away = (!view.hasFocus && slide) || view.state.readOnly
   const open = away ? new Set() : openLines(view.state)
   const shown = (pos) => open.has(view.state.doc.lineAt(pos).number)
+  // Marks that would widen the line (`**`, `~~`, a link's address) come back only
+  // when the caret is IN that piece, not anywhere on its line: a line the caret
+  // merely arrives on stays as long as it was, so it does not wrap anew (2027-01-01).
+  const sel = view.state.selection.ranges
+  const near = (from, to) => shown(from) && sel.some((r) => r.from <= to && r.to >= from)
   // Within one line only: a plugin's decoration may not replace a line break
   // (CodeMirror throws, on every keystroke, until the text changes), so a
   // span that reaches over one — a link whose title wraps — is left as text.
@@ -1204,7 +1209,7 @@ function build(view, fileSrc, numbered) {
             class: 'nt-cm-link',
             attributes: url ? { title: url } : undefined,
           }).range(node.from, node.to))
-          if (!shown(node.from)) {
+          if (!near(node.from, node.to)) {
             // `[말](주소)`: the brackets and the address go, the words stay.
             // Done here rather than by hiding every URL inside, because a link
             // whose WORDS are a url has two of them and only one is the
@@ -1231,6 +1236,9 @@ function build(view, fileSrc, numbered) {
           // A chip's backticks keep their room, unseen: the chip is as long with
           // the caret on the line as without it, so nothing after it moves.
           if (!shown(node.from)) marks.push(Decoration.mark({ class: 'nt-cm-tick' }).range(node.from, node.to))
+        } else if ((name === 'EmphasisMark' || name === 'StrikethroughMark') && node.node.parent) {
+          const p = node.node.parent
+          if (!near(p.from, p.to)) hide(node.from, node.to)
         } else if (MARKS.has(name) && !shown(node.from)) {
           // On a slide the space after `##` or `>` would stand in front of the words.
           const lead = slide && (name === 'HeaderMark' || name === 'QuoteMark') && view.state.doc.sliceString(node.to, node.to + 1) === ' '

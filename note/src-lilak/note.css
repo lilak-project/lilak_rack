@@ -1145,6 +1145,9 @@ body.nt-paper #root { height: auto; min-height: 100%; }
 .nt-raw.nt-slide .cm-line.nt-deck-top:is(.nt-cm-h1, .nt-cm-h2, .nt-cm-h3, .nt-cm-h4, .nt-cm-h5, .nt-cm-h6) { padding-top: 0; }
 .nt-raw.nt-slide .cm-line.nt-deck-top:not(.nt-cm-h1, .nt-cm-h2, .nt-cm-h3, .nt-cm-h4, .nt-cm-h5, .nt-cm-h6, .nt-deck-figline) { padding-top: var(--nt-ln-pad); }
 .nt-raw.nt-slide .cm-line.nt-deck-gap { height: .5em; line-height: .5em; overflow: hidden; }
+/* The caret's empty line at a slide's foot: over the slide's empty rest, in no
+   room of its own (marks.js blankHeights) — as `---` being typed is. */
+.nt-raw.nt-slide .cm-line.nt-deck-here { height: 0; padding-top: 0; padding-bottom: 0; overflow: visible; }
 .nt-raw.nt-slide .cm-line.nt-deck-none,
 .nt-raw.nt-slide .cm-editor:not(.cm-focused) .cm-line.nt-deck-idle { height: 0; line-height: 0; overflow: hidden; }
 .nt-raw.nt-slide .cm-line.nt-cm-code { padding: 0 .5em; font-family: var(--rk-mono); }

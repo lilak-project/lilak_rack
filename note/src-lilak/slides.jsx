@@ -362,6 +362,7 @@ const SPACE = {
   line: Decoration.line({ class: 'nt-deck-line' }),
   none: Decoration.line({ class: 'nt-deck-none' }),
   idle: Decoration.line({ class: 'nt-deck-idle' }),
+  here: Decoration.line({ class: 'nt-deck-here' }),
   top: Decoration.line({ class: 'nt-deck-top' }),
   fig: Decoration.line({ class: 'nt-deck-figline' }),
 }

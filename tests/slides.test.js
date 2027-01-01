@@ -74,7 +74,8 @@ describe('blankHeights', () => {
     // `- a`, three empty lines, the next slide: the caret on the last of them
     // has the two above it drawn as lines, as they will be once it is typed on
     const foot = [...blankHeights('- a\n\n\n\n# B'.split('\n'), 4, new Set([5]))]
-    expect(foot).toEqual([[2, 'line'], [4, 'idle']])
+    // — and the caret's own laid over the slide's rest, in no room (`here`)
+    expect(foot).toEqual([[2, 'line'], [4, 'here']])
   })
   it('is a line beside a heading, nothing where a slide ends', () => {
     expect(at('# h\n\na\n\n# i')).toEqual([])

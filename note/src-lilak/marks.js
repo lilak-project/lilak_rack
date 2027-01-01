@@ -401,6 +401,22 @@ export function blankHeights(lines, caret, starts, cover = false) {
   // ahead, a line vanished as the caret came onto it. At the foot it is still
   // drawn ahead: each Enter there has to add a line.
   const plain = heightsOf(lines, caret, starts, cover)
+  // The foot of a slide (2027-01-01): the caret's empty line is laid over the
+  // slide's empty rest (`here`, no room), so arriving there moves nothing — the
+  // lines above it keep their heights; only the empty lines between the words
+  // and it are drawn as typed-on, so each Enter still adds a line.
+  if (plain.get(caret) === 'idle') {
+    let k = caret - 1
+    while (k >= 1 && !lines[k - 1].trim() && !starts.has(k + 1)) k -= 1
+    if (k >= 1 && lines[k - 1].trim() && !starts.has(k + 1)) {
+      const typed = lines.slice()
+      typed[caret - 1] = 'x'
+      const ahead = heightsOf(typed, caret, starts, cover)
+      for (let j = k + 1; j < caret; j += 1) { if (ahead.has(j)) plain.set(j, ahead.get(j)); else plain.delete(j) }
+      plain.set(caret, 'here')
+      return plain
+    }
+  }
   if ((extraBlanks(lines).has(caret) && !plain.has(caret)) || plain.get(caret) === 'line') return plain
   if (caret >= 1 && caret <= lines.length && !lines[caret - 1].trim()) {
     const typed = lines.slice()
