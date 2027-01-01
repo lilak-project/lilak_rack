@@ -31,25 +31,26 @@ def current(me: dict) -> dict:
     return r
 
 
-def may_change(me: dict) -> bool:
-    return is_manager(me) or is_admin_here(me)
+def may_change(r: dict, me: dict) -> bool:
+    """A private room is its owner's to change: a manager asked in only talks there."""
+    return r["owner"] == me.get("username") if r["owner"] is not None else is_manager(me) or is_admin_here(me)
 
 
 @app.get("/api/room")
 def get_room(me: dict = Depends(signed_in)) -> dict:
-    return {**current(me), "can_change": may_change(me), "can_agent": is_manager(me)}
+    r = current(me)
+    return {**r, "can_change": may_change(r, me), "can_all": is_manager(me)}
 
 
 @app.put("/api/room")
 def put_room(want: dict = Body(...), me: dict = Depends(signed_in)) -> dict:
     with LOCK:
-        current(me)
-        if not may_change(me) or (want.get("kind") == "agent" and not is_manager(me)):
+        if not may_change(current(me), me) or ((want.get("agent") or want.get("private")) and not is_manager(me)):
             raise HTTPException(403, say("이 방을 바꿀 권한이 없습니다.", "You may not change this room.", me.get("lang")))
         try:
             room.change(DATA, want, me["username"])
         except ValueError:
-            raise HTTPException(400, say("방 종류나 agent가 올바르지 않습니다.", "Not a kind of room or agent.", me.get("lang")))
+            raise HTTPException(400, say("설정 값이 올바르지 않습니다.", "Not a setting this room has.", me.get("lang")))
     return get_room(me)
 
 

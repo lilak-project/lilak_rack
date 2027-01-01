@@ -225,7 +225,7 @@ export default {
   nt_bib_added: (key, name) => `Added ${key} to ${name}`,
   nt_tool_format: "Format",
   nt_fmt_bold_hint: "Bold (⌘B)",
-  nt_fmt_italic_hint: "Italic (⌘I)",
+  nt_fmt_italic_hint: "Italic",
   nt_fmt_code: "Code",
   nt_fmt_strike: "Strikethrough",
   nt_fmt_link: "Link — the selected words become the label",

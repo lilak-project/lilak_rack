@@ -8,7 +8,7 @@ import { tr } from 'lilak-ui/i18n.jsx'
 /** 서식 — the marks markdown is made of, put round what is selected.
  *
  *  Not a toolbar: a button you must open a column to reach is slower than the
- *  key, so the keys are in the editor (⌘B, ⌘I — SourceArea) and this is where
+ *  key, so the key is in the editor (⌘B — SourceArea; ⌘I opens a chat room) and this is where
  *  you find out they exist. What it is really for is the line work — a list, a
  *  quote, a table — which no key spells.
  */

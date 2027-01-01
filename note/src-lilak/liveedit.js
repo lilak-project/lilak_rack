@@ -791,10 +791,11 @@ export const wrapSel = (view, before, after = before) => {
   return true
 }
 
-/** What every editor binds: ⌘B and ⌘I. Markdown's own keymap does not. */
+/** What every editor binds: ⌘B. ⌘I is the portal's (it opens a chat room, 2027-01-01): held here so the
+ *  editor's own ⌘I (select the enclosing syntax) does not move the selection; italic is the toolbox's button. */
 export const markKeys = keymap.of([
   { key: 'Mod-b', run: (v) => wrapSel(v, '**') },
-  { key: 'Mod-i', run: (v) => wrapSel(v, '*') },
+  { key: 'Mod-i', run: () => true },
 ])
 
 // ── pasting into a quote ──────────────────────────────────────────────────

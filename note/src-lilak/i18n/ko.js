@@ -225,7 +225,7 @@ export default {
   nt_bib_added: (key, name) => `${key}를 ${name}에 추가했습니다`,
   nt_tool_format: "서식",
   nt_fmt_bold_hint: "굵게 (⌘B)",
-  nt_fmt_italic_hint: "기울임 (⌘I)",
+  nt_fmt_italic_hint: "기울임",
   nt_fmt_code: "코드",
   nt_fmt_strike: "취소선",
   nt_fmt_link: "링크 — 고른 글이 말이 됩니다",

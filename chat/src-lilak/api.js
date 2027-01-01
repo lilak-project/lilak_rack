@@ -4,9 +4,9 @@ import { currentLang } from 'lilak-ui/i18n.jsx'
 
 export const ROOM = `chat/${PORTAL_PROJECT}`
 
-async function ask(url, { method = 'GET', json, body } = {}) {
+async function ask(url, { method = 'GET', json } = {}) {
   const r = await fetch(url, {
-    method, body: json ? JSON.stringify(json) : body,
+    method, body: json && JSON.stringify(json),
     headers: { ...authHeaders(), 'X-Lang': currentLang(), ...(json ? { 'Content-Type': 'application/json' } : {}) },
   })
   if (!r.ok) {
@@ -15,20 +15,13 @@ async function ask(url, { method = 'GET', json, body } = {}) {
   }
   return r
 }
-const chat = (path, o) => ask(`/api/chat/${path}`, o)
-const q = (o) => new URLSearchParams({ room: ROOM, ...o })
-
 export const readRoom = () => ask(`${PORTAL_BASE}/api/room`).then((r) => r.json())
 export const saveRoom = (json) => ask(`${PORTAL_BASE}/api/room`, { method: 'PUT', json }).then((r) => r.json())
 /** The portal keeps a project's room from the moment someone opens it; asking again changes nothing. */
-export const openRoom = () => chat('rooms', { method: 'POST', json: { service: 'chat', project: PORTAL_PROJECT } })
-export const readMessages = (o = {}) => chat(`messages?${q(o)}`).then((r) => r.json())
-export const sendMessage = (body, attachments) => chat('messages', { method: 'POST', json: { room: ROOM, body, attachments } })
-export const dropMessage = (id) => chat(`messages/${id}`, { method: 'DELETE' })
-export const sawMessage = (id) => chat('read', { method: 'POST', json: { room: ROOM, id } })
-export const fileBlob = (id) => chat(`files/${id}?${q()}`).then((r) => r.blob())
-export function uploadFile(file) {
-  const body = new FormData()
-  body.append('file', file)
-  return chat('upload', { method: 'POST', body }).then((r) => r.json())
-}
+export const openRoom = () => ask('/api/chat/rooms', { method: 'POST', json: { service: 'chat', project: PORTAL_PROJECT } })
+/** Its groups and the people asked in are the portal's: it judges who enters. */
+export const readAccess = () => ask(`/api/chat/room?room=${encodeURIComponent(ROOM)}`).then((r) => r.json())
+export const saveAccess = (json) => ask('/api/chat/room', { method: 'PUT', json: { room: ROOM, ...json } }).then((r) => r.json())
+/** Put what was said since the last time into the notes now. */
+export const tidyRoom = () => ask('/api/chat/agent/tidy', { method: 'POST', json: { room: ROOM } })
+export const everyone = () => ask('/api/chat/members?room=portal').then((r) => r.json())
