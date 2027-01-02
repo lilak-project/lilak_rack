@@ -145,6 +145,7 @@ function Settings({ room, setRoom }) {
             {found.map((u) => <button key={u.username} type="button" className="ch-b ch-who" onClick={() => put({ ask: u.username })}><Icon name="plus" size={IC_ROW} />{face(u)}{u.name}</button>)}
             {word && !found.length && <small>{tr('ch_nobody')}</small>}
           </div>}
+          {access?.linked && <div className="ch-line"><span className="ch-state ok">{tr('ch_linked')}</span></div>}
           <Hint k="ch_people_hint" />
         </Row>
         <Row icon="squares-four" label={tr('ch_groups')}>

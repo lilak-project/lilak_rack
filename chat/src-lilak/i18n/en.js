@@ -26,6 +26,7 @@ export default {
   ch_ask: 'Find someone to ask in',
   ch_drop: (a) => `Take ${a} out`,
   ch_nobody: 'Nobody by that name, or already here.',
+  ch_linked: 'This room is linked to another server. What is said and sent here is seen in the same room there; only this server’s people are listed here.',
   ch_people_hint: 'Someone asked in reads and writes here, what was written before too, and changes none of its settings.',
   ch_change: 'Change',
   ch_use: 'Who may use the agent',
